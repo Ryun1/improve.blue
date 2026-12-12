@@ -46,7 +46,7 @@
  * writing /dev/null. Writes: qemu only to fds 1 and 2; asan and valgrind
  * to any descriptor they hold (fds 0-2, valgrind's log, pipes they make,
  * valgrind's files beneath <scratch>). Calls allowed only with fixed
- * arguments: ioctl TCGETS; prctl PR_SET_NAME, PR_GET_NAME, PR_GET_DUMPABLE;
+ * arguments: ioctl TCGETS; no prctl at all;
  * fcntl (valgrind) F_GETFD, F_SETFD, F_GETFL, F_DUPFD, F_DUPFD_CLOEXEC and
  * F_SETFL without O_ASYNC (F_SETOWN, F_SETOWN_EX, F_SETSIG, leases, notify,
  * locks killed: with O_ASYNC the kernel would signal another process).
@@ -263,108 +263,107 @@ enum profile
   ASAN_P
 };
 
-static void common(unsigned pid, unsigned self_signal_ok)
+static void allow_all(const long *nrs, size_t n)
+{
+  size_t i;
+  for (i = 0; i < n; i++)
+  {
+    allow(nrs[i]);
+  }
+}
+
+/* What every profile's honest runs were seen to call. */
+static void common(unsigned pid)
 {
   static const long plain[] = {
-      SYS_read, SYS_pread64, SYS_readv, SYS_mmap, SYS_mprotect, SYS_munmap, SYS_mremap,
-      SYS_madvise, SYS_brk, SYS_rt_sigaction, SYS_rt_sigprocmask, SYS_rt_sigreturn,
-      SYS_sigaltstack, SYS_futex, SYS_set_robust_list, SYS_set_tid_address,
+      SYS_read, SYS_pread64, SYS_mmap, SYS_mprotect, SYS_munmap, SYS_mremap, SYS_madvise,
+      SYS_brk, SYS_rt_sigaction, SYS_rt_sigprocmask, SYS_rt_sigreturn, SYS_futex,
+      SYS_set_robust_list, SYS_set_tid_address,
 #if defined(SYS_rseq)
       SYS_rseq,
 #endif
-      SYS_exit, SYS_exit_group, SYS_getpid, SYS_gettid, SYS_getppid, SYS_getuid, SYS_geteuid,
-      SYS_getgid, SYS_getegid, SYS_uname, SYS_getrandom, SYS_clock_gettime, SYS_clock_nanosleep,
-      SYS_nanosleep, SYS_gettimeofday, SYS_sysinfo, SYS_sched_yield, SYS_sched_getaffinity,
-      SYS_fstat, SYS_newfstatat,
-#if defined(SYS_statx)
-      SYS_statx,
-#endif
-      SYS_readlinkat, SYS_lseek, SYS_close, SYS_getcwd, SYS_execve, SYS_getdents64,
-      SYS_faccessat,
-#if defined(SYS_faccessat2)
-      SYS_faccessat2,
-#endif
-      SYS_rt_sigsuspend, SYS_rt_sigtimedwait, SYS_rt_sigpending,
-      SYS_getxattr, SYS_lgetxattr, SYS_fgetxattr,
+      SYS_exit, SYS_exit_group, SYS_getpid, SYS_gettid, SYS_getrandom, SYS_clock_gettime,
+      SYS_fstat, SYS_newfstatat, SYS_readlinkat, SYS_lseek, SYS_close, SYS_execve,
 #if defined(__x86_64__)
-      SYS_arch_prctl, SYS_readlink, SYS_stat, SYS_lstat, SYS_access, SYS_getrlimit, SYS_setrlimit,
+      SYS_arch_prctl, SYS_readlink,
 #endif
   };
-  unsigned i, me[1];
+  static const unsigned tty[] = {TCGETS};
+  unsigned me[1];
   me[0] = pid;
-  for (i = 0; i < sizeof plain / sizeof plain[0]; i++)
-  {
-    allow(plain[i]);
-  }
+  allow_all(plain, sizeof plain / sizeof plain[0]);
   allow_threads();
   answer(SYS_clone3, ENOSYS);
   allow_own_prlimit(pid);
-  if (self_signal_ok)
-  {
-    allow_arg_in(SYS_kill, 0, me, 1);
-    allow_arg_in(SYS_tgkill, 0, me, 1);
-  }
-  {
-    static const unsigned tty[] = {TCGETS};
-    allow_arg_in(SYS_ioctl, 1, tty, 1);
-  }
+  allow_arg_in(SYS_kill, 0, me, 1);
+  allow_arg_in(SYS_tgkill, 0, me, 1);
+  allow_arg_in(SYS_ioctl, 1, tty, 1);
 }
 
 static void build_filter(enum profile p, unsigned pid)
 {
+  static const unsigned out[] = {1, 2};
   np = 0;
   header();
-  common(pid, 1);
+  common(pid);
   switch (p)
   {
   case QEMU_P:
+  {
+    /* The emulator: the trace of the honest runs (the verify cases and the
+     * differential, to a pipe and to /dev/null, and a crashing guest). A
+     * guest's svc is a host call: nothing here a guest could use on
+     * another process or a file. */
+    static const long q[] = {SYS_rt_sigsuspend, SYS_getuid,   SYS_geteuid,
+                             SYS_getgid,        SYS_getegid,  SYS_uname,
+                             SYS_clock_nanosleep, SYS_sysinfo, SYS_getcwd};
+    allow_all(q, sizeof q / sizeof q[0]);
+    allow_arg_in(SYS_write, 0, out, 2);
+    allow_flags_clear(SYS_openat, 2, WRITE_FLAGS);
+    break;
+  }
   case ASAN_P:
   {
-    static const unsigned out[] = {1, 2};
-    if (p == QEMU_P)
-    {
-      allow_arg_in(SYS_write, 0, out, 2);
-      allow_arg_in(SYS_writev, 0, out, 2);
-    }
-    else
-    {
-      /* The sanitizer runtime probes memory by writing it to a pipe of its
-       * own (pipe2): any descriptor, of which the process has only 1, 2
-       * and its pipes (every other closed, no open for writing). */
-      allow(SYS_write);
-      allow(SYS_writev);
-      allow(SYS_pipe2);
-    }
+    /* The sanitizer runtime checks memory by writing it to a pipe of its
+     * own (pipe2): writes to any descriptor, of which the process has only
+     * 0-2 and its pipes (every other closed, no open for writing). */
+    static const long a[] = {SYS_sigaltstack, SYS_sched_getaffinity, SYS_pipe2, SYS_write,
+                             SYS_faccessat,
+#if defined(SYS_faccessat2)
+                             SYS_faccessat2,
+#endif
+#if defined(__x86_64__)
+                             SYS_access,
+#endif
+    };
+    allow_all(a, sizeof a / sizeof a[0]);
     allow_flags_clear(SYS_openat, 2, WRITE_FLAGS);
 #if defined(__x86_64__)
     allow_flags_clear(SYS_open, 1, WRITE_FLAGS);
 #endif
-    {
-      /* ASan names its threads (PR_SET_NAME), reads PR_GET_DUMPABLE. */
-      static const unsigned pr[] = {PR_SET_NAME, PR_GET_NAME, PR_GET_DUMPABLE};
-      allow_arg_in(SYS_prctl, 0, pr, 3);
-    }
     break;
   }
   case VALGRIND_P:
   {
     /* Writes: any descriptor (the process holds no file it may write but
-     * its pipes, /dev/null and what Landlock let it create beneath the
-     * scratch directory). Opens: Landlock decides. */
-    allow(SYS_write);
-    allow(SYS_openat);
-#if defined(__x86_64__)
-    allow(SYS_open);
-    allow(SYS_unlink);
-    allow(SYS_pipe);
+     * its log, its pipe, /dev/null and what Landlock let it create beneath
+     * the scratch directory). Opens and unlinks: Landlock decides. */
+    static const long v[] = {SYS_getppid, SYS_getuid,     SYS_geteuid,   SYS_getgid,
+                             SYS_getegid, SYS_getcwd,     SYS_getxattr,  SYS_sched_yield,
+                             SYS_rt_sigtimedwait, SYS_write, SYS_openat, SYS_unlinkat,
+                             SYS_pipe2,   SYS_faccessat,
+#if defined(SYS_faccessat2)
+                             SYS_faccessat2,
 #endif
-    allow(SYS_unlinkat);
-    allow(SYS_pipe2);
+#if defined(SYS_statx)
+                             SYS_statx,
+#endif
+#if defined(__x86_64__)
+                             SYS_open,    SYS_unlink,     SYS_pipe,      SYS_access,
+#endif
+    };
+    allow_all(v, sizeof v / sizeof v[0]);
     allow_fcntl();
-    {
-      static const unsigned pr[] = {PR_SET_NAME, PR_GET_NAME, PR_GET_DUMPABLE};
-      allow_arg_in(SYS_prctl, 0, pr, 3);
-    }
     break;
   }
   }
