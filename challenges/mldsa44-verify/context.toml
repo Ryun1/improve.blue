@@ -92,14 +92,9 @@ cases = 16
 catches = "fresh keys, deterministic and hedged signing"
 
 [[checks]]
-group = "Edge values"
-cases = 7
-catches = "response values at their limits; the heaviest and lightest hints; a rounding wrap and the values at its boundaries"
-
-[[checks]]
-group = "Rare rounding and sampling"
-cases = 4
-catches = "a hint where the low part is exactly zero; keys whose matrix sampling meets a value equal to q, or two rejections close together"
+group = "Edge values and rare cases"
+cases = 11
+catches = "response values at their limits; the heaviest and lightest hints; rounding wraps and a zero low part; keys whose matrix sampling meets q, or two rejections close together"
 
 [[checks]]
 group = "Wrong mode, layout or key"
