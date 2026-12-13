@@ -51,3 +51,11 @@ test("limits_and_notice_paths", () => {
   bad(`notices = [${Array.from({ length: 5 }, (_, i) => `"N${i}"`).join(",")}]`);
   assert.deepEqual(loadExportConfig('notices = ["a/NOTICE"]').notices, ["a/NOTICE"]);
 });
+
+test("refuses_url_unsafe_and_stemless_names", () => {
+  for (const f of ["a?.txt", "a b.txt", "a%2e.txt", "a/.hex", "x.HEX", "x.c.html", "a#b.txt", 'a"b.txt', "a<b>.txt", "a`b.txt", "a'b.txt"])
+    bad(`files = [${JSON.stringify(f)}]`);
+  bad('notices = ["a b"]');
+  bad('notices = ["N%41"]');
+  assert.deepEqual(loadExportConfig('files = ["a/b-c_d.1.txt"]').files, ["a/b-c_d.1.txt"]);
+});

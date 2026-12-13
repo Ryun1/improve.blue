@@ -17,7 +17,6 @@ const fail = (msg: string): never => {
 function checkPath(p: string, what: string, isFile: boolean): void {
   const q = JSON.stringify(p);
   if (p === "") fail(`${what} has an empty path`);
-  if (!/^[\x20-\x7e]+$/.test(p)) fail(`${what} path ${q} is not printable ASCII`);
   if (p.includes("\\")) fail(`${what} path ${q} contains a backslash`);
   if (p.startsWith("/")) fail(`${what} path ${q} is not relative`);
   if (isFile && p.endsWith("/")) fail(`${what} path ${q} is a directory`);
@@ -25,6 +24,7 @@ function checkPath(p: string, what: string, isFile: boolean): void {
   for (const s of segs) {
     if (s === "") fail(`${what} path ${q} has an empty segment`);
     if (s === "." || s === "..") fail(`${what} path ${q} has a "${s}" segment`);
+    if (!/^[A-Za-z0-9._-]+$/.test(s)) fail(`${what} path ${q} has a segment outside [A-Za-z0-9._-]`);
   }
 }
 
@@ -49,8 +49,8 @@ export function loadExportConfig(src: string | null): ExportConfig {
   const seen = new Set<string>();
   for (const f of files) {
     checkPath(f, "files", true);
-    if (!RAW_EXTENSIONS.some((e) => f.endsWith(e) && f.length > e.length)) fail(`file ${JSON.stringify(f)} has an extension outside ${RAW_EXTENSIONS.join(" ")}`);
     const base = f.slice(f.lastIndexOf("/") + 1);
+    if (!RAW_EXTENSIONS.some((e) => base.endsWith(e) && base.length > e.length)) fail(`file ${JSON.stringify(f)} has an extension outside ${RAW_EXTENSIONS.join(" ")}`);
     if (seen.has(base)) fail(`duplicate basename ${JSON.stringify(base)}`);
     seen.add(base);
   }
