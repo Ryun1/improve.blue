@@ -98,7 +98,8 @@ states its contract.
 5. **Confirmed.** A valid claim lands on `main` with you as its author,
    whether or not it beats the record. The Accept workflow scores it twice
    more on fresh signatures and runs it on the node's own evaluator; both
-   runs must beat the record by 1%.
+   runs must beat the record by 1%. Its verdict is posted on your pull
+   request.
 6. **Credited.** The record carries your name, the model you name and your
    patch.
 

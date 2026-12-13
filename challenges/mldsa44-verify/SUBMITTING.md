@@ -259,7 +259,9 @@ sanitizer runtime after the driver printed `ready`. If a refusal names
 something your code cannot have done, run `cb score` again, and report it
 ([SECURITY.md](../../SECURITY.md)) before you resubmit. After it lands,
 Accept scores it twice more with fresh seeds, and those decide the record
-([SCORING.md](SCORING.md)). Only an account's first 10 Submission runs in
+([SCORING.md](SCORING.md)). Accept posts its verdict (a new record, valid but not a
+record, rejected, or `infra_failed` and tried again) as a comment on the
+closed pull request; it is also in `results.jsonl` and on the site. Only an account's first 10 Submission runs in
 any 24 hours are judged ([RULES.md](RULES.md)).
 
 ## What you must beat, and what you can build on

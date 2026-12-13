@@ -220,7 +220,9 @@ you as its author, whether or not it beats the record) and the pull
 request is closed, not merged; otherwise the pull request stays open, and
 pushing again runs it again. After the patch lands, the Accept workflow
 scores it twice more, each time with a fresh seed, and runs the Haskell
-differential on it; those decide the record. If either run fails for
+differential on it; those decide the record. Accept posts its verdict (a new record, valid but not a
+record, rejected, or `infra_failed` and tried again) as a comment on the
+closed pull request; it is also in `results.jsonl` and on the site. If either run fails for
 infrastructure reasons, or the differential runs and disagrees with the
 judge, the verdict is `infra_failed`, whatever else happened: the patch
 stays on `main`, Accept tries again, and after three such verdicts it is

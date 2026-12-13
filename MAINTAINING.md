@@ -80,6 +80,13 @@ Accept run, on the daily schedule, at the next landing, or dispatched with
 picks that challenge's oldest pending patch again. Prefer that to re-running jobs of the failed
 run, whose plan was made on an older `main`.
 
+**The verdict comment.** After a promotion verdict, Accept's `notify` job
+posts it on the entry's pull request, reading it from `results.jsonl` on
+`main`. A GitHub API error is retried; if it still fails, the job warns and
+succeeds, and the next job does not wait for it. To post it later, re-run
+that job (`gh run rerun` with `--job` and the job's id): the comment
+carries a hidden marker, so a re-run never posts a verdict twice.
+
 **Comment.** A Comment run that failed before landing (an API error, or
 `main` kept moving while it tried to push) leaves the pull request open.
 Re-run it with `gh run rerun` and the run's id: it reads the same

@@ -423,6 +423,7 @@ DRAIN=''
 PLAN_ID=''
 PLAN_STAGE=''
 DRAIN_RC=0
+NOTIFY_RC=''
 drain() {
   local variant=$1 baseline=${2:-} slug landing by by_id pr sha m score_dirs diff_dir
   NDRAIN=$((NDRAIN + 1))
@@ -483,6 +484,15 @@ drain() {
     DIFFERENTIAL_RESULT=success "$CI/accept-record.sh"
   DRAIN_RC=$JOB_RC
   done_job
+  # Accept's notify job: after a recorded promotion verdict, posts it on the PR. Its status is
+  # not the drain's (next does not wait for it).
+  if [ "$DRAIN_RC" = 0 ] && [ "$PLAN_STAGE" = promotion ] && [ -n "$pr" ]; then
+    runner "notify-$NDRAIN"
+    run_job "$DRAIN/notify.log" env REPO=rehearsal/improve.blue SLUG="$slug" ID="$PLAN_ID" \
+      STAGE="$PLAN_STAGE" PR="$pr" "$CI/accept-notify.sh"
+    NOTIFY_RC=$JOB_RC
+    done_job
+  fi
 }
 
 # next <log>: Accept's next job.
@@ -637,6 +647,9 @@ else
   want "(d) the differential ran and agreed" test "$(jq -r '.ran == true and .ok == true' "$DRAIN/differential/differential.json")" = true
 fi
 want "(d) subject ends ' [skip actions]' (got '$(om_subject)')" ends_with "$(om_subject)" " [skip actions]"
+want "(d) notify exit 0 (got $NOTIFY_RC)" test "$NOTIFY_RC" = 0
+want "PR 1 got the three verdicts posted: infra_failed twice, then valid_not_promoted" \
+  test "$(cat "$STUB_DIR"/comment-1-*.md | sed -n 's/^<!-- cb:verdict aiken-lms\/ryun1-src-note [^ ]* \([a-z_]*\) -->$/\1/p' | tr '\n' ' ')" = "infra_failed infra_failed valid_not_promoted "
 runner pending
 want "cb pending: nothing left" test "$(cd "$JOB" && cb pending "$SLUG" | jq -c '.pending')" = '[]'
 done_job

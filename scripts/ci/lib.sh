@@ -188,3 +188,38 @@ nothing_to_push() {
   : >"${PUSH_MAIN_NOTHING:?nothing_to_push is for a push_main build function}"
   exit 2
 }
+
+# retry <what> <done> <command...>: runs the command (a GitHub API call), and if it fails runs it
+# again, up to CB_RETRIES more times (default 3; 0-9), sleeping CB_RETRY_SLEEP x 1, 3, 9, ...
+# seconds first (default 5, so 5, 15 and 45 s; 0 in the tests). A call reported as failed may
+# have taken effect (a comment posted, a PR closed, the answer lost: HTTP 502/504). So before
+# each retry, <done> (a command name, or - for none) is run: if it succeeds, the earlier call
+# took effect, and nothing is run again. Returns 0 if the command or <done> succeeded, else 1.
+# <what> is in each ::warning:: line: fixed text and checked values only. The command and <done>
+# run inside a condition, where set -e does not apply: give them no steps that rely on it.
+retry() {
+  # Prefixed names: the command and <done> run in this function's scope (bash is dynamically
+  # scoped), and must not see or change its counters.
+  local r_what=$1 r_done=$2 r_i=1 r_n=${CB_RETRIES:-3} r_base=${CB_RETRY_SLEEP:-5} r_secs
+  shift 2
+  valid "$r_n" '^[0-9]$' || r_n=3
+  valid "$r_base" '^[0-9]{1,3}$' || r_base=5
+  r_n=$((r_n + 1))
+  while :; do
+    if "$@"; then
+      return 0
+    fi
+    if [ "$r_i" -ge "$r_n" ]; then
+      warn "$r_what: failed $r_n times; giving up"
+      return 1
+    fi
+    r_secs=$((r_base * 3 ** (r_i - 1)))
+    warn "$r_what: failed (attempt $r_i of $r_n); trying again in ${r_secs} s"
+    sleep "$r_secs"
+    if [ "$r_done" != - ] && "$r_done"; then
+      note "$r_what: the failed attempt took effect after all; not repeating it"
+      return 0
+    fi
+    r_i=$((r_i + 1))
+  done
+}

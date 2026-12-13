@@ -5,10 +5,15 @@
 # Every call is appended to $STUB_DIR/gh.log as one line, "gh <arguments>". It answers:
 #   pr comment N --body-file F    copies F to $STUB_DIR/comment-N-<k>.md (k = 1, 2, ...)
 #   pr close N --comment C        writes C to $STUB_DIR/closed-N
+#   pr close N                    writes an empty $STUB_DIR/closed-N (pr-N.json is not changed)
 #   pr view N --json FIELDS       prints $STUB_DIR/pr-N.json (exit 1 if there is none)
 #   api -X GET repos/*/pulls ...  prints $STUB_DIR/pulls.json
 #   api --paginate repos/*/actions/workflows/submission.yml/runs...
 #                                 prints $STUB_DIR/runs.txt (one run id per line, as --jq would)
+#   api --paginate repos/*/issues/N/comments --jq Q
+#                                 prints every $STUB_DIR/comment-N-<k>.md, then
+#                                 $STUB_DIR/issue-comments-N.txt if there is one (the bodies, as
+#                                 --jq would print them; Q is not applied)
 #   api graphql --paginate -f owner=O -f name=N -f query=Q   (Q: the open pull requests)
 #                                 prints $STUB_DIR/graphql-pulls.json: one GraphQL response per
 #                                 page, in the real shape (data.repository.pullRequests.nodes,
@@ -38,8 +43,12 @@ case "${1:-} ${2:-}" in
     cp "$5" "$dir/comment-$3-$k.md"
     ;;
   "pr close")
-    [ $# -eq 5 ] && [ "$4" = --comment ] && number "$3" || unexpected "$@"
-    printf '%s\n' "$5" >"$dir/closed-$3"
+    if [ $# -eq 3 ] && number "$3"; then
+      : >"$dir/closed-$3"
+    else
+      [ $# -eq 5 ] && [ "$4" = --comment ] && number "$3" || unexpected "$@"
+      printf '%s\n' "$5" >"$dir/closed-$3"
+    fi
     ;;
   "pr view")
     [ $# -eq 5 ] && [ "$4" = --json ] && number "$3" || unexpected "$@"
@@ -59,6 +68,14 @@ case "${1:-} ${2:-}" in
   "api --paginate")
     case ${3:-} in
       repos/*/actions/workflows/submission.yml/runs*) cat "$dir/runs.txt" ;;
+      repos/*/issues/*/comments)
+        n=${3%/comments}
+        n=${n##*/}
+        [ $# -eq 5 ] && [ "$4" = --jq ] && number "$n" || unexpected "$@"
+        for f in "$dir/comment-$n-"*.md "$dir/issue-comments-$n.txt"; do
+          [ ! -f "$f" ] || cat "$f"
+        done
+        ;;
       *) unexpected "$@" ;;
     esac
     ;;

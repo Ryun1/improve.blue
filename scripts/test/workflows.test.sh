@@ -170,6 +170,7 @@ SCOPES = %w[actions attestations checks contents deployments discussions id-toke
 WRITES = {
   %w[comment.yml comment] => %w[pull-requests],
   %w[accept.yml next] => %w[actions],
+  %w[accept.yml notify] => %w[pull-requests],
   %w[site.yml deploy] => %w[pages id-token]
 }.freeze
 # A job whose WRITES hold only while its steps are exactly this one action.
