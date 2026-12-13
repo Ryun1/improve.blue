@@ -15,7 +15,11 @@
 # but its own death (a kill sent to it is passed on to the judge; then it
 # exits 143 and prints nothing).
 set -euo pipefail
+# cb's reason for a score that exits 2 is the exit status and the last three
+# lines of stderr, never the JSON on stdout: an infrastructure failure's
+# detail goes to stderr too, as its last line.
 infra() {
+    printf 'bench/run: %s\n' "$1" >&2
     printf '{"error": "bench/run: %s", "infra": true}\n' "$1"
     exit 2
 }
@@ -50,5 +54,7 @@ esac
 if [ "$status" -eq 0 ] && [ ! -s "$out" ]; then
     infra "the judge printed nothing"
 fi
+# The judge's own infrastructure failure (exit 2): its object on stderr too.
+if [ "$status" -eq 2 ] && [ -s "$out" ]; then cat -- "$out" >&2 || true; fi
 cat -- "$out" || infra "cannot read the judge's output"
 exit "$status"
