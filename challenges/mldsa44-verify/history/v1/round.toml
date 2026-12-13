@@ -1,0 +1,7 @@
+# Round 1 of mldsa44-verify, shown on the challenge's page under "Earlier rounds"
+# (web/src/rounds.ts). Published: write to be read by anyone.
+title     = "Round 1"
+name      = "portable C, ranked by instructions"
+summary   = "The first round allowed portable C99 only and ranked entries by the instructions they ran under Callgrind, for messages of any length. It opened on 11 December 2026 and ended on 13 December 2026, when the challenge moved to a round that allows assembly and intrinsics, fixes the message at 32 bytes and ranks by CPU time. Its results and patches are kept as they were judged."
+metric    = "speedup"
+direction = "maximise"

@@ -17,11 +17,14 @@
 #      fails only on its own errors (bad arguments, an unreadable challenges.json,
 #      filesystem faults). It runs before 1b so record.json exists
 #      when the pages are rendered.
-#   1b. node web/build.ts --data site --site-toml site.toml --base-url SITE_URL: the pages, built
-#      by web/ over the files cb feed just wrote (challenges.json and diffs/). It replaces
-#      cb's pages and keeps its feeds, and it reads nothing a stranger wrote except through
-#      those files. It needs Node 24 (setup-node) and runs no npm. A missing node or a failed
-#      build fails the script.
+#   1b. node web/build.ts --data site --site-toml site.toml --base-url SITE_URL --root
+#      challenges: the pages, built by web/ over the files cb feed just wrote (challenges.json
+#      and diffs/). It replaces cb's pages and keeps its feeds. It also reads each challenge's
+#      earlier rounds from challenges/<slug>/history/<id>/: round.toml, and the results.jsonl
+#      rows cb record wrote on main, whose by, model, harness and summary are submitters' text,
+#      checked and escaped by web/ like the same fields of challenges.json (web/src/rounds.ts).
+#      A round that does not check is left out with a warning. It needs Node 24 (setup-node)
+#      and runs no npm. A missing node or a failed build fails the script.
 #   2. site/state.json: {"generated_at", "pulls": [{number, title, author, created_at, draft,
 #      challenges}]}, the repository's open pull requests and the challenges whose files each
 #      touches. Nothing else: no workflow runs, no URL and no repository name (the page builds
@@ -62,7 +65,7 @@ cb_bin=${CB_BIN:-$(type -P cb)}
 node web/export.ts --data site --root challenges --cb "$cb_bin" \
   --base-url "$SITE_URL" --commit "$(git rev-parse HEAD)" ||
   die "web/export.ts failed"
-node web/build.ts --data site --site-toml site.toml --base-url "$SITE_URL" ||
+node web/build.ts --data site --site-toml site.toml --base-url "$SITE_URL" --root challenges ||
   die "web/build.ts failed to build the pages"
 
 tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/site.XXXXXX")

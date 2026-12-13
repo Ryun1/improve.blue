@@ -20,6 +20,7 @@ import type { Json } from "./json.ts";
 import { arr, get, strOf } from "./json.ts";
 import { isSlug, pageSlugs } from "./slugs.ts";
 import { checkShape } from "./shape.ts";
+import { loadRounds, type Rounds } from "./rounds.ts";
 
 export { isSlug, pageSlugs };
 
@@ -31,7 +32,7 @@ export type Patches = [string, string][];
 /** Each challenge's checked `<slug>/record.json` (web/export.ts's output), by slug; a challenge
  * without one (or with one the build refused) is not in it. */
 export type Exports = Map<string, RecordExport>;
-export type Renderer = (data: Json, cfg: SiteConfig, base: string, patches: Patches, exports?: Exports) => Page[];
+export type Renderer = (data: Json, cfg: SiteConfig, base: string, patches: Patches, exports?: Exports, rounds?: Rounds) => Page[];
 
 /** The cb-rendered paths the generator deletes and rewrites, besides each listed challenge's
  * `<slug>/index.html`, `<slug>/agent.md`, `<slug>/s/` and `<slug>/frontier.json` (see `owned`;
@@ -44,7 +45,8 @@ export function owned(data: Json): string[] {
 }
 
 /** The page functions Tasks 6-12 add to. */
-export const render: Renderer = (data, cfg, base, patches, exports = new Map()) => pages.flatMap((p) => p(data, cfg, base, patches, exports));
+export const render: Renderer = (data, cfg, base, patches, exports = new Map(), rounds = new Map()) =>
+  pages.flatMap((p) => p(data, cfg, base, patches, exports, rounds));
 /** `join/`, `people/` and `how/` (pages.rs `join_doc`, `people_doc`, `how_doc`): depth 1, no scripts or alternates. */
 function innerPage(path: string, title: string, description: string, main: (data: Json, cfg: SiteConfig) => Html): Renderer {
   return (data, cfg) => [
@@ -163,14 +165,18 @@ export function check(dataDir: string): Json {
   return data;
 }
 
-export function build(dataDir: string, cfg: SiteConfig, baseUrl: string): void {
+/** `root` is the repository's `challenges/` (build.ts `--root`): each listed challenge's earlier
+ * rounds are read from its `history/` (web/rounds.ts). Without it there are none, and the pages
+ * are cb's byte for byte. */
+export function build(dataDir: string, cfg: SiteConfig, baseUrl: string, root?: string): void {
   if (cfg.theme !== "aero") throw new Error(`site.toml: theme ${JSON.stringify(cfg.theme)} is not supported by web/ (cb renders it)`);
   const data = check(dataDir);
   const files: [string, Uint8Array | string][] = assetFiles(cfg);
-  const root = resolve(dataDir);
+  const out = resolve(dataDir);
   const droppedBefore = droppedSoFar();
-  for (const p of render(data, cfg, baseUrl, readPatches(dataDir), readExports(dataDir, data, baseUrl))) {
-    if (resolve(root, p.path).slice(0, root.length + 1) !== root + "/") throw new Error(`${p.path}: not a path under the output`);
+  const rounds: Rounds = root === undefined ? new Map() : loadRounds(root, pageSlugs(data));
+  for (const p of render(data, cfg, baseUrl, readPatches(dataDir), readExports(dataDir, data, baseUrl), rounds)) {
+    if (resolve(out, p.path).slice(0, out.length + 1) !== out + "/") throw new Error(`${p.path}: not a path under the output`);
     files.push([p.path, p.body]);
   }
   // Rendered in full: now rewrite what the site owns, and nothing else.
