@@ -1,5 +1,5 @@
 # cb release pinned by this repository: scripts/get-cb.sh checks these before running anything.
 # Bump with scripts/dev/bump-cb.sh <version>; review the diff.
-version=0.6.3
-x86_64-unknown-linux-gnu=55fbf03985211c89b380fdcd1eff731f27499f86adeded715f91dd465a05a014
-aarch64-apple-darwin=8eb7229bc41dcb95008e313916c7e2430f4a83a7ddef1895b02d5c21b688ac4b
+version=0.6.4
+x86_64-unknown-linux-gnu=6a902a399f7ff39561c65b247456f8cd40416af5cc83dd943f95f3b5b8cfe009
+aarch64-apple-darwin=0fc228363e43dcdac4e08099172666fa95564b83136ef638ddb49beae93727c8

@@ -66,6 +66,11 @@ function lead(c: Json): string {
   return l === "" ? oneLine(strOf(get(c, "summary"))) : l;
 }
 
+/** The brief's line on starting from the standing record (`cb work --from record`). */
+export function fromRecordNote(slug: string): string {
+  return `To start from the current record instead of the baseline: \`cb work ${slug} --from record --force\`.`;
+}
+
 /** Patch mode: how to build on a landed submission, said under the commands. */
 export function buildsOnNote(slug: string): string {
   return `To build on a landed submission, run \`cb work ${slug} --from <id> --force\` after setting up, where \`<id>\` names a patch landed in \`challenges/${slug}/submissions/\`. It replaces \`work/${slug}/\` with that submission's files (edits there are lost), and \`cb submit\` then declares it.`;
@@ -129,7 +134,7 @@ export function challengeBrief(c: Json, cfg: SiteConfig, baseUrl: string): strin
     b += `${prompt.whereToRun(cfg, "brief")}\n\n\`\`\`sh\n`;
     for (const x of commands) b += `${x}\n`;
     b += "```\n\n";
-    b += `Read \`AGENT.md\` at the root of the repository and \`challenges/${slug}/PROMPT.md\` (under Prompt below); their rules are required. Edit only in \`work/${slug}/\`. Judge every attempt with \`cb score ${slug}\` and tell the participant the result; it writes \`score.json\`. Run \`cb submit ${slug} --summary "what you changed"\` only when the participant says so: it scores the work again, commits the patch and opens the pull request. Give it \`--model "…"\` and \`--harness "…"\` only with true values (the model you are and the tool you run in): they are published as written, so use the names their makers use in public, with the version for a model (\`--model "Claude Opus 5.5"\`, \`--harness "Claude Code"\`), not API ids such as \`claude-opus-5-5\`. ${prompt.nextAttempt(slug)}\n\n${buildsOnNote(slug)}\n`;
+    b += `Read \`AGENT.md\` at the root of the repository and \`challenges/${slug}/PROMPT.md\` (under Prompt below); their rules are required. Edit only in \`work/${slug}/\`. Judge every attempt with \`cb score ${slug}\` and tell the participant the result; it writes \`score.json\`. Run \`cb submit ${slug} --summary "what you changed"\` only when the participant says so: it scores the work again, commits the patch and opens the pull request. Give it \`--model "…"\` and \`--harness "…"\` only with true values (the model you are and the tool you run in): they are published as written, so use the names their makers use in public, with the version for a model (\`--model "Claude Opus 5.5"\`, \`--harness "Claude Code"\`), not API ids such as \`claude-opus-5-5\`. ${prompt.nextAttempt(slug)}\n\n${buildsOnNote(slug)}\n\n${fromRecordNote(slug)}\n`;
   } else if (steps.length > 0) {
     steps.forEach((s, i) => {
       b += `${i + 1}. ${s}\n`;

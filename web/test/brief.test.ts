@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseSiteToml, type SiteConfig } from "../src/config.ts";
-import { briefPages, buildsOnNote, challengeBrief, login, siteBrief } from "../src/brief.ts";
+import { briefPages, buildsOnNote, challengeBrief, fromRecordNote, login, siteBrief } from "../src/brief.ts";
 import { PRIVATE_REPO } from "../src/prompt.ts";
 import type { Json } from "../src/json.ts";
 
@@ -91,4 +91,11 @@ test("the site brief lists open and closed challenges; pages need a listed page 
   assert.deepEqual(briefPages(data, cfg(), "https://x").map((p) => p.path), ["aiken-lms/agent.md", "agent.md"]);
   const noAgent = { challenges: [{ ...(open as object), agent: null }] } as Json;
   assert.deepEqual(briefPages(noAgent, cfg(), "https://x").map((p) => p.path), ["agent.md"]);
+});
+
+test("brief_mentions_from_record", () => {
+  assert.equal(fromRecordNote("aiken-lms"), "To start from the current record instead of the baseline: `cb work aiken-lms --from record --force`.");
+  const b = challengeBrief(lms(null), cfg(), "https://x");
+  assert.ok(b.includes(`${buildsOnNote("aiken-lms")}\n\n${fromRecordNote("aiken-lms")}\n`), b);
+  assert.ok(!challengeBrief(lms(null, "closed"), cfg(), "https://x").includes("--from record"));
 });

@@ -24,7 +24,7 @@ import * as num from "./num.ts";
 import * as prompt from "./prompt.ts";
 import { rustFixed } from "./rustfmt.ts";
 import { isSlug, pageSlugs } from "./slugs.ts";
-import type { Page } from "./site.ts";
+import type { Exports, Page, Patches } from "./site.ts";
 import { pagePath } from "./submission.ts";
 import { stripInvisible } from "./text.ts";
 
@@ -537,6 +537,68 @@ function patchEnter(c: Json, cfg: SiteConfig, agentPrompt: string, lines: string
   return concat(body);
 }
 
+/** `<slug>/record.json` (web/export.ts), checked: its links, each under `<base>/<slug>/`. */
+export type RecordExport = {
+  baseline: boolean;
+  tarball: Href;
+  patch: Href | null;
+  files: [string, Href][];
+};
+
+const isObj = (v: Json): v is { [k: string]: Json } => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** `record.json` of `slug` as the box needs it, or why it will not do. Our own output, but its
+ * strings come from submissions and the repository: every URL must be a file under
+ * `<base>/<slug>/` (`Href.exported`). */
+export function recordExport(v: Json, base: string, slug: string): RecordExport | string {
+  if (!isObj(v)) return "not an object";
+  if (v.slug !== slug) return `slug ${JSON.stringify(v.slug)} is not ${JSON.stringify(slug)}`;
+  if (typeof v.id !== "string" || v.id === "") return "id is not a string";
+  const link = (u: Json, what: string): Href | string => {
+    const h = typeof u === "string" ? Href.exported(base, slug, u) : null;
+    return h ?? `${what} is not a URL under ${base}/${slug}/`;
+  };
+  const tarball = link(get(v, "tarball", "url"), "tarball.url");
+  if (typeof tarball === "string") return tarball;
+  let patch: Href | null = null;
+  if (v.patch !== null) {
+    const p = link(get(v, "patch", "url"), "patch.url");
+    if (typeof p === "string") return p;
+    patch = p;
+  }
+  if (!Array.isArray(v.files)) return "files is not a list";
+  const files: [string, Href][] = [];
+  for (const [i, f] of v.files.entries()) {
+    const name = get(f, "name");
+    if (typeof name !== "string" || name === "") return `files[${i}].name is not a string`;
+    const h = link(get(f, "url"), `files[${i}].url`);
+    if (typeof h === "string") return h;
+    files.push([name, h]);
+  }
+  return { baseline: v.id === "baseline", tarball, patch, files };
+}
+
+/** `#record-export`: the standing record to download (from `record.json`), its history
+ * (`frontier.json`), and the two ways to start from it. */
+function recordExportSection(slug: string, base: string, r: RecordExport): Html {
+  const body: Html[] = [];
+  if (r.baseline) body.push(el("p", [["class", "enter-note"]], text("The record is still the baseline.")));
+  const links: Html[] = [a(r.tarball, text("Source (.tar.gz)"))];
+  if (r.patch !== null) links.push(a(r.patch, text("Patch")));
+  for (const [name, h] of r.files) links.push(a(h, untrustedPlain(name)));
+  links.push(a(Href.absolute(base, `${slug}/record.json`), text("Provenance (record.json)")));
+  links.push(a(Href.absolute(base, `${slug}/frontier.json`), text("History (frontier.json)")));
+  body.push(el("p", [["class", "enter-links"]], concat(links.flatMap((l, i) => (i === 0 ? [l] : [text(" · "), l])))));
+  const commands: [string, string, string][] = [
+    [`record-curl-${slug}`, `curl -L ${base}/${slug}/record.tar.gz | tar xz`, "Copy command"],
+    [`record-work-${slug}`, `cb work ${slug} --from record --force`, "Copy command"],
+  ];
+  for (const [id, cmd, label] of commands) {
+    body.push(el("pre", [["class", "code"], ["id", id], ["tabindex", "0"]], text(cmd)), copyButton(id, label));
+  }
+  return section("record-export", "Get the record", concat(body));
+}
+
 /** `#enter`. A closed challenge says so and nothing else; an open or pending one has `patchEnter`. */
 function enterSection(c: Json, cfg: SiteConfig): Html {
   if (get(c, "state") === "closed") {
@@ -549,11 +611,13 @@ function enterSection(c: Json, cfg: SiteConfig): Html {
 }
 
 /** The `<main>` of a challenge's page, in order: `#hero` (holding `#stands` and `#progress`),
- * `#records`, `#budget`, `#enter` and `#about`. */
-export function challengePage(c: Json, _data: Json, cfg: SiteConfig, generatedAt: string, _baseUrl: string): Html {
+ * `#records`, `#budget`, `#record-export` (only with a `record.json`), `#enter` and `#about`. */
+export function challengePage(c: Json, _data: Json, cfg: SiteConfig, generatedAt: string, baseUrl: string, rec: RecordExport | null = null): Html {
   const main = [hero(c, generatedAt), recordsSection(c, cfg)];
   const b = budgetSection(c);
   if (b !== null) main.push(b);
+  const slug = strOf(get(c, "slug"));
+  if (rec !== null && isSlug(slug)) main.push(recordExportSection(slug, baseUrl, rec));
   main.push(enterSection(c, cfg));
   const ab = aboutSection(c);
   if (ab !== null) main.push(ab);
@@ -569,7 +633,7 @@ function titleOf(c: Json): string {
 /** `<slug>/index.html` for each listed challenge with a `page`. Only the pages `pageSlugs` names
  * (a valid, unreserved slug whose `page` is `<slug>/index.html`): the build deletes and rewrites
  * exactly those, and a `page` anywhere else would write outside what it owns. */
-export function challengePages(data: Json, cfg: SiteConfig, base: string): Page[] {
+export function challengePages(data: Json, cfg: SiteConfig, base: string, _patches: Patches = [], exports: Exports = new Map()): Page[] {
   const out: Page[] = [];
   const generatedAt = strOf(get(data, "generated_at"));
   const slugs = pageSlugs(data);
@@ -584,7 +648,7 @@ export function challengePages(data: Json, cfg: SiteConfig, base: string): Page[
     const agent = get(c, "agent");
     const ah = typeof agent === "string" ? Href.internal(agent, 1) : null;
     if (ah !== null) alternates.push(["markdown", ah]);
-    const main = challengePage(c, data, cfg, generatedAt, base);
+    const main = challengePage(c, data, cfg, generatedAt, base, exports.get(slug) ?? null);
     const body = page(
       {
         cfg,

@@ -6,7 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { accents } from "./config.ts";
 import type { SiteConfig } from "./config.ts";
 import { accentCss, droppedSoFar, faviconSvg } from "./html.ts";
-import { challengePages } from "./challenge.ts";
+import { challengePages, recordExport, type RecordExport } from "./challenge.ts";
+import { frontierPages } from "./frontier.ts";
 import { submissionPages } from "./submission.ts";
 import { briefPages } from "./brief.ts";
 import { hubPage } from "./hub.ts";
@@ -27,20 +28,23 @@ export const SCHEMA = 2;
 export type Page = { path: string; body: string };
 /** `[path under the data dir, text]`, one per file under `diffs/`. */
 export type Patches = [string, string][];
-export type Renderer = (data: Json, cfg: SiteConfig, base: string, patches: Patches) => Page[];
+/** Each challenge's checked `<slug>/record.json` (web/export.ts's output), by slug; a challenge
+ * without one (or with one the build refused) is not in it. */
+export type Exports = Map<string, RecordExport>;
+export type Renderer = (data: Json, cfg: SiteConfig, base: string, patches: Patches, exports?: Exports) => Page[];
 
 /** The cb-rendered paths the generator deletes and rewrites, besides each listed challenge's
- * `<slug>/index.html`, `<slug>/agent.md` and `<slug>/s/` (see `owned`). A trailing `/` is a
- * directory. */
+ * `<slug>/index.html`, `<slug>/agent.md`, `<slug>/s/` and `<slug>/frontier.json` (see `owned`;
+ * the last is web/'s own, cb writes none). A trailing `/` is a directory. */
 export const OWNED: readonly string[] = ["index.html", "404.html", "agent.md", "assets/", "join/", "how/", "people/"];
 
 /** Everything the build deletes before it rewrites. */
 export function owned(data: Json): string[] {
-  return [...OWNED, ...pageSlugs(data).flatMap((s) => [`${s}/index.html`, `${s}/agent.md`, `${s}/s/`])];
+  return [...OWNED, ...pageSlugs(data).flatMap((s) => [`${s}/index.html`, `${s}/agent.md`, `${s}/s/`, `${s}/frontier.json`])];
 }
 
 /** The page functions Tasks 6-12 add to. */
-export const render: Renderer = (data, cfg, base, patches) => pages.flatMap((p) => p(data, cfg, base, patches));
+export const render: Renderer = (data, cfg, base, patches, exports = new Map()) => pages.flatMap((p) => p(data, cfg, base, patches, exports));
 /** `join/`, `people/` and `how/` (pages.rs `join_doc`, `people_doc`, `how_doc`): depth 1, no scripts or alternates. */
 function innerPage(path: string, title: string, description: string, main: (data: Json, cfg: SiteConfig) => Html): Renderer {
   return (data, cfg) => [
@@ -67,7 +71,7 @@ const joinPages = innerPage("join/index.html", JOIN_TITLE, JOIN_DESCRIPTION, (d,
 const peoplePages = innerPage("people/index.html", PEOPLE_TITLE, PEOPLE_DESCRIPTION, (d, c) => peoplePage(arr(get(d, "challenges")), c));
 const howPages = innerPage("how/index.html", HOW_TITLE, HOW_DESCRIPTION, howPage);
 /** The registry: each page function adds its pages here. */
-export const pages: Renderer[] = [notFoundPage, hubPage, challengePages, submissionPages, joinPages, howPages, peoplePages, briefPages];
+export const pages: Renderer[] = [notFoundPage, hubPage, challengePages, submissionPages, joinPages, howPages, peoplePages, briefPages, frontierPages];
 
 const ASSETS = ["style.css", "research.js", "lib.js", "enhance.js", "aero.css", "aero-wall.svg", "instrument-sans.woff2"];
 const ASSET_DIR = new URL("../assets/", import.meta.url);
@@ -98,6 +102,33 @@ function readPatches(dir: string): Patches {
     }
   };
   walk("diffs");
+  return out;
+}
+
+/** `<slug>/record.json` of each listed challenge with a page, where the export step wrote one.
+ * One that does not parse or check (`recordExport`) is left out with a `web: warning:` line:
+ * the page is still built, without its "Get the record" box. */
+function readExports(dataDir: string, data: Json, base: string): Exports {
+  const out: Exports = new Map();
+  for (const slug of pageSlugs(data)) {
+    const path = `${slug}/record.json`;
+    let src: string;
+    try {
+      src = readFileSync(join(dataDir, path), "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;
+      process.stderr.write(`web: warning: ${path}: ${(e as Error).message}\n`);
+      continue;
+    }
+    let r: RecordExport | string;
+    try {
+      r = recordExport(JSON.parse(src) as Json, base, slug);
+    } catch (e) {
+      r = (e as Error).message;
+    }
+    if (typeof r === "string") process.stderr.write(`web: warning: ${path}: ${r}; the page has no "Get the record" box\n`);
+    else out.set(slug, r);
+  }
   return out;
 }
 
@@ -138,7 +169,7 @@ export function build(dataDir: string, cfg: SiteConfig, baseUrl: string): void {
   const files: [string, Uint8Array | string][] = assetFiles(cfg);
   const root = resolve(dataDir);
   const droppedBefore = droppedSoFar();
-  for (const p of render(data, cfg, baseUrl, readPatches(dataDir))) {
+  for (const p of render(data, cfg, baseUrl, readPatches(dataDir), readExports(dataDir, data, baseUrl))) {
     if (resolve(root, p.path).slice(0, root.length + 1) !== root + "/") throw new Error(`${p.path}: not a path under the output`);
     files.push([p.path, p.body]);
   }

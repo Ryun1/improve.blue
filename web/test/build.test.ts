@@ -204,3 +204,46 @@ test("a render that leaves out an attribute warns on stderr; a clean one does no
     t.mock.restoreAll();
   }
 });
+
+test("build_writes_frontier_json_and_deletes_a_stale_one", () => {
+  const dir = fixture({ baseline: { value: 2, at: "2026-12-01T00:00:00Z" } });
+  mkdirSync(join(dir, "demo-one"), { recursive: true });
+  writeFileSync(join(dir, "demo-one/frontier.json"), "stale");
+  const r = run(dir);
+  assert.equal(r.err, "");
+  assert.equal(r.code, 0);
+  const f = readFileSync(join(dir, "demo-one/frontier.json"), "utf8");
+  assert.ok(f.endsWith("}\n") && !f.includes("\n  "), f);
+  assert.deepEqual(JSON.parse(f), { slug: "demo-one", metric: "m", direction: "maximise", steps: [{ id: "baseline", value: 2, at: "2026-12-01T00:00:00Z" }] });
+});
+
+const REC = (base: string): Record<string, unknown> => ({
+  slug: "demo-one", id: "baseline", value: 2, metric: "m", by: "", model: null, harness: null, pr: null, summary: null,
+  promoted_at: "2026-12-01T00:00:00Z", patch_sha: null, source_commit: "c",
+  tarball: { url: `${base}/demo-one/record.tar.gz`, sha256: "00", bytes: 1 }, patch: null,
+  files: [{ name: "a.hex", url: `${base}/demo-one/record/a.hex`, sha256: "00" }],
+});
+
+test("build renders the record box from <slug>/record.json", () => {
+  const dir = fixture({ state: "open", baseline: { value: 2, at: "2026-12-01T00:00:00Z" } });
+  mkdirSync(join(dir, "demo-one"), { recursive: true });
+  writeFileSync(join(dir, "demo-one/record.json"), JSON.stringify(REC("https://improve.blue")));
+  const r = run(dir);
+  assert.equal(r.err, "");
+  assert.equal(r.code, 0);
+  const p = readFileSync(join(dir, "demo-one/index.html"), "utf8");
+  assert.ok(p.includes('id="record-export"') && p.includes("curl -L https://improve.blue/demo-one/record.tar.gz | tar xz"), p);
+  assert.ok(existsSync(join(dir, "demo-one/record.json")), "record.json is the export step's, not swept");
+});
+
+test("a bad record.json warns and leaves the box out", () => {
+  for (const body of ["{not json", JSON.stringify(REC("https://evil.example"))]) {
+    const dir = fixture({ state: "open", baseline: { value: 2, at: "2026-12-01T00:00:00Z" } });
+    mkdirSync(join(dir, "demo-one"), { recursive: true });
+    writeFileSync(join(dir, "demo-one/record.json"), body);
+    const r = run(dir);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.err, /^web: warning: demo-one\/record\.json: .+\n$/);
+    assert.ok(!readFileSync(join(dir, "demo-one/index.html"), "utf8").includes('id="record-export"'));
+  }
+});

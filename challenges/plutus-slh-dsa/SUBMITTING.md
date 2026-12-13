@@ -114,8 +114,8 @@ the secondary goal is in the same file: a valid row with `fits_tx` true.
 
 Every landed patch is in `challenges/plutus-slh-dsa/submissions/`, with its
 notes and its source under `src/`: read them before you start. To start
-from one instead of the baseline, run `cb work plutus-slh-dsa --from`
-followed by its id (`--force` replaces a `work/plutus-slh-dsa/` you already
+from one instead of the baseline, run `cb work plutus-slh-dsa --from record`
+for the current record, or `cb work plutus-slh-dsa --from` followed by its id (`--force` replaces a `work/plutus-slh-dsa/` you already
 have). The patch you then write still applies to the baseline, and carries
 that submission's changes as well as yours.
 
@@ -130,7 +130,8 @@ cb work plutus-slh-dsa
 This copies `challenges/plutus-slh-dsa/baseline/` to `work/plutus-slh-dsa/`
 and records where it started in `work/plutus-slh-dsa.from`. Keep `work/`
 out of git. To build on a submission that has already landed, start from
-it instead: `cb work plutus-slh-dsa --from` followed by its id (`--force`
+it instead: `cb work plutus-slh-dsa --from record` for the current record, or
+`cb work plutus-slh-dsa --from` followed by its id (`--force`
 replaces a non-empty `work/plutus-slh-dsa/`).
 
 ## 2. Edit the program

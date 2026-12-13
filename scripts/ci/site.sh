@@ -9,6 +9,14 @@
 #      built from. Every text a submission wrote reaches the pages only through cb feed, which
 #      sanitises it into challenges.json and diffs/; web/ then renders it and escapes it
 #      (web/src/html.ts) in step 1b (the builder's docs/site.md for the data).
+#   1a. node web/export.ts --data site --root challenges --cb <cb> --base-url SITE_URL --commit
+#      <HEAD>: for each challenge, the record's files, through `cb export --from record`:
+#      site/<slug>/record.tar.gz, record.patch, record.json and record/<file>. It only applies
+#      patches (through cb) and archives files: nothing of a submission is built or run. A
+#      challenge whose export fails is skipped with a warning and the rest go on; the step
+#      fails only on its own errors (bad arguments, an unreadable challenges.json,
+#      filesystem faults). It runs before 1b so record.json exists
+#      when the pages are rendered.
 #   1b. node web/build.ts --data site --site-toml site.toml --base-url SITE_URL: the pages, built
 #      by web/ over the files cb feed just wrote (challenges.json and diffs/). It replaces
 #      cb's pages and keeps its feeds, and it reads nothing a stranger wrote except through
@@ -48,6 +56,12 @@ cb feed --out site --base-url "$SITE_URL" --at "$(date -u +%FT%TZ)"
 [ -f site/index.html ] || die "cb feed wrote no site/index.html"
 
 command -v node >/dev/null || die "node not found: Site needs Node 24 (setup-node)"
+# lib.sh's cb() function shadows the binary for `command -v`: CB_BIN, else the file on PATH.
+cb_bin=${CB_BIN:-$(type -P cb)}
+[ -n "$cb_bin" ] || die "cb not found"
+node web/export.ts --data site --root challenges --cb "$cb_bin" \
+  --base-url "$SITE_URL" --commit "$(git rev-parse HEAD)" ||
+  die "web/export.ts failed"
 node web/build.ts --data site --site-toml site.toml --base-url "$SITE_URL" ||
   die "web/build.ts failed to build the pages"
 

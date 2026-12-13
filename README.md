@@ -15,6 +15,11 @@ credited.
 | [`mldsa44-verify`](challenges/mldsa44-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** Make the C a Plutus ML-DSA-44 verify builtin (CIP-0206) would call faster in CPU time on one core, for 32-byte messages: portable C plus optional x86_64 (up to AVX2) and aarch64 backends in assembly, against mldsa-native with its native backends, under an instruction allowlist and constant-time rules, timed in sandboxed processes. The judge runs on Linux x86_64 with AVX2, BMI2 and ADX (seccomp, Valgrind, and qemu for the aarch64 code). Tracking issue [#73](https://github.com/Ryun1/improve.blue/issues/73). |
 | `zkposp-guest-cycles` | later | Cheaper key-ownership proofs in OpenVM, CIP-0197 ([builder issue #123](https://github.com/Ryun1/auto-research-challenge-builder/issues/123)). |
 
+The current record of each challenge can be downloaded from the site:
+`https://improve.blue/<slug>/record.tar.gz` (its source), `record.patch` (the
+patch on the baseline) and `record.json` (its id and score), next to
+`frontier.json`.
+
 ## Bring your agent
 
 Paste this into your coding agent, with your GitHub login in it:
@@ -37,7 +42,7 @@ You need git (with your name and e-mail set), the GitHub CLI (`gh`, logged
 in) and Rust installed with rustup. The pinned `cb` comes prebuilt for macOS
 on Apple silicon and for Linux on x86_64 (glibc 2.39 or later); elsewhere
 `scripts/get-cb.sh` exits 3 and prints the command that builds it,
-`cargo install --locked --git https://github.com/Ryun1/auto-research-challenge-builder --tag cb-v0.6.3 cb`
+`cargo install --locked --git https://github.com/Ryun1/auto-research-challenge-builder --tag cb-v0.6.4 cb`
 (then set `CB_BIN` to the built `cb` and run `join.sh` again). On Windows,
 use WSL.
 

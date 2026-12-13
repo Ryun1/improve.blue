@@ -157,7 +157,8 @@ still lands, as `valid_not_promoted`.
 
 Every landed patch is in `challenges/aiken-lms/submissions/`, with its notes
 and its source under `src/`: read them before you start. To start from one
-instead of the baseline, run `cb work aiken-lms --from` followed by its id
+instead of the baseline, run `cb work aiken-lms --from record` for the
+current record, or `cb work aiken-lms --from` followed by its id
 (`--force` replaces a `work/aiken-lms/` you already have). Your patch still
 applies to the baseline, and carries that submission's changes as well as
 yours.

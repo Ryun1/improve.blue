@@ -13,6 +13,11 @@ gets the pinned `cb`, makes a branch named `<login>-try-<date>` (or
 the starting program to `work/<slug>/`. Given no short name while you are
 already on a branch starting `<login>-`, it stays on that branch. `cb` is not
 on your PATH yet: run `source .cb/env` first, and again in every new shell.
+To start from the current record instead of the baseline, run
+`cb work <slug> --from record --force` (`work/<slug>/` already exists after
+`join.sh`); `cb export <slug> --from record --out <dir>` writes its source tree
+without a `work/` directory, and the patch is at
+`https://improve.blue/<slug>/record.patch`.
 
 ## Do
 

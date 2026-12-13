@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadSiteConfig } from "../src/config.ts";
-import { challengePage, challengePages, codeText, copyButton, metricLabel, betterWords, person, publicRepo } from "../src/challenge.ts";
+import { challengePage, challengePages, codeText, copyButton, metricLabel, betterWords, person, publicRepo, recordExport } from "../src/challenge.ts";
 import { droppedAttrs, htmlStr } from "../src/html.ts";
 import { limitRows } from "../src/brief.ts";
 import type { Json } from "../src/json.ts";
@@ -209,4 +209,67 @@ test("challengePages writes nothing for a null page or a reserved slug", () => {
   assert.deepEqual(challengePages(d(mk("lms", null)), cfg, "https://x"), []);
   assert.deepEqual(challengePages(d(mk("feeds", "feeds/index.html")), cfg, "https://x"), []);
   assert.deepEqual(challengePages(d(mk("lms", "other/index.html")), cfg, "https://x"), []);
+});
+
+// ---- The "Get the record" box (record.json from web/export.ts) ----
+
+const B = "https://improve.blue";
+const recJson = (over: Record<string, Json> = {}): Json => ({
+  slug: "lms", id: "heidi-x", value: 3.4, metric: "cost", by: "heidi", model: "M", harness: "H", pr: 7, summary: "s",
+  promoted_at: "2026-12-01T00:00:00Z", patch_sha: "ab".repeat(20), source_commit: "c",
+  tarball: { url: `${B}/lms/record.tar.gz`, sha256: "00", bytes: 10 },
+  patch: { url: `${B}/lms/record.patch` },
+  files: [{ name: "Program<x>.hex", url: `${B}/lms/record/Program.hex`, sha256: "00" }],
+  ...over,
+});
+const withBox = (v: Json): string => {
+  const r = recordExport(v, B, "lms");
+  assert.ok(typeof r !== "string", String(r));
+  return htmlStr(challengePage(lms, data, cfg, "2026-12-05T00:00:00Z", B, r));
+};
+
+test("box_absent_without_record_json", () => {
+  const p = render(lms);
+  assert.ok(!p.includes("record-export") && !p.includes("record.tar.gz"));
+});
+
+test("box_links_and_commands", () => {
+  const p = withBox(recJson());
+  assert.deepEqual(ids(p), ["hero", "records", "budget", "record-export", "enter"]);
+  const box = p.slice(p.indexOf('id="record-export"'), p.indexOf('id="enter"'));
+  assert.ok(box.includes(`href="${B}/lms/record.tar.gz"`) && box.includes(">Source (.tar.gz)</a>"), box);
+  assert.ok(box.includes(`href="${B}/lms/record.patch"`) && box.includes(">Patch</a>"), box);
+  assert.ok(box.includes(`href="${B}/lms/record/Program.hex"`) && box.includes("Program&lt;x&gt;.hex</a>"), box);
+  assert.ok(!box.includes("Program<x>"), box);
+  assert.ok(box.includes(`href="${B}/lms/record.json"`) && box.includes(">Provenance (record.json)</a>"), box);
+  assert.ok(box.includes(`href="${B}/lms/frontier.json"`) && box.includes(">History (frontier.json)</a>"), box);
+  assert.ok(box.includes(`>curl -L ${B}/lms/record.tar.gz | tar xz</pre>`), box);
+  assert.ok(box.includes(">cb work lms --from record --force</pre>"), box);
+  assert.equal(box.split('class="copy"').length - 1, 2, box);
+  assert.ok(!box.includes("still the baseline"), box);
+});
+
+test("box for a baseline record has no patch link and says so", () => {
+  const p = withBox(recJson({ id: "baseline", patch: null, by: "", model: null, harness: null, pr: null, summary: null }));
+  const box = p.slice(p.indexOf('id="record-export"'), p.indexOf('id="enter"'));
+  assert.ok(box.includes("The record is still the baseline."), box);
+  assert.ok(box.indexOf("The record is still the baseline.") < box.indexOf("Source (.tar.gz)"), box);
+  assert.ok(!box.includes("record.patch") && !box.includes(">Patch</a>"), box);
+  assert.equal(box.split('class="copy"').length - 1, 2, box);
+});
+
+test("recordExport refuses a record.json of the wrong shape or with foreign URLs", () => {
+  const bad: [string, Json][] = [
+    ["not an object", [] as Json],
+    ["wrong slug", recJson({ slug: "other" })],
+    ["no id", recJson({ id: 7 })],
+    ["tarball elsewhere", recJson({ tarball: { url: "https://evil.example/lms/record.tar.gz", sha256: "00", bytes: 1 } })],
+    ["tarball of another slug", recJson({ tarball: { url: `${B}/other/record.tar.gz`, sha256: "00", bytes: 1 } })],
+    ["javascript patch", recJson({ patch: { url: "javascript:alert(1)" } })],
+    ["dot-dot file", recJson({ files: [{ name: "x", url: `${B}/lms/../x`, sha256: "0" }] })],
+    ["quote in file", recJson({ files: [{ name: "x", url: `${B}/lms/record/a"b`, sha256: "0" }] })],
+    ["files not a list", recJson({ files: {} })],
+    ["file name not a string", recJson({ files: [{ name: 1, url: `${B}/lms/record/a`, sha256: "0" }] })],
+  ];
+  for (const [why, v] of bad) assert.equal(typeof recordExport(v, B, "lms"), "string", why);
 });
