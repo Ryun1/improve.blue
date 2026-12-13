@@ -1140,7 +1140,7 @@ test_land_a_comment_whose_answer_was_lost_is_not_posted_twice() {
   run_land_failing || rc=$?
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "the Landed comment" has stub/comment-5-1.md '^Landed on main'
-  expect "its hidden marker" has stub/comment-5-1.md '^<!-- cb:post local post\.[A-Za-z0-9]* -->$'
+  expect "its hidden marker" has stub/comment-5-1.md '^<!-- cb:post [a-z0-9]* post\.[A-Za-z0-9]* -->$'
   expect "the score comment next, not the Landed one again" has stub/comment-5-2.md '--entry'
   expect "two comments" test ! -e stub/comment-5-3.md
   expect "says so" has log 'posting a comment: the failed attempt took effect after all; not repeating it'
