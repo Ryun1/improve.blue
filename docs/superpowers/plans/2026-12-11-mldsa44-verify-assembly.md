@@ -467,9 +467,12 @@ Steps:
    shows mldsa44-verify as `pending` (empty board, no record, the v1 credit only as the link), or,
    while `draft`, not at all: no page and no hub entry until step 6. People who have entries only here (Ennyw, lisicky at the time of writing) drop off
    the People page; it counts only live `results.jsonl` files.
-4. **Preflight**: `gh workflow run preflight.yml --ref main -f slug=mldsa44-verify`. It checks the
-   v2 judge, the size cap (baseline/src 1,052,850 bytes, 1,055,294 with the header, against 2 MiB), the broken and policy patches
-   and the crosscheck; it reads no results.
+4. **Preflight**: `gh workflow run preflight.yml --ref main -f slug=mldsa44-verify`. For this
+   challenge it runs two steps, `cb preflight` (the v2 judge on the baseline, the 13 broken
+   patches, the A/A band and noise floor, the size cap: baseline/src is 1,052,850 bytes,
+   1,055,294 with the header, against 2 MiB) and `setup.sh` in the checkout; the UPLC steps and
+   the `*_ref.py` cross-check are skipped (there is none here). It runs neither the policy
+   patches nor the OpenSSL cross-check (step 1 does, by hand), and it reads no results.
 5. **Baseline**: `gh workflow run accept.yml --ref main -f baseline=mldsa44-verify`. Two scored
    runs; one `stage: baseline, status: baseline` line is appended and committed by the bot, and
    Site is dispatched: the page shows `open` (unless draft), record = the baseline, 1.0. If the
