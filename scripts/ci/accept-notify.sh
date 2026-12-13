@@ -190,7 +190,11 @@ log="https://github.com/$REPO/blob/main/challenges/$SLUG/results.jsonl"
       strikes=$(jq -s '[.[] | select(.status == "infra_failed")] | length' "$T/entries" 2>/dev/null) ||
         strikes=''
       printf '### Accept: no verdict yet for `%s`\n\n' "$ID"
-      printf 'Accept could not decide it this time: `infra_failed`, which is not a rejection. It means a scoring run failed on the judge'"'"'s side (a runner failed or timed out, or the timing was too noisy to rank), or the Haskell differential did not agree with the judge. The reason recorded:\n\n'
+      # Only a challenge with a differential can fail on it.
+      disagreed=''
+      [ ! -d "challenges/$SLUG/judge/differential" ] ||
+        disagreed=', or the Haskell differential did not agree with the judge'
+      printf 'Accept could not decide it this time: `infra_failed`, which is not a rejection. It means a scoring run failed on the judge'"'"'s side (a runner failed or timed out, or the timing was too noisy to rank)%s. The reason recorded:\n\n' "$disagreed"
       printf '```text\n%s\n```\n\n' "$reason"
       if valid "$strikes" "$RE_NUM" && [ "$strikes" -ge 3 ]; then
         printf 'It now has %s `infra_failed` verdicts and no other, so Accept leaves it for the maintainer (MAINTAINING.md, "A stuck patch"). The patch stays on `main`; you need not do anything.\n' "$strikes"
