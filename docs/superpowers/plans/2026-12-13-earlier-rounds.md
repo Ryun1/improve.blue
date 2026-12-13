@@ -22,10 +22,11 @@ Approaches considered:
 2. **A second `cb feed` over a rebuilt round-1 challenge directory.** Would also give per-patch "See the changes" pages, but needs the whole old challenge tree kept and a second feed merged into the first. Too much machinery for an archive; the patch links go to GitHub instead.
 3. **Teach `cb feed` about rounds.** The right long-term home, but it needs a cb release and pin bump first, and `web/` would still need all the page work here.
 
+Decided by Ryan (2026-12-13): the winner of an earlier round gets the ♛ crown too, on the challenge page and on the People page.
+
 Calls made here, not confirmed by Ryan:
 
-- The People page is part of "credit": earlier rounds count toward a person's records, entries, models, joined date and best, and a round's winner is tagged "Won Round 1 of <name>".
-- The ♛ crown keeps its one meaning (holds a current record). An earlier round's winner is named in words, without the crown.
+- The People page is part of "credit": earlier rounds count toward a person's records, entries, models, joined date and best, and a round's winner is tagged "Won Round 1 of <name> ♛".
 - The board beside the hero ("N people · N records") and the hub cards stay about the live round.
 - No progress chart and no per-patch pages for an earlier round; each record links to its pull request and to its patch file on GitHub.
 
@@ -62,7 +63,7 @@ Calls made here, not confirmed by Ryan:
 | `scripts/ci/site.sh` | Pass `--root challenges`; header comment |
 | `MAINTAINING.md`, `challenges/mldsa44-verify/README.md` | How a round is archived |
 | `web/src/challenge.ts`, `web/assets/style.css` | `#rounds` section (Task 2) |
-| `web/src/people.ts`, `web/assets/style.css` | Earlier rounds in the standings (Task 3) |
+| `web/src/people.ts` | Earlier rounds in the standings (Task 3) |
 
 Tasks 2 and 3 both build on Task 1 and do not depend on each other.
 
@@ -177,9 +178,9 @@ The section, `<section id="rounds">` with `<h2>Earlier rounds</h2>`, comes right
 
 1. `<h3>`: `<title>: <name>`, e.g. `Round 1: portable C, ranked by instructions`.
 2. `<p class="note">`: the summary.
-3. `<p class="round-result">`: with a record, `Final record 3.653× by <person>, set <time>.` (`person(login, false)` linked to their GitHub profile, `num.valueText(round.c, value)`, `timeHtml`); when the record's `by` fails `login()`, `Final record 3.653×, set <time>.`; with no record, `No record was set.`
+3. `<p class="round-result">`: with a record, `Final record 3.653× by <person>, set <time>.` (the winner crowned as the live record's holder is on the board: `person(login, true)`, linked to their GitHub profile, `num.valueText(round.c, value)`, `timeHtml`); when the record's `by` fails `login()`, `Final record 3.653×, set <time>.`; with no record, `No record was set.`
 4. `<ul class="round-people">`: everyone with a non-baseline row whose `by` passes `login()`, most records first, then most entries, then earliest first row, then login. Each `<li>`: the person linked to their GitHub profile, then `8 records` / `1 record` / `entered`, then when they named models `with <model>, <model>` (each through `untrusted`, distinct, sorted). Before the list: `<p class="note">6 people took part.</p>` (`1 person took part.`). No list and no count line when nobody passes.
-5. The records table: the existing `recordsTable` and `recordRow` on `round.c`, caption `<title> records, newest first`, the first `RECORDS_SHOWN` rows shown and the rest in `<details class="more">` with `Show all N records` and caption `Earlier <title> records`. No row is crowned. Result cell: `num.valueText(round.c, value)`. Links cell: `PR #N` as today, then `Patch` to `Href.blob(repo, patchPath(slug, round.id, submission))` when the submission passes `isId` and is in `round.patches`. With no promoted row: no table.
+5. The records table: the existing `recordsTable` and `recordRow` on `round.c`, caption `<title> records, newest first`, the first `RECORDS_SHOWN` rows shown and the rest in `<details class="more">` with `Show all N records` and caption `Earlier <title> records`. The row of the round's final record (the attempt `round.c.record` names, found as `recordEntry` finds the live one) is crowned exactly as the live holder's row is; no other row is. Result cell: `num.valueText(round.c, value)`. Links cell: `PR #N` as today, then `Patch` to `Href.blob(repo, patchPath(slug, round.id, submission))` when the submission passes `isId` and is in `round.patches`. With no promoted row: no table.
 
 `recordRow` today links a record through its `diff`; give it what it needs to take a patch link instead (an optional argument), without changing what it writes for the live round.
 
@@ -187,7 +188,7 @@ The section, `<section id="rounds">` with `<h2>Earlier rounds</h2>`, comes right
   - `no rounds: the page is unchanged`: `challengePage(...)` with `[]` equals the call without the argument, and has no `id="rounds"`.
   - `a round shows after the records`: `id="rounds"` comes after `id="records"` and before `id="enter"`; the page has `<h3>Round 1: portable C, ranked by instructions</h3>`, the summary, `Final record 1.500×`, `2 people took part.`, `1 record`, `entered`.
   - `a record links its pull request and its patch`: `href="https://github.com/Ryun1/improve.blue/pull/7"` and `href="https://github.com/Ryun1/improve.blue/blob/main/challenges/<slug>/history/v1/submissions/alice-a.patch"`; no `Patch` link for a submission missing from `round.patches`.
-  - `no crown in an earlier round`: the `#rounds` part of the page has no `♛`.
+  - `the round's winner is crowned`: with alice's two records and bob's one earlier record in the round, the `#rounds` part of the page has `♛` exactly twice: in `round-result` before alice's login, and in the row of her last record (`class="crown who"`); bob's row and alice's earlier row have none, and the `round-people` list has none.
   - `hostile text is escaped` (Review Focus 1): rows with `model` and `summary` of `"><svg onload=x>` and one row with `by` of `<img src=x>`: the page has no `<svg` and no `<img src=x`, has `&lt;svg`, and the bad `by` has no `<li>` in `round-people`.
   - `a round nobody won` (Review Focus 4): baseline plus one `valid_not_promoted` row: `No record was set.`, `1 person took part.`, `entered`, no `<table` inside `#rounds`.
   - `more than five records fold`: seven promoted rows: `Show all 7 records` inside `#rounds`.
@@ -208,7 +209,7 @@ The section, `<section id="rounds">` with `<h2>Earlier rounds</h2>`, comes right
 ### Task 3: Earlier rounds on the People page
 
 **Files:**
-- Modify: `web/src/people.ts`, `web/src/site.ts` (pass the rounds to `peoplePage`), `web/assets/style.css`, `web/test/people.test.ts`
+- Modify: `web/src/people.ts`, `web/src/site.ts` (pass the rounds to `peoplePage`), `web/test/people.test.ts`
 
 **Interfaces:**
 - Consumes: `Round`, `Rounds` from `web/src/rounds.ts`.
@@ -230,22 +231,22 @@ Rules:
 - Every non-baseline row of every round of a listed challenge counts as the live rows do: `records` (stage `promotion`, status `promoted`, finite value), `entries` (a submission id counts once per challenge and round: key `<slug>/<round id>/<submission>`), `models`, `joined`.
 - `best` compares as today, with a round treated as its own challenge: within the same slug and round by value in the round's direction; otherwise by gain over that round's own baseline (`gain(round.c, value)`).
 - `won`: the round's `c.record.by`, when it passes `login()`.
-- The page: a `best` from a round prints `num.valueText(round.c, value)` and under it `<name> · <round title>`. Each `won` adds, after the crown tags, `<span class="won">Won <round title> of <name></span>` (`<name>` is `displayName` of the challenge). No ♛.
+- The page: a `best` from a round prints `num.valueText(round.c, value)` and under it `<name> · <round title>`. Each `won` adds, after the "Holds the … record ♛" tags and in the same `<span class="crown">`, `Won <round title> of <name> ♛` (`<name>` is `displayName` of the challenge). When anyone has a `won`, the hero's intro gains a second sentence: `The ♛ crown goes to whoever holds a challenge's current record, and moves when someone beats it. The winner of an earlier round keeps theirs.`
 - With no rounds argument, or an empty map, `people` and `peoplePage` return exactly what they return today.
 
 - [ ] **Step 1: Write the failing tests** in `web/test/people.test.ts`:
   - `no rounds: nothing changes`: `peoplePage(cs, cfg)` equals `peoplePage(cs, cfg, new Map())` for the file's existing fixtures.
-  - `an earlier round counts`: a live challenge with only its baseline, plus a round where `alice` set two records and `bob` entered once: `people()` gives alice `records: 2, entries: 2, won: [[slug, "v1"]], best: [slug, <her last value>, "v1"]`, bob `records: 0, entries: 1, won: []`; the page says `2 people have taken part.`, has `Won Round 1 of `, and no `♛` in alice's row.
+  - `an earlier round counts`: a live challenge with only its baseline, plus a round where `alice` set two records and `bob` entered once: `people()` gives alice `records: 2, entries: 2, won: [[slug, "v1"]], best: [slug, <her last value>, "v1"]`, bob `records: 0, entries: 1, won: []`; the page says `2 people have taken part.`, alice's row has `<span class="crown">Won Round 1 of ` ending ` ♛</span>`, bob's row has no `♛`, and the intro ends `The winner of an earlier round keeps theirs.`
   - `the same person in both rounds` (Review Focus 5): alice has one promoted live row with submission `alice-a` and one promoted round row with the same submission id: one Person, `records: 2`, `entries: 2`, `joined` the round row's earlier time, `holds: [slug]`, `won: [[slug, "v1"]]`.
   - `best across rounds goes by gain`: round value 3.0 over a round baseline of 1.0 beats a live value of 1.2 over a live baseline of 1.0; the cell shows the round's value and `· Round 1`.
   - `a hostile login in a round is nobody` (Review Focus 1): a round row with `by: "<img src=x>"` adds no Person and no markup.
 
 - [ ] **Step 2: Run, see them fail.**
 
-- [ ] **Step 3: Implement.** `site.ts`'s `peoplePages` passes the renderer's `rounds`. One CSS rule for `.won` beside `.crown`'s, quieter than the crown.
+- [ ] **Step 3: Implement.** `site.ts`'s `peoplePages` passes the renderer's `rounds`. No new CSS is expected: the tag reuses `.crown`.
 
 - [ ] **Step 4: Run the tests, see them pass;** then `npx --prefix web tsc -p web` and the whole `node --test "web/test/*.test.*"`.
 
-- [ ] **Step 5: Look at the real page.** Build as in Task 2 Step 5. `<tmp>/site/people/index.html`: lisicky's row has `Won Round 1 of ML-DSA-44 builtin in C and assembly`; lisicky, aravasio, Ennyw, cardanobikes, Schonalf and lodl all have rows. Then `scripts/test/web-parity.sh --all` passes.
+- [ ] **Step 5: Look at the real page.** Build as in Task 2 Step 5. `<tmp>/site/people/index.html`: lisicky's row has `Won Round 1 of ML-DSA-44 builtin in C and assembly ♛`; lisicky, aravasio, Ennyw, cardanobikes, Schonalf and lodl all have rows. Then `scripts/test/web-parity.sh --all` passes.
 
 - [ ] **Step 6: Commit.** `git commit -m "web: count earlier rounds on the People page"`.
