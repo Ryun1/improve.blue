@@ -386,7 +386,7 @@ logs were kept only in the session's scratch directory). Step 1's checks must be
   170 s each), `cb record --stage promotion` (`valid_not_promoted`: 1.0010 against a bar of 1%).
 - The integration script on two x86_64 and two arm VMs, twice: every step exit 0 (as the runner
   user and as `nobody`), 132 judge tests a VM, all 46 preflight patches (13 broken, 33 policy) and
-  12 exploit overlays refused, `aarch64-hidden-syscall` at verify; 40 A/A benches within 0.4% of
+  12 exploit overlays refused, `aarch64-hidden-syscall` at verify; 40 A/A benches within 0.45% of
   1.0, 37 `pass` and 3 `unstable`. Landlock ABI 8 on both runner images.
 - `judge/crosscheck/openssl-check.sh` (OpenSSL 4.1.0, macOS) on the current case sets: 187,440
   verify and workload cases and 30,288 differential cases, no disagreement.
