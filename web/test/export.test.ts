@@ -130,11 +130,12 @@ test("exports_a_patch_record", () => {
   assert.deepEqual(rec.files, [{ name: "pqverify.c", url: `${BASE}/mldsa44-verify/record/pqverify.c`, sha256: sha256(c) }]);
   assert.equal(c.toString(), "int main;\n");
   assert.equal(readFileSync(join(d, "record.patch"), "utf8"), "--- a\n+++ b\n");
-  const { files, tarball, ...prov } = rec;
+  const { files, tarball, source_commit, ...prov } = rec;
   void files, void tarball;
+  assert.equal(source_commit, COMMIT);
   assert.deepEqual(prov, {
     slug: "mldsa44-verify", id: "lisicky-stride", value: 3.7, metric: "speedup", by: "lisicky", model: "m1", harness: "h1", pr: 115,
-    summary: "faster", promoted_at: AT, patch_sha: "3f51e0752058631ba26611bfa8ed2ed45f934c98", source_commit: COMMIT,
+    summary: "faster", promoted_commit: "c", promoted_at: AT, patch_sha: "3f51e0752058631ba26611bfa8ed2ed45f934c98",
     patch: { url: `${BASE}/mldsa44-verify/record.patch` },
   });
   const entries = untar(tgz);
@@ -149,6 +150,21 @@ test("exports_a_patch_record", () => {
   // Deterministic: a second export gives the same bytes.
   exportAll(opts(f));
   assert.deepEqual(readFileSync(join(d, "record.tar.gz")), tgz);
+});
+
+test("tarball_bytes_do_not_depend_on_the_build_commit", () => {
+  const f = mldsa();
+  const d = join(f.site, "mldsa44-verify");
+  exportAll(opts(f));
+  const a = readFileSync(join(d, "record.tar.gz"));
+  const ra = JSON.parse(readFileSync(join(d, "record.json"), "utf8"));
+  const other = "f".repeat(40);
+  exportAll({ ...opts(f), commit: other });
+  const rb = JSON.parse(readFileSync(join(d, "record.json"), "utf8"));
+  assert.deepEqual(readFileSync(join(d, "record.tar.gz")), a);
+  assert.equal(ra.source_commit, COMMIT);
+  assert.equal(rb.source_commit, other);
+  assert.deepEqual(rb.tarball, ra.tarball);
 });
 
 test("baseline_record_has_no_patch", () => {
@@ -213,6 +229,8 @@ test("refuses_what_it_should_not_trust", () => {
     ["id mismatch", (f) => cbAnswers(f, "demo-one", "abc-def", { "a.txt": "a" }), /cb exported "abc-def" but the record is "baseline"/],
     ["symlink", (f) => { cbAnswers(f, "demo-one", "baseline", { "a.txt": "a" }); symlinkSync("/etc/passwd", join(f.stub, "demo-one.tree/link")); }, /link: not a regular file/],
     ["missing notice", (f) => { cbAnswers(f, "demo-one", "baseline", { "a.txt": "a" }); put(join(f.root, "demo-one/export.toml"), 'notices = ["NOTICE"]\n'); }, /NOTICE: /],
+    ["tree collides", (f) => { cbAnswers(f, "demo-one", "baseline", { "a.txt": "a", "NOTICE": "x" }); put(join(f.root, "demo-one/export.toml"), 'notices = ["NOTICE"]\n'); put(join(f.root, "demo-one/NOTICE"), "n"); }, /NOTICE in the record's tree collides with an export file/],
+    ["tree PROVENANCE", (f) => cbAnswers(f, "demo-one", "baseline", { "PROVENANCE.json": "{}" }), /PROVENANCE\.json in the record's tree collides/],
     ["bad export.toml", (f) => { cbAnswers(f, "demo-one", "baseline", { "a.txt": "a" }); put(join(f.root, "demo-one/export.toml"), 'files = ["x.html"]\n'); }, /^export\.toml: /],
   ];
   for (const [name, setup, msg] of cases) {

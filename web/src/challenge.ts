@@ -591,7 +591,7 @@ function recordExportSection(slug: string, base: string, r: RecordExport): Html 
   body.push(el("p", [["class", "enter-links"]], concat(links.flatMap((l, i) => (i === 0 ? [l] : [text(" · "), l])))));
   const commands: [string, string, string][] = [
     [`record-curl-${slug}`, `curl -L ${base}/${slug}/record.tar.gz | tar xz`, "Copy command"],
-    [`record-work-${slug}`, `cb work ${slug} --from record`, "Copy command"],
+    [`record-work-${slug}`, `cb work ${slug} --from record --force`, "Copy command"],
   ];
   for (const [id, cmd, label] of commands) {
     body.push(el("pre", [["class", "code"], ["id", id], ["tabindex", "0"]], text(cmd)), copyButton(id, label));

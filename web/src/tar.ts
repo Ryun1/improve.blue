@@ -1,4 +1,4 @@
-// A deterministic ustar writer: the same entries and mtime give the same bytes on any OS, in any order.
+// A deterministic ustar writer: the same entries and mtime give the same bytes for the same input and Node build, in any order.
 import { gzipSync } from "node:zlib";
 
 export type TarEntry = { path: string; data: Uint8Array; mode: 0o644 | 0o755 };

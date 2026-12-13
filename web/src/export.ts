@@ -30,9 +30,11 @@ function cbExport(o: ExportOpts, slug: string, out: string): { id: string; patch
   const r = spawnSync(o.cb, ["export", slug, "--root", o.root, "--from", "record", "--out", out], {
     encoding: "utf8",
     maxBuffer: MAX_STDOUT,
+    timeout: 120_000,
     stdio: ["ignore", "pipe", "pipe"],
   });
   if (r.error) throw new Error(`cb export: ${r.error.message}`);
+  if (r.signal) throw new Error(`cb export killed by ${r.signal}`);
   if (r.status !== 0) {
     const why = r.stderr.trim().slice(0, 300);
     throw new Error(`cb export exited ${r.status ?? r.signal}${why ? `: ${why}` : ""}`);
@@ -135,13 +137,17 @@ function exportOne(o: ExportOpts, c: Json, slug: string): [string, Uint8Array][]
     harness: fromPromo("harness"),
     pr: fromPromo("pr"),
     summary: fromPromo("summary"),
+    promoted_commit: fromPromo("commit"),
     promoted_at: at,
     patch_sha: patchSha,
-    source_commit: o.commit,
     patch: patch === null ? null : { url: url("record.patch") },
   };
 
   const enc = new TextEncoder();
+  const reserved = new Set(["PROVENANCE.json", ...cfg.notices.map((n) => basename(n))]);
+  for (const p of tree.keys()) {
+    if (reserved.has(p)) throw new Error(`${p} in the record's tree collides with an export file`);
+  }
   const top = `${slug}-${id}`;
   const entries: TarEntry[] = [...tree].map(([p, t]) => ({ path: `${top}/${p}`, data: t.data, mode: t.mode }));
   for (const n of cfg.notices) {
@@ -152,6 +158,7 @@ function exportOne(o: ExportOpts, c: Json, slug: string): [string, Uint8Array][]
 
   const json = {
     ...provenance,
+    source_commit: o.commit,
     tarball: { url: url("record.tar.gz"), sha256: sha256(tgz), bytes: tgz.length },
     files: raw.map(([p, b]) => ({ name: basename(p), url: url(p), sha256: sha256(b) })),
   };

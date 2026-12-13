@@ -244,7 +244,7 @@ test("box_links_and_commands", () => {
   assert.ok(box.includes(`href="${B}/lms/record.json"`) && box.includes(">Provenance (record.json)</a>"), box);
   assert.ok(box.includes(`href="${B}/lms/frontier.json"`) && box.includes(">History (frontier.json)</a>"), box);
   assert.ok(box.includes(`>curl -L ${B}/lms/record.tar.gz | tar xz</pre>`), box);
-  assert.ok(box.includes(">cb work lms --from record</pre>"), box);
+  assert.ok(box.includes(">cb work lms --from record --force</pre>"), box);
   assert.equal(box.split('class="copy"').length - 1, 2, box);
   assert.ok(!box.includes("still the baseline"), box);
 });

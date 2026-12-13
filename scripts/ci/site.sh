@@ -13,8 +13,9 @@
 #      <HEAD>: for each challenge, the record's files, through `cb export --from record`:
 #      site/<slug>/record.tar.gz, record.patch, record.json and record/<file>. It only applies
 #      patches (through cb) and archives files: nothing of a submission is built or run. A
-#      challenge whose export fails is skipped with a warning and the rest go on; only an
-#      unreadable challenges.json fails the script. It runs before 1b so record.json exists
+#      challenge whose export fails is skipped with a warning and the rest go on; the step
+#      fails only on its own errors (bad arguments, an unreadable challenges.json,
+#      filesystem faults). It runs before 1b so record.json exists
 #      when the pages are rendered.
 #   1b. node web/build.ts --data site --site-toml site.toml --base-url SITE_URL: the pages, built
 #      by web/ over the files cb feed just wrote (challenges.json and diffs/). It replaces

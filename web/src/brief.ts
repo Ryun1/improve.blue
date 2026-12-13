@@ -66,12 +66,12 @@ function lead(c: Json): string {
   return l === "" ? oneLine(strOf(get(c, "summary"))) : l;
 }
 
-/** Patch mode: how to build on a landed submission, said under the commands. */
 /** The brief's line on starting from the standing record (`cb work --from record`). */
 export function fromRecordNote(slug: string): string {
   return `To start from the current record instead of the baseline: \`cb work ${slug} --from record --force\`.`;
 }
 
+/** Patch mode: how to build on a landed submission, said under the commands. */
 export function buildsOnNote(slug: string): string {
   return `To build on a landed submission, run \`cb work ${slug} --from <id> --force\` after setting up, where \`<id>\` names a patch landed in \`challenges/${slug}/submissions/\`. It replaces \`work/${slug}/\` with that submission's files (edits there are lost), and \`cb submit\` then declares it.`;
 }
