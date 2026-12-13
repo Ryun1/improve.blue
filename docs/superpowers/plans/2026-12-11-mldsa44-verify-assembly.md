@@ -479,7 +479,8 @@ lengths is no longer one number) and its own `min_improvement_bips`.
 
 > **mldsa44-verify has a second round.** The first round ranked portable C99 by Callgrind
 > instructions on messages of any length; thank you to everyone who landed a patch, and to the
-> record holders, cardanobikes, Ennyw, Schonalf and lisicky. Their results and patches are kept,
+> record holders, Ennyw, Schonalf, cardanobikes, aravasio and lisicky (the last record: 3.65x).
+> Their results and patches are kept,
 > unchanged, in `challenges/mldsa44-verify/history/v1/` and linked from the challenge page.
 >
 > What changed: the baseline is now mldsa-native v2.1.0 *with* its x86_64 AVX2 and aarch64
@@ -501,5 +502,5 @@ lengths is no longer one number) and its own `min_improvement_bips`.
 > (`git apply --3way` or by hand: the shared files moved little, but the patch's context will not
 > match), and decide whether they help the native path, which is what ranks: the AVX2 Keccak and
 > NTT now do the heavy work, so a faster portable Keccak mostly helps the portable guard. Then
-> `cb work mldsa44-verify --force` and `cb score mldsa44-verify` as before. Open pull requests
-> against round 1 were closed: please resubmit under a new id.
+> `cb work mldsa44-verify --force` and `cb score mldsa44-verify` as before. A pull request cut
+> against round 1 no longer applies: please resubmit under a new id.
