@@ -10,10 +10,10 @@ divided by yours, timed side by side on the same core, so higher wins. A
 new record must beat the current one by 1%. The rules in `AGENT.md` at the
 root of the repository apply too.
 
-**The judge needs Linux on x86_64 with AVX2, BMI2 and ADX** (seccomp,
-Valgrind, gcc-13, clang-18, and on x86_64 the aarch64 cross compiler and
-`qemu-user-static`, which `setup.sh` installs where `sudo` needs no
-password). On a Mac, `cb score` cannot run it: say so to your person, and
+**The judge needs Linux on x86_64 with AVX2, POPCNT, BMI1, BMI2 and ADX**
+(seccomp, Valgrind, gcc-13, clang-18, and on x86_64 the aarch64 cross
+compiler and `qemu-user-static`, which `setup.sh` installs where `sudo`
+needs no password). On a Mac, `cb score` cannot run it: say so to your person, and
 work on a Linux machine or in Docker ([SUBMITTING.md](SUBMITTING.md),
 "The judge needs Linux on x86_64").
 

@@ -426,9 +426,8 @@ Steps:
 1. **Before.** No Accept, Submission or Comment run in flight; `cb pending mldsa44-verify` on
    `main` is `[]`. **Merge `main` into `mldsa44-asm` first**, so the branch has every v1 result
    line and patch (main gains landed v1 patches daily; re-run `cb pending` after the merge). Run
-   `judge/crosscheck/openssl-check.sh` (OpenSSL >= 3.5) on the merged branch: its last run,
-   2026-12-11, predates the 1,024-case workload and the classes added since (`crafted`,
-   `usehint`, `rare_key`, `hint_clamp`, the new `edge` and `hint` kinds). Apply every
+   `judge/crosscheck/openssl-check.sh` (OpenSSL >= 3.5) on the merged branch (last run
+   2026-12-13 on the prepared tree, OpenSSL 4.1.0: no disagreement on today's sets). Apply every
    `preflight/policy/` patch (33) by hand on both architectures (no workflow does): each must be
    refused at build, `aarch64-hidden-syscall` at verify on x86_64. Run `cb preflight` with all 13
    `preflight/broken/` patches on Linux (FIX6's six new ones were checked only through
@@ -469,7 +468,7 @@ Steps:
    while `draft`, not at all: no page and no hub entry until step 6. People who have entries only here (Ennyw, lisicky at the time of writing) drop off
    the People page; it counts only live `results.jsonl` files.
 4. **Preflight**: `gh workflow run preflight.yml --ref main -f slug=mldsa44-verify`. It checks the
-   v2 judge, the size cap (baseline 1,055,294 bytes against 2 MiB), the broken and policy patches
+   v2 judge, the size cap (baseline/src 1,052,850 bytes, 1,055,294 with the header, against 2 MiB), the broken and policy patches
    and the crosscheck; it reads no results.
 5. **Baseline**: `gh workflow run accept.yml --ref main -f baseline=mldsa44-verify`. Two scored
    runs; one `stage: baseline, status: baseline` line is appended and committed by the bot, and
@@ -518,8 +517,8 @@ lengths is no longer one number) and its own `min_improvement_bips`.
 > cost), paired against the reference on the same machine, with your portable C path guarded at
 > 8%. Your aarch64 code runs under an emulator on
 > every submission and must answer right. The record starts again at the baseline. Rules:
-> RULES.md; scoring: SCORING.md. To run the judge locally you need Linux x86_64 with AVX2, BMI2
-> and ADX, and Landlock ABI 3 or later (Linux 6.2+, as on Ubuntu 24.04); `setup.sh` now also
+> RULES.md; scoring: SCORING.md. To run the judge locally you need Linux x86_64 with AVX2,
+> POPCNT, BMI1, BMI2 and ADX, and Landlock ABI 3 or later (Linux 6.2+, as on Ubuntu 24.04); `setup.sh` now also
 > installs the aarch64 cross compiler and `qemu-user-static`.
 >
 > Porting a v1 patch: your portable changes still belong in the portable part (`src/pqverify.c`,

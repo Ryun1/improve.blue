@@ -280,8 +280,10 @@ the symbol and the offset, and says why, in the words quoted below.
     `int`, `int3`, `iret`, ...), `cpuid`, `xgetbv` and every extended-state
     or MXCSR access, timer, counter and random-number reads (`rdtsc`,
     `rdtscp`, `rdpmc`, `rdpid`, `rdrand`, `rdseed`), segment-base access,
-    `pushf`/`popf`, privileged, I/O and cache-control instructions,
-    transactional memory, `emms`.
+    `pushf`/`popf`, privileged and I/O instructions, cache flushes
+    (`clflush`, `clflushopt`, `clwb`, `invd`, `wbinvd`), transactional
+    memory, `emms`. The prefetches, the fences (`lfence`, `mfence`,
+    `sfence`), `movnti` and `crc32` are on the allowlist.
   - Refused by operand or encoding: anything EVEX-encoded (all of AVX-512,
     its ymm and xmm forms included: `zmm`, `k0`-`k7`, `xmm16`-`31`,
     `{...}` decorations, an `0x62` opcode byte), MMX and x87 registers, MPX
@@ -290,8 +292,9 @@ the symbol and the offset, and says why, in the words quoted below.
     is fine), control, debug and test registers, APX (a REX2 `0xd5`
     prefix, `r16` to `r31`), the `lock` prefix, and the CET and MPX
     prefixes `notrack` and `bnd`.
-  - Control flow: only direct `jmp`, `j<cc>`, `call`, `jrcxz` and `loop*`
-    to a fixed target, and near `ret` (`ret imm16` included). Every
+  - Control flow: only direct `jmp`, `j<cc>`, `call` and `jrcxz` to a
+    fixed target, and near `ret` (`ret imm16` included); `loop`, `loope`
+    and `loopne` are not on the allowlist. Every
     indirect or far jump or call (through a register or memory, `ff /2` to
     `ff /5`, `ea`, `9a`) and every far return or `iret` is refused ("an
     indirect or far jump or call (only direct ones, to a fixed target, and

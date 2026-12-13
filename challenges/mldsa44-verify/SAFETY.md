@@ -83,13 +83,11 @@ comment, a jump with an operand-size prefix, and a system call in the C
 library reached by a `ret` to a computed address. All are refused, 32 at
 build and the last at verify (on x86_64 the emulated aarch64 run's
 system-call filter kills it) ([THREAT_MODEL.md](THREAT_MODEL.md) has which
-check refuses each). The reference agrees with OpenSSL 3.6.3 on 101,310
-cases (verify cases and an earlier 512-case workload, seeds 1 to 165) and
-on 30,093 differential cases (seeds 1 to 3)
-(`judge/crosscheck/openssl-check.sh`, 2026-12-11). That cross-check is
-older than the `crafted`, `usehint`, `rare_key` and `hint_clamp` classes
-and the last two `edge` and three `hint` kinds; the script runs it on the
-sets as they are.
+check refuses each). The reference agrees with OpenSSL 4.1.0 on 187,440
+cases (the verify cases and the 1,024-case workload, seeds 1 to 165) and
+on 30,288 differential cases (seeds 1 to 3)
+(`judge/crosscheck/openssl-check.sh`, 2026-12-13, on the case sets as
+they are, every class included).
 
 Three shortcuts can't be caught by any case a run can afford, so a person
 checks them: comparing four or more but fewer than all 32 bytes of `c̃`;
