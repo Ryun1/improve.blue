@@ -219,3 +219,9 @@ times the mean).
    `binutils-x86-64-linux-gnu` to disassemble the x86_64 cross objects; on
    x86_64 it installs `gcc-13-aarch64-linux-gnu`, `libc6-dev-arm64-cross`
    and `qemu-user-static` for the emulated run.
+
+## Working notes
+
+Comments in this judge cite `FIX3-NOTES.md` to `FIX7-NOTES.md`: the notes of the five
+rounds of review fixes made before the assembly round opened, with the measurements
+behind the limits chosen. They are in `docs/mldsa44-verify-v2/` at the repository root.

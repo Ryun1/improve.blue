@@ -295,7 +295,7 @@ through cb.
 
 ## The judge as it is (after fixes 3 to 7, 2026-12-12 and -13)
 
-Five more rounds of review and fixes (`challenges/mldsa44-verify/FIX3-NOTES.md` to
+Five more rounds of review and fixes (`docs/mldsa44-verify-v2/FIX3-NOTES.md` to
 `FIX7-NOTES.md`) changed the judge again. The challenge's docs (RULES, SCORING, SAFETY,
 THREAT_MODEL, PROMPT, SUBMITTING, README, `judge/ckit/README.md`) describe it as the code does;
 in short:
@@ -392,8 +392,8 @@ logs were kept only in the session's scratch directory). Step 1's checks must be
   verify and workload cases and 30,288 differential cases, no disagreement.
 - `git merge-tree` of `main` (92dd78a) into the branch: no conflict.
 
-Also for the deploy commit: the five `FIX*-NOTES.md` files in the challenge directory are working
-notes; move them under `docs/` (eight code comments name them) or delete them.
+The five `FIX*-NOTES.md` working notes were moved from the challenge directory to
+`docs/mldsa44-verify-v2/` on 2026-12-13; eight comments in the judge name them by file name.
 
 Steps:
 
