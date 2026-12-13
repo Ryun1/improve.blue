@@ -11,6 +11,10 @@
 #   - `diff -r` of the paths web/ owns (web/src/site.ts OWNED, each listed challenge's
 #     <slug>/index.html, agent.md and s/), or only the paths matching GLOB (relative to the
 #     site, e.g. 'assets/*'; repeatable: a path matching any GLOB is compared).
+# What web/ adds and cb does not have is allowed, and only that: each <slug>/frontier.json is
+# left out of web/'s file list, and the one `--from record` line web/'s <slug>/agent.md has
+# (brief.ts `fromRecordNote`, with the blank line after it) is taken out before comparing. The
+# "Get the record" box needs the export step's record.json, which this script never runs.
 # Exits 0 only when everything compared is equal; otherwise it prints each differing path and
 # the first 40 lines of `diff -u`. --repo defaults to the repository this script is in; web/ is
 # always this repository's. --all runs this repository and the hostile, edge and private
@@ -125,7 +129,7 @@ SLUGS=()
 while IFS= read -r s; do SLUGS+=("$s"); done < <(cd "$A" && find . -mindepth 2 -maxdepth 2 -name index.html | sed 's#^\./##; s#/index.html$##' | grep -v -x -E 'assets|join|how|people' || true)
 
 # With --only, the lists are cut to the same globs.
-(cd "$B" && find . -type f | LC_ALL=C sort) >"$TMP/b.all"
+(cd "$B" && find . -type f | grep -v -E '^\./[^/]+/frontier\.json$' | LC_ALL=C sort) >"$TMP/b.all"
 if [ ${#ONLY[@]} -eq 0 ]; then
   cp "$TMP/a.list" "$TMP/a.sel"
   cp "$TMP/b.all" "$TMP/b.sel"
@@ -143,9 +147,16 @@ COMPARED=0
 while IFS= read -r f; do
   wanted "$f" || continue
   COMPARED=$((COMPARED + 1))
-  if ! cmp -s "$A/$f" "$B/$f"; then
+  b=$B/$f
+  case $f in
+    ./*/agent.md)
+      b=$TMP/agent.md
+      awk 'skip { skip = 0; if ($0 == "") next } /^To start from the current record instead of the baseline: `cb work [a-z0-9-]+ --from record --force`\.$/ { skip = 1; next } { print }' "$B/$f" >"$b"
+      ;;
+  esac
+  if ! cmp -s "$A/$f" "$b"; then
     echo "FAIL differs: ${f#./}"
-    diff -u "$A/$f" "$B/$f" 2>&1 | head -40 || true
+    diff -u "$A/$f" "$b" 2>&1 | head -40 || true
     FAILS=$((FAILS + 1))
   fi
 done <"$TMP/a.list"

@@ -729,6 +729,17 @@ export class Href {
     return new Href(`${base.value}/${path}`, "absolute");
   }
 
+  /** A file the export step wrote under `<base>/<slug>/` (`record.json`'s URLs): `url` must be
+   * the site's `--base-url`, `/`, `slug` (by `internal`'s rule, one segment), `/`, then a path by
+   * `internal`'s rule with upper case allowed (export.toml's file names). Null otherwise. */
+  static exported(baseUrlRaw: string, slug: string, url: string): Href | null {
+    const base = baseUrl(baseUrlRaw);
+    if (!base.ok || base.value.includes("@") || slug.includes("/") || !isPath(slug, internalByte)) return null;
+    const prefix = `${base.value}/${slug}/`;
+    if (!url.startsWith(prefix) || !isPath(url.slice(prefix.length), (c) => internalByte(c) || isUpper(c))) return null;
+    return new Href(url, "absolute");
+  }
+
   /** `#id` on the same page, for an id written in the generator's source. Throws if `id` is
    * not `[A-Za-z][A-Za-z0-9-]*`. */
   static fragment(id: string): Href {
