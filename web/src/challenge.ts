@@ -516,7 +516,8 @@ function roundBlock(round: Round, repo: Repo | null): Html {
   } else {
     const at = timeHtml(strOf(get(c, "record", "at")));
     const who = login(get(c, "record", "by"));
-    const by = who === null ? EMPTY : concat([text(" by "), el("span", [["class", "flow-crown"]], profile(who, true))]);
+    // The span inside the link: around it, the link's own colour would win over the crown's.
+    const by = who === null ? EMPTY : concat([text(" by "), a(Href.user(who), el("span", [["class", "flow-crown"]], person(who, true)))]);
     result = concat([text(`Final record ${vt(c, value)}`), by, text(", set "), at, text(".")]);
   }
   parts.push(el("p", [["class", "round-result"]], result));
