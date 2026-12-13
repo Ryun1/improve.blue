@@ -442,7 +442,15 @@ import { existsSync, writeFileSync } from "node:fs";
 writeFileSync("web/build.args", process.argv.slice(2).join(" ") + "\n");
 if (existsSync("web/fail")) process.exit(1);
 JS
-  (cd repo && SITE_URL=http://localhost/ REPO=o/r GH_TOKEN=x scripts/ci/site.sh) >log 2>&1
+  # web/export.ts stands in too: it records its arguments and whether web/build.ts had run.
+  cat >repo/web/export.ts <<'JS'
+import { existsSync, writeFileSync } from "node:fs";
+writeFileSync("web/export.args", process.argv.slice(2).join(" ") + "\n");
+writeFileSync("web/export.order", existsSync("web/build.args") ? "after build\n" : "before build\n");
+if (existsSync("web/export-fail")) process.exit(1);
+JS
+  (cd repo && git init -q 2>/dev/null && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
+    SITE_URL=http://localhost/ REPO=o/r GH_TOKEN=x scripts/ci/site.sh) >log 2>&1
 }
 
 test_site_builds_state_from_one_query() {
@@ -458,6 +466,10 @@ test_site_builds_state_from_one_query() {
   local st=repo/site/state.json
   expect "web/build.ts ran with the data, site.toml and the base URL (got $(cat repo/web/build.args))" \
     test "$(cat repo/web/build.args)" = '--data site --site-toml site.toml --base-url http://localhost/'
+  expect "web/export.ts ran before web/build.ts (got $(cat repo/web/export.order))" test "$(cat repo/web/export.order)" = "before build"
+  expect "web/export.ts got the data, root, cb, base URL and a 40-hex commit (got $(cat repo/web/export.args))" \
+    test "$(sed -E 's/--commit [0-9a-f]{40}$/--commit HEX/; s# --cb [^ ]* # --cb CB #' repo/web/export.args)" = \
+    '--data site --root challenges --cb CB --base-url http://localhost/ --commit HEX'
   expect "one gh call, the GraphQL query (got $(grep -c '^gh ' stub/gh.log))" test "$(grep -c '^gh ' stub/gh.log)" = 1
   expect "it is the paginated graphql call" has stub/gh.log '^gh api graphql --paginate -f owner=o -f name=r -f query='
   expect "only generated_at and pulls" test "$(jq -c keys "$st")" = '["generated_at","pulls"]'

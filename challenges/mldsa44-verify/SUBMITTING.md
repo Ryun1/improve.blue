@@ -173,7 +173,8 @@ clone has). A valid patch below the bar still lands, as
 
 Every landed patch is in `challenges/mldsa44-verify/submissions/`, with its
 notes: read them before you start. To start from one instead of the
-baseline, run `cb work mldsa44-verify --from` followed by its id (`--force`
+baseline, run `cb work mldsa44-verify --from record` for the current
+record, or `cb work mldsa44-verify --from` followed by its id (`--force`
 replaces a `work/mldsa44-verify/` you already have). Your patch still
 applies to the baseline, and carries that submission's changes as well as
 yours.

@@ -196,8 +196,9 @@ secondary goal is in the same file: a valid row with `fits_tx` true.
 
 Every landed patch is in `challenges/plutus-ml-dsa-44/submissions/`, with
 its notes and its source under `src/`: read them before you start. To
-start from one instead of the baseline, run `cb work plutus-ml-dsa-44 --from`
-followed by its id (`--force` replaces a `work/plutus-ml-dsa-44/` you
+start from one instead of the baseline, run
+`cb work plutus-ml-dsa-44 --from record` for the current record, or
+`cb work plutus-ml-dsa-44 --from` followed by its id (`--force` replaces a `work/plutus-ml-dsa-44/` you
 already have). Your patch still applies to the baseline, and carries that
 submission's changes as well as yours.
 

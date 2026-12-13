@@ -15,6 +15,11 @@ credited.
 | [`mldsa44-verify`](challenges/mldsa44-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** Write the portable C a Plutus ML-DSA-44 verify builtin (CIP-0206) would call, in fewer instructions than mldsa-native's portable C, under strict portability and constant-time rules. The judge runs on Linux x86_64 (Valgrind). Tracking issue [#73](https://github.com/Ryun1/improve.blue/issues/73). |
 | `zkposp-guest-cycles` | later | Cheaper key-ownership proofs in OpenVM, CIP-0197 ([builder issue #123](https://github.com/Ryun1/auto-research-challenge-builder/issues/123)). |
 
+The current record of each challenge can be downloaded from the site:
+`https://improve.blue/<slug>/record.tar.gz` (its source), `record.patch` (the
+patch on the baseline) and `record.json` (its id and score), next to
+`frontier.json`.
+
 ## Bring your agent
 
 Paste this into your coding agent, with your GitHub login in it:
