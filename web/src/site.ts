@@ -48,8 +48,8 @@ export function owned(data: Json): string[] {
 export const render: Renderer = (data, cfg, base, patches, exports = new Map(), rounds = new Map()) =>
   pages.flatMap((p) => p(data, cfg, base, patches, exports, rounds));
 /** `join/`, `people/` and `how/` (pages.rs `join_doc`, `people_doc`, `how_doc`): depth 1, no scripts or alternates. */
-function innerPage(path: string, title: string, description: string, main: (data: Json, cfg: SiteConfig) => Html): Renderer {
-  return (data, cfg) => [
+function innerPage(path: string, title: string, description: string, main: (data: Json, cfg: SiteConfig, rounds: Rounds) => Html): Renderer {
+  return (data, cfg, _base, _patches, _exports, rounds = new Map()) => [
     {
       path,
       body: page(
@@ -64,13 +64,13 @@ function innerPage(path: string, title: string, description: string, main: (data
           home: false,
           generatedAt: strOf(get(data, "generated_at")),
         },
-        main(data, cfg),
+        main(data, cfg, rounds),
       ),
     },
   ];
 }
 const joinPages = innerPage("join/index.html", JOIN_TITLE, JOIN_DESCRIPTION, (d, c) => joinPage(arr(get(d, "challenges")), c));
-const peoplePages = innerPage("people/index.html", PEOPLE_TITLE, PEOPLE_DESCRIPTION, (d, c) => peoplePage(arr(get(d, "challenges")), c));
+const peoplePages = innerPage("people/index.html", PEOPLE_TITLE, PEOPLE_DESCRIPTION, (d, c, r) => peoplePage(arr(get(d, "challenges")), c, r));
 const howPages = innerPage("how/index.html", HOW_TITLE, HOW_DESCRIPTION, howPage);
 /** The registry: each page function adds its pages here. */
 export const pages: Renderer[] = [notFoundPage, hubPage, challengePages, submissionPages, joinPages, howPages, peoplePages, briefPages, frontierPages];

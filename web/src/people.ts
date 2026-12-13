@@ -1,7 +1,9 @@
 // The People page (cb 0.6.3 pages/people.rs), `people/index.html`: a hero, then the standings across
 // every listed challenge: who, records, entries, best, the AI models used and when they joined, the
 // holder of a challenge's current record marked "Holds the <name> record ♛". A person is a login
-// that passes `login`; models are submission text and go through `untrusted`.
+// that passes `login`; models are submission text and go through `untrusted`. Given a challenge's
+// earlier rounds (web/rounds.ts, web/'s own), their rows count too, and a round's winner is marked
+// "Won <round> of <name> ♛".
 import * as art from "./art.ts";
 import { login } from "./brief.ts";
 import { person } from "./challenge.ts";
@@ -14,6 +16,7 @@ import {
 import { hasRecord, holder, mini, NO_ONE_YET, section } from "./hub.ts";
 import { arr, asF64, get, strOf, type Json } from "./json.ts";
 import * as num from "./num.ts";
+import type { Round, Rounds } from "./rounds.ts";
 import { clip, cmpRust, rustTrim } from "./text.ts";
 
 export const TITLE = "People";
@@ -34,14 +37,16 @@ export type Person = {
   records: number;
   /** Distinct entries: a submission id counts once; a row without one counts on its own. */
   entries: number;
-  /** The best record they set, as [slug, value]. */
-  best: [string, number] | null;
+  /** The best record they set, as [slug, value, round id or null for the live round]. */
+  best: [string, number, string | null] | null;
   /** The `--model` of their entries as they show, distinct, sorted. */
   models: string[];
   /** The time of their first entry, as the results give it. */
   joined: string;
   /** The slugs of the challenges whose current record they hold. */
   holds: string[];
+  /** The earlier rounds whose final record is theirs, as [slug, round id], in challenge then round order. */
+  won: [string, string][];
 };
 
 /** `v` against the baseline in the challenge's direction (above 1 is better); null without a usable baseline. */
@@ -64,50 +69,54 @@ function cmpKey(x: JoinedKey, y: JoinedKey): number {
   return cmpRust(x[2], y[2]);
 }
 
-type Acc = { p: Person; subs: string[]; best: [number | null, string, number] | null };
+type Acc = { p: Person; subs: string[]; best: [number | null, string, number, string | null] | null };
 
-/** Everyone with an entry on `challenges` (the baseline is no one's), most records first, then most
- * entries, then who joined first, then by login. */
-export function people(challenges: Json[]): Person[] {
+/** Everyone with an entry on `challenges` or one of their earlier `rounds` (the baseline is no one's),
+ * most records first, then most entries, then who joined first, then by login. A round counts as a
+ * challenge of its own: its submissions are its own entries, and its best compares by gain. */
+export function people(challenges: Json[], rounds: Rounds = new Map()): Person[] {
   const acc: Acc[] = [];
-  for (const c of challenges) {
-    const slug = strOf(get(c, "slug"));
-    const maxi = get(c, "direction") === "maximise";
-    for (const e of arr(get(c, "attempts"))) {
-      if (get(e, "stage") === "baseline" || get(e, "status") === "baseline") continue;
-      const who = login(get(e, "by"));
-      if (who === null) continue;
-      let x = acc.find((y) => y.p.login === who);
-      if (x === undefined) {
-        x = { p: { login: who, records: 0, entries: 0, best: null, models: [], joined: "", holds: [] }, subs: [], best: null };
-        acc.push(x);
-      }
-      const sub = get(e, "submission");
-      if (typeof sub === "string" && sub !== "") {
-        const key = `${slug}/${sub}`;
-        if (!x.subs.includes(key)) {
-          x.subs.push(key);
+  for (const live of challenges) {
+    const slug = strOf(get(live, "slug"));
+    const parts: [Json, string | null][] = [[live, null], ...(rounds.get(slug) ?? []).map((r): [Json, string] => [r.c, r.id])];
+    for (const [c, round] of parts) {
+      const maxi = get(c, "direction") === "maximise";
+      for (const e of arr(get(c, "attempts"))) {
+        if (get(e, "stage") === "baseline" || get(e, "status") === "baseline") continue;
+        const who = login(get(e, "by"));
+        if (who === null) continue;
+        let x = acc.find((y) => y.p.login === who);
+        if (x === undefined) {
+          x = { p: { login: who, records: 0, entries: 0, best: null, models: [], joined: "", holds: [], won: [] }, subs: [], best: null };
+          acc.push(x);
+        }
+        const sub = get(e, "submission");
+        if (typeof sub === "string" && sub !== "") {
+          const key = round === null ? `${slug}/${sub}` : `${slug}/${round}/${sub}`;
+          if (!x.subs.includes(key)) {
+            x.subs.push(key);
+            x.p.entries += 1;
+          }
+        } else {
           x.p.entries += 1;
         }
-      } else {
-        x.p.entries += 1;
-      }
-      const at = strOf(get(e, "at"));
-      if (x.p.joined === "" || cmpKey(joinedKey(at), joinedKey(x.p.joined)) < 0) x.p.joined = at;
-      // Compared as it shows, so two names that render alike count once.
-      const model = rustTrim(visible(strOf(get(e, "model"))));
-      if (model !== "" && !x.p.models.includes(model)) x.p.models.push(model);
-      const raw = asF64(get(e, "value"));
-      const value = raw !== null && Number.isFinite(raw) ? raw : null;
-      const promoted = get(e, "stage") === "promotion" && get(e, "status") === "promoted";
-      if (promoted && value !== null) {
-        x.p.records += 1;
-        const g = gain(c, value);
-        let better: boolean;
-        if (x.best === null) better = true;
-        else if (x.best[1] === slug) better = maxi ? value > x.best[2] : value < x.best[2];
-        else better = g !== null && (x.best[0] === null || g > x.best[0]);
-        if (better) x.best = [g, slug, value];
+        const at = strOf(get(e, "at"));
+        if (x.p.joined === "" || cmpKey(joinedKey(at), joinedKey(x.p.joined)) < 0) x.p.joined = at;
+        // Compared as it shows, so two names that render alike count once.
+        const model = rustTrim(visible(strOf(get(e, "model"))));
+        if (model !== "" && !x.p.models.includes(model)) x.p.models.push(model);
+        const raw = asF64(get(e, "value"));
+        const value = raw !== null && Number.isFinite(raw) ? raw : null;
+        const promoted = get(e, "stage") === "promotion" && get(e, "status") === "promoted";
+        if (promoted && value !== null) {
+          x.p.records += 1;
+          const g = gain(c, value);
+          let better: boolean;
+          if (x.best === null) better = true;
+          else if (x.best[1] === slug && x.best[3] === round) better = maxi ? value > x.best[2] : value < x.best[2];
+          else better = g !== null && (x.best[0] === null || g > x.best[0]);
+          if (better) x.best = [g, slug, value, round];
+        }
       }
     }
   }
@@ -115,8 +124,15 @@ export function people(challenges: Json[]): Person[] {
     const h = holder(c);
     if (h !== null) acc.find((x) => x.p.login === h)?.p.holds.push(strOf(get(c, "slug")));
   }
+  for (const c of challenges) {
+    const slug = strOf(get(c, "slug"));
+    for (const r of rounds.get(slug) ?? []) {
+      const w = login(get(r.c, "record", "by"));
+      if (w !== null) acc.find((x) => x.p.login === w)?.p.won.push([slug, r.id]);
+    }
+  }
   const out = acc.map((x) => {
-    x.p.best = x.best === null ? null : [x.best[1], x.best[2]];
+    x.p.best = x.best === null ? null : [x.best[1], x.best[2], x.best[3]];
     x.p.models.sort(cmpRust);
     return x.p;
   });
@@ -147,15 +163,31 @@ function day(at: string): Html {
   return rustTrim(at) === "" ? text("–") : untrusted(at);
 }
 
-function row(p: Person, challenges: Json[]): Html {
+function findRound(rounds: Rounds, slug: string, id: string): Round | undefined {
+  return rounds.get(slug)?.find((r) => r.id === id);
+}
+
+function row(p: Person, challenges: Json[], rounds: Rounds): Html {
   const who: Html[] = [aAttrs(Href.user(p.login), [["class", "name"]], person(p.login, false))];
   for (const slug of p.holds) {
     const c = find(challenges, slug);
     const name = c === undefined ? slug : displayName(c);
     who.push(el("span", [["class", "crown"]], concat([text("Holds the "), untrustedPlain(name), text(" record ♛")])));
   }
+  for (const [slug, id] of p.won) {
+    const c = find(challenges, slug);
+    const name = c === undefined ? slug : displayName(c);
+    const title = findRound(rounds, slug, id)?.title ?? id;
+    who.push(el("span", [["class", "crown"]], concat([text("Won "), untrustedPlain(title), text(" of "), untrustedPlain(name), text(" ♛")])));
+  }
   let best: Html;
-  if (p.best !== null) {
+  if (p.best !== null && p.best[2] !== null) {
+    // From an earlier round: its own value, then which challenge and round.
+    const r = findRound(rounds, p.best[0], p.best[2]);
+    const name = displayName(find(challenges, p.best[0]) ?? null);
+    const under = concat([untrustedPlain(name), text(" · "), untrustedPlain(r?.title ?? p.best[2])]);
+    best = el("div", [], concat([text(num.minus(num.valueText(r?.c ?? null, p.best[1]))), mini(under)]));
+  } else if (p.best !== null) {
     const c = find(challenges, p.best[0]) ?? null;
     best = el("div", [], concat([text(num.minus(num.valueText(c, p.best[1]))), mini(untrustedPlain(displayName(c)))]));
   } else {
@@ -177,16 +209,14 @@ function row(p: Person, challenges: Json[]): Html {
   return stackRow([], concat(cells.map((h, i) => stackCell(COLS[i]!, i >= 1 && i < 4 ? "num" : "", h))));
 }
 
-/** The `<main>` of the People page from the listed challenges. */
-export function peoplePage(challenges: Json[], _cfg: SiteConfig): Html {
-  const list = people(challenges);
+/** The `<main>` of the People page from the listed challenges and their earlier rounds. */
+export function peoplePage(challenges: Json[], _cfg: SiteConfig, rounds: Rounds = new Map()): Html {
+  const list = people(challenges, rounds);
   const n = list.length;
   const headline = n === 0 ? "No one has taken part yet." : n === 1 ? "1 person has taken part." : `${n} people have taken part.`;
-  const copy: Html[] = [
-    el("p", [["class", "params"]], text(TITLE)),
-    el("h1", [], text(headline)),
-    el("p", [["class", "intro"]], text("The ♛ crown goes to whoever holds a challenge's current record, and moves when someone beats it.")),
-  ];
+  let intro = "The ♛ crown goes to whoever holds a challenge's current record, and moves when someone beats it.";
+  if (list.some((p) => p.won.length > 0)) intro += " The winner of an earlier round keeps theirs.";
+  const copy: Html[] = [el("p", [["class", "params"]], text(TITLE)), el("h1", [], text(headline)), el("p", [["class", "intro"]], text(intro))];
   const scored = challenges.some((c) => get(c, "type") !== "research");
   const held = challenges.some((c) => get(c, "type") !== "research" && hasRecord(c));
   if (scored && !held) copy.push(el("p", [["class", "empty"]], text(`${NO_ONE_YET}.`)));
@@ -201,7 +231,7 @@ export function peoplePage(challenges: Json[], _cfg: SiteConfig): Html {
         "people",
         caption(text("Everyone who has entered, most records first"), false),
         concat(COLS.map((h) => stackCol(text(h)))),
-        concat(list.map((p) => row(p, challenges))),
+        concat(list.map((p) => row(p, challenges, rounds))),
       ),
     );
   }
