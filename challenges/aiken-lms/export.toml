@@ -1,0 +1,3 @@
+# Files of the record anyone can fetch on their own, and notices shipped with it.
+files   = ["program.flat.hex"]
+notices = []
