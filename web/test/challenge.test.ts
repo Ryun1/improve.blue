@@ -7,6 +7,7 @@ import { challengePage, challengePages, codeText, copyButton, metricLabel, bette
 import { droppedAttrs, htmlStr } from "../src/html.ts";
 import { limitRows } from "../src/brief.ts";
 import type { Json } from "../src/json.ts";
+import { parseRound, type Round } from "../src/rounds.ts";
 import { pagePath } from "../src/submission.ts";
 
 const cfg = loadSiteConfig(new URL("../../site.toml", import.meta.url).pathname);
@@ -272,4 +273,132 @@ test("recordExport refuses a record.json of the wrong shape or with foreign URLs
     ["file name not a string", recJson({ files: [{ name: 1, url: `${B}/lms/record/a`, sha256: "0" }] })],
   ];
   for (const [why, v] of bad) assert.equal(typeof recordExport(v, B, "lms"), "string", why);
+});
+
+// ---- Earlier rounds (history/<id>/, web/rounds.ts) ----
+
+const ROUND_TOML = `title = "Round 1"
+name = "portable C, ranked by instructions"
+summary = "The first round allowed portable C only."
+metric = "speedup"
+direction = "maximise"
+`;
+const rBase: Json = { at: "2026-11-01T00:00:00Z", stage: "baseline", status: "baseline", by: "baseline", submission: "baseline", value: 1.0 };
+const rAlice: Json = {
+  at: "2026-11-02T00:00:00Z", stage: "promotion", status: "promoted", by: "alice", model: "M1", summary: "Faster.", submission: "alice-a", pr: 7, value: 1.5,
+};
+const rBob: Json = { at: "2026-11-03T00:00:00Z", stage: "pr", status: "valid_not_promoted", by: "bob", submission: "bob-b", pr: 8, value: 1.2 };
+const mkRound = (rows: Json[], id = "v1", patches = ["alice-a"], toml = ROUND_TOML): Round =>
+  parseRound("lms", id, toml, rows.map((r) => JSON.stringify({ slug: "lms", ...(r as object) })).join("\n") + "\n", patches);
+const withRounds = (rounds: Round[]): string => {
+  droppedAttrs();
+  const s = htmlStr(challengePage(lms, data, cfg, "2026-12-05T00:00:00Z", B, null, rounds));
+  assert.equal(droppedAttrs(), 0);
+  return s;
+};
+/** The `#rounds` section of a page, up to the next section. */
+const roundsPart = (p: string): string => {
+  const i = p.indexOf('<section id="rounds"');
+  assert.ok(i >= 0, "no #rounds");
+  const j = p.indexOf("<section", i + 1);
+  return p.slice(i, j < 0 ? undefined : j);
+};
+
+test("no rounds: the page is unchanged", () => {
+  const p = withRounds([]);
+  assert.equal(p, render(lms));
+  assert.ok(!p.includes('id="rounds"'));
+  const [pg] = challengePages(data, cfg, B, [], new Map(), new Map());
+  assert.equal(pg!.body, challengePages(data, cfg, B)[0]!.body);
+});
+
+test("a round shows after the records", () => {
+  const p = withRounds([mkRound([rBase, rAlice, rBob])]);
+  assert.deepEqual(ids(p), ["hero", "records", "rounds", "budget", "enter"]);
+  assert.ok(p.indexOf('id="records"') < p.indexOf('id="rounds"') && p.indexOf('id="rounds"') < p.indexOf('id="enter"'));
+  const r = roundsPart(p);
+  assert.ok(r.includes("<h2>Earlier rounds</h2>"), r);
+  assert.ok(r.includes('id="round-v1"'), r);
+  assert.ok(r.includes("<h3>Round 1: portable C, ranked by instructions</h3>"), r);
+  assert.ok(r.includes('<p class="note">The first round allowed portable C only.</p>'), r);
+  assert.ok(r.includes("Final record 1.500×"), r);
+  assert.ok(r.includes("2 people took part."), r);
+  assert.ok(r.includes("1 record") && r.includes("entered") && r.includes("with <bdi>M1</bdi>"), r);
+  assert.ok(r.includes("Round 1 records, newest first"), r);
+  // alice (1 record) before bob (entered); the baseline is nobody.
+  assert.ok(r.indexOf("<bdi>alice</bdi>", r.indexOf("round-people")) < r.indexOf("<bdi>bob</bdi>", r.indexOf("round-people")), r);
+  assert.ok(!r.includes(">baseline<"), r);
+});
+
+test("a record links its pull request and its patch", () => {
+  const blob = "https://github.com/Ryun1/improve.blue/blob/main/challenges/lms/history/v1/submissions";
+  let r = roundsPart(withRounds([mkRound([rBase, rAlice, rBob])]));
+  assert.ok(r.includes('href="https://github.com/Ryun1/improve.blue/pull/7"'), r);
+  assert.ok(r.includes(`href="${blob}/alice-a.patch"`) && r.includes(">Patch</a>"), r);
+  assert.ok(r.includes('href="https://github.com/alice"'), r);
+  r = roundsPart(withRounds([mkRound([rBase, rAlice, rBob], "v1", [])]));
+  assert.ok(r.includes('href="https://github.com/Ryun1/improve.blue/pull/7"') && !r.includes("Patch"), r);
+  // A private repository links neither.
+  const p = htmlStr(challengePage(lms, data, { ...cfg, publicRepo: false }, "2026-12-05T00:00:00Z", B, null, [mkRound([rBase, rAlice])]));
+  r = roundsPart(p);
+  assert.ok(!r.includes("/pull/") && !r.includes("Patch"), r);
+});
+
+test("the round's winner is crowned", () => {
+  const bob1 = { ...(rBob as object), at: "2026-11-01T12:00:00Z", stage: "promotion", status: "promoted", submission: "bob-1", value: 1.2 } as Json;
+  const alice2 = { ...(rAlice as object), at: "2026-11-04T00:00:00Z", submission: "alice-c", pr: 9, value: 2.0 } as Json;
+  const r = roundsPart(withRounds([mkRound([rBase, bob1, rAlice, alice2], "v1", ["alice-a", "alice-c", "bob-1"])]));
+  assert.equal(r.split("♛").length - 1, 2, r);
+  const result = r.slice(r.indexOf('class="round-result"'), r.indexOf("</p>", r.indexOf('class="round-result"')));
+  assert.ok(result.includes("Final record 2.000× by ") && result.includes("♛ <bdi>alice</bdi>") && result.includes("<time"), result);
+  const people = r.slice(r.indexOf('class="round-people'), r.indexOf("</ul>", r.indexOf('class="round-people')));
+  assert.ok(!people.includes("♛") && people.includes("2 records") && people.includes("1 record<"), people);
+  const rows = r.slice(r.indexOf("<tbody")).split('<tr role="row">').slice(1);
+  assert.equal(rows.length, 3);
+  assert.ok(rows[0]!.includes('class="crown who"') && rows[0]!.includes("2.000×") && rows[0]!.includes("alice-c.patch"), rows[0]);
+  assert.ok(!rows[1]!.includes("♛") && rows[1]!.includes("alice-a.patch"), rows[1]);
+  assert.ok(!rows[2]!.includes("♛") && rows[2]!.includes("<bdi>bob</bdi>"), rows[2]);
+});
+
+test("hostile text in a round is escaped", () => {
+  const evil = '"><svg onload=x>';
+  const bad = { ...(rBob as object), by: "<img src=x>", submission: "bad-x", stage: "promotion", status: "promoted", value: 1.7, at: "2026-11-05T00:00:00Z" } as Json;
+  const p = withRounds([mkRound([rBase, { ...(rAlice as object), model: evil, summary: evil } as Json, rBob, bad])]);
+  assert.ok(!p.includes("<svg onload") && !p.includes("<img src=x"), p);
+  const r = roundsPart(p);
+  assert.ok(r.includes("&lt;svg"), r);
+  assert.ok(r.includes("2 people took part."), r);
+  const people = r.slice(r.indexOf('class="round-people'), r.indexOf("</ul>", r.indexOf('class="round-people')));
+  assert.equal(people.split("<li>").length - 1, 2, people);
+  assert.ok(!people.includes("img src") && !people.includes("&lt;img"), people);
+  // The bad `by` holds the final record: no one is named or crowned for it.
+  assert.ok(r.includes("Final record 1.700×, set "), r);
+  assert.ok(!r.includes("♛"), r);
+  const row = r.slice(r.indexOf("<tbody")).split('<tr role="row">')[1]!;
+  assert.ok(row.includes('<th scope="row" role="rowheader"><div>–</div></th>'), row);
+});
+
+test("a round nobody won", () => {
+  const r = roundsPart(withRounds([mkRound([rBase, rBob])]));
+  assert.ok(r.includes("No record was set."), r);
+  assert.ok(r.includes("1 person took part.") && r.includes("entered"), r);
+  assert.ok(!r.includes("<table") && !r.includes("Final record"), r);
+  const only = roundsPart(withRounds([mkRound([rBase])]));
+  assert.ok(only.includes("No record was set.") && !only.includes("took part") && !only.includes("round-people") && !only.includes("<table"), only);
+});
+
+test("more than five records in a round fold", () => {
+  const one = (i: number): Json => ({ ...(rAlice as object), at: `2026-11-0${i}T00:00:00Z`, submission: `alice-${i}`, value: 1 + i / 10 });
+  const r = roundsPart(withRounds([mkRound([rBase, ...[1, 2, 3, 4, 5, 6, 7].map(one)])]));
+  assert.ok(r.includes("Show all 7 records") && r.includes("Earlier Round 1 records"), r);
+  assert.ok(r.includes("7 records"), r);
+});
+
+test("two rounds, newest first", () => {
+  const v2 = mkRound([rBase, rBob], "v2", [], ROUND_TOML.replace("Round 1", "Round 2"));
+  const p = withRounds([v2, mkRound([rBase, rAlice])]);
+  assert.ok(p.indexOf('id="round-v2"') >= 0 && p.indexOf('id="round-v2"') < p.indexOf('id="round-v1"'));
+  assert.equal(p.split('id="rounds"').length - 1, 1);
+  const [pg] = challengePages(data, cfg, B, [], new Map(), new Map([["lms", [v2]]]));
+  assert.ok(pg!.body.includes('id="round-v2"'));
 });
