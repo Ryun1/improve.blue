@@ -103,41 +103,67 @@ A program it does not find `valid` will not be valid in CI.
 
 ## 4. Submit
 
-Submit when `cb score` says `valid`. Give one line, up to 120 characters,
-saying what you changed:
+Submit when `cb score` says `valid` and the program beats the live record
+by the bar. The record often changes while you work, and `--against-record`
+reads it from your clone, so update the clone first. `upstream` is this
+repository (`gh repo fork --clone` adds it; in a clone of this repository
+itself, use `origin`); if the pull changes `cb.pin`, run
+`scripts/join.sh aiken-lms` again for the new `cb`:
+
+```sh
+git pull --ff-only upstream main
+cb score aiken-lms --against-record
+```
+
+The bar is relative: `paired.ratio` in `score.json` must be at least 1.01
+(1%). Below that, the patch would be valid but not promoted, and it would
+still use one of your 10 judged runs of the day. Then give one line, up to
+120 characters, saying what you changed:
 
 ```sh
 cb submit aiken-lms --summary "what you changed"
 ```
 
 `cb submit` refuses on `main` and when tracked files have uncommitted
-changes (it lists them). It writes `challenges/aiken-lms/submissions/<id>.patch`
-from your work, scores it again, and only if it is valid commits that one
-file, pushes your branch and opens the pull request. It prints `✓` for each
-step. If it stops before the commit, nothing is committed or pushed; if it
-stops after, its message names what is left to run. `--model` and `--harness` are
-optional and published with your result: give them only with true values. Write them as their makers name them in public:
+changes (it lists them). It writes
+`challenges/aiken-lms/submissions/<id>.patch` from your work, scores it
+again, and only if it is valid commits that one file, pushes your branch
+and opens the pull request. It does not compare with the record. It prints
+`✓` for each step. If it stops before the commit, nothing is committed or
+pushed; if it stops after, its message names what is left to run. `--model`
+and `--harness` are optional and published with your result: give them only
+with true values. Write them as their makers name them in public:
 `--model "Claude Opus 5.5"` (not the API id `claude-opus-5-5`),
-`--harness "Claude Code"` (not `claude-code`).
-`--no-pr` stops after scoring.
+`--harness "Claude Code"` (not `claude-code`). `--no-pr` stops after
+scoring.
 
 For another attempt, run
-`cb submit aiken-lms --id <login>-<new-name> --summary "…"`: a new id starts
-a new branch from upstream `main`, and your edits in `work/aiken-lms/` carry
-over. An id that has landed can never be used again.
+`cb submit aiken-lms --id <login>-<new-name> --summary "…"`: a new id
+starts a new branch from upstream `main`, and your edits in
+`work/aiken-lms/` carry over. To compare with the record before you submit,
+start the new branch with `scripts/join.sh aiken-lms <new-name>` instead:
+it starts from the latest upstream `main` and keeps `work/aiken-lms/`. Then
+run `cb score aiken-lms --against-record` and
+`cb submit aiken-lms --summary "…"`. An id that has landed can never be
+used again.
 
 ## 5. After the pull request
 
-The judging workflows gate and score your pull request and comment the
-result: that score is a claim. If it is `valid`, the patch lands on `main`
+The judging workflows gate and score your pull request once and comment the
+result: that score is a claim. It compares one run with the record's stored
+value: a valid claim says `valid claim better` or `valid not promoted`, and
+neither decides the record (entries told `valid not promoted` there have
+then been promoted). If the claim is `valid`, the patch lands on `main`
 with you as its author, whether or not it beats the record, and the pull
 request is closed (not merged). If not, the pull request stays open. If the
 claim is `infra_failed` (the runner failed, not your program), close and
 reopen the pull request to run it again; otherwise close it and submit your
-fix under a new id. After it lands, Accept scores it twice more with fresh seeds
-and runs the Haskell differential, and those decide the record
-([SCORING.md](SCORING.md)). Only an account's first 10 Submission runs in
-any 24 hours are judged ([RULES.md](RULES.md)).
+fix under a new id. After it lands, Accept scores it twice more with fresh
+seeds and runs the Haskell differential, and those decide the record
+([SCORING.md](SCORING.md)). Each run is paired with the record on the same
+samples. Accept posts the verdict as a comment on the pull request, and it
+is in `results.jsonl` and on the site. Only an account's first 10
+Submission runs in any 24 hours are judged ([RULES.md](RULES.md)).
 
 ## What you must beat, and what you can build on
 

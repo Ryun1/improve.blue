@@ -45,8 +45,10 @@
 #             checks; every name in "the X workflow" or "the X, Y and Z workflows" is a `name:`
 #             in .github/workflows/, with its case, or one of a few descriptive words.
 #             Every challenge's SUBMITTING.md and PROMPT.md say where the record is
-#             (results.jsonl), how to compare with it (--against-record), and how to build on a
-#             landed patch (challenges/<slug>/submissions/, cb work <slug> --from).
+#             (results.jsonl), how to compare with it (--against-record, paired.ratio, after
+#             `git pull --ff-only upstream main`: cb reads the record from the checkout), and how
+#             to build on a landed patch (challenges/<slug>/submissions/, cb work <slug> --from).
+#             AGENT.md tells the agent the same before it asks to submit.
 #   links     every relative Markdown link in the repository docs resolves to a path in the tree.
 #   private   no local path (/Users/, /home/, /private/tmp), e-mail address, "Task <n>",
 #             "Ruling <n>", "addendum" or "rehearsal transcript" in any checked doc.
@@ -642,13 +644,24 @@ for f in $RECORD_DOCS; do
   [ -f "$f" ] || continue
   s=${f#challenges/}
   s=${s%%/*}
-  for want in "cb work $s --from" "challenges/$s/submissions/" 'results.jsonl' '--against-record'; do
+  for want in "cb work $s --from" "challenges/$s/submissions/" 'results.jsonl' '--against-record' \
+    'paired.ratio' 'git pull --ff-only upstream main'; do
     if tr '\n' ' ' <"$f" | tr -s ' ' | grep -Fq -- "$want"; then
       ok "facts: $f mentions $want"
     else
       fail "facts: $f does not mention '$want' (where the record is, and how to build on a landed patch)"
     fi
   done
+done
+
+# The record moves while an agent works, and cb score --against-record reads it from the
+# checkout: AGENT.md must say to pull, compare and read the ratio before asking to submit.
+for want in 'git pull --ff-only upstream main' 'cb score <slug> --against-record' 'paired.ratio'; do
+  if tr '\n' ' ' <AGENT.md | tr -s ' ' | grep -Fq -- "$want"; then
+    ok "facts: AGENT.md mentions $want"
+  else
+    fail "facts: AGENT.md does not mention '$want' (compare with the live record before submitting)"
+  fi
 done
 
 # --- links -------------------------------------------------------------------------------------

@@ -33,11 +33,22 @@ apply to all of them.
 - **Check it first** with `cb score aiken-lms`: it scores your
   `work/aiken-lms/` with the same verify and score as the judging
   workflows, and writes `score.json`. `cb submit` scores it again and stops
-  unless it is valid.
+  unless it is valid, but it does not compare with the record, which often
+  changes while you work. Run `git pull --ff-only upstream main`, then
+  `cb score aiken-lms --against-record`: `paired.ratio` in `score.json`
+  must clear the challenge's bar, which is relative (1% means at least
+  1.01, 2.5% at least 1.025). A valid patch below it lands as
+  `valid_not_promoted` and still counts toward the daily limit.
 - **The pinned cb.** A pull request is gated and scored with the `cb` that
   `cb.pin` names on `main` when its Submission run starts. It is not
   re-run when `main` changes: pushing again gates and scores it again on
   the current `main`. Landing gates it once more on `main` as it is then.
+- **Two comments.** The first comment on the pull request is the claim
+  from one run, checked against the record's stored value:
+  `valid claim better` or `valid not promoted` there decides nothing. After
+  the patch lands, Accept scores it twice, paired with the record on the
+  same samples, and posts the verdict on the pull request; it is also in
+  `results.jsonl` and on the site.
 - **After it lands** the pull request is closed, not merged: the patch is on
   `main`, and it cannot be changed. To improve on it, start from it with
   `cb work aiken-lms --from` followed by its id, and submit under a new id.

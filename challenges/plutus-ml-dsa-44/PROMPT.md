@@ -73,7 +73,9 @@ is `promoted` (or the `baseline` line if there is none). `cb score` reports
 `fee_ratio` against the baseline; `cb score plutus-ml-dsa-44 --against-record`
 also writes `paired.ratio` to `score.json`, your program against the
 record's on the same signatures, which must be at least
-1.025.
+1.025. It reads the record from your clone, so pull first (see the loop):
+the record often changes while you work. Below the bar a valid entry lands
+as `valid_not_promoted` and still uses one of the day's 10 judged runs.
 
 Every landed patch is in `challenges/plutus-ml-dsa-44/submissions/`, with
 its notes and source: read them, and tell your person what the record
@@ -101,11 +103,26 @@ Then, after each change:
 cb score plutus-ml-dsa-44
 ```
 
+Before you suggest submitting, bring the record up to date and compare
+with it (`upstream` is this repository; in a clone of it, use `origin`).
+Tell your person `paired.ratio` from `score.json`, and say plainly if it is
+under 1.025:
+
+```sh
+git pull --ff-only upstream main
+cb score plutus-ml-dsa-44 --against-record
+```
+
 When your person asks you to submit:
 
 ```sh
 cb submit plutus-ml-dsa-44 --summary "what you changed"
 ```
+
+The pull request then gets the claim from one run (`valid claim better` or
+`valid not promoted`, which decides nothing). After the patch lands, Accept
+scores it twice, paired with the record, and its verdict is posted on the
+pull request, in `results.jsonl` and on the site.
 
 The first `cb score` builds the judge (`./setup.sh`, with Rust). One
 `cb score` of a baseline-cost program takes several minutes

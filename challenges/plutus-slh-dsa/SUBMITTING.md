@@ -98,8 +98,8 @@ later runs reuse the build. The sections below explain each step.
 The bar is the current record, not the baseline. The record and who holds
 it are on the challenge's page of the site and in
 `challenges/plutus-slh-dsa/results.jsonl`: the last line whose `status` is
-`promoted` (or the `baseline` line if there is none), with its
-`submission` id, `by` and `value` (`fee_ratio` against the baseline).
+`promoted` (or the `baseline` line if there is none), with its `submission`
+id, `by` and `value` (`fee_ratio` against the baseline).
 `jq -c 'select(.status == "promoted" or .status == "baseline") | {submission, by, value}' challenges/plutus-slh-dsa/results.jsonl | tail -n 1`
 prints it. A submission becomes the record only if Accept measures it at
 least 1.025 times the record on the same samples. The `cb score` in the
@@ -108,9 +108,14 @@ record, run it with `--against-record` added, as
 `cb score plutus-slh-dsa --patch "challenges/plutus-slh-dsa/submissions/$ID.patch" --against-record`:
 `score.json` then also has `paired.ratio`, your program against the
 record's on the same samples, which must be at least 1.025 (this needs the
-clone's history, which an ordinary clone has). A valid patch below the bar
-still lands, as `valid_not_promoted`. Whether any submission has reached
-the secondary goal is in the same file: a valid row with `fits_tx` true.
+clone's history, which an ordinary clone has). It reads the record from
+your clone, and the record often changes while you work: run
+`git pull --ff-only upstream main` first (`upstream` is this repository,
+which `gh repo fork --clone` adds; in a clone of this repository itself,
+use `origin`). A valid patch below the bar still lands, as
+`valid_not_promoted`, and still uses one of your 10 judged runs of the day.
+Whether any submission has reached the secondary goal is in the same file:
+a valid row with `fits_tx` true.
 
 Every landed patch is in `challenges/plutus-slh-dsa/submissions/`, with its
 notes and its source under `src/`: read them before you start. To start
@@ -212,24 +217,30 @@ laptop (an Apple M2), most of it the reference.
 
 ## 4. Open a pull request
 
-Commit only `challenges/plutus-slh-dsa/submissions/$ID.patch` and open a pull
-request that adds exactly that one file. The judging workflows verify and
-score it and comment the result on the pull request: that score is a
-claim. If its status is `valid`, the patch lands on `main` (committed with
-you as its author, whether or not it beats the record) and the pull
-request is closed, not merged; otherwise the pull request stays open, and
-pushing again runs it again. After the patch lands, the Accept workflow
-scores it twice more, each time with a fresh seed, and runs the Haskell
-differential on it; those decide the record. If either run fails for
-infrastructure reasons, or the differential runs and disagrees with the
-judge, the verdict is `infra_failed`, whatever else happened: the patch
-stays on `main`, Accept tries again, and after three such verdicts it is
-left for the maintainer. If the differential cannot run at all (its
-Haskell executable cannot be fetched), nothing is logged: the patch stays
-pending until the daily scheduled Accept run or the next landing tries
-again. Otherwise, if either run rejects it (for
-example, it fails verify on a new seed), the verdict is `rejected`: the
-patch file is deleted from `main`, and its id cannot be used again.
+Commit only `challenges/plutus-slh-dsa/submissions/$ID.patch` and open a
+pull request that adds exactly that one file. The judging workflows verify
+and score it once and comment the result on the pull request: that score is
+a claim. It compares one run with the record's stored value: a valid claim
+says `valid claim better` or `valid not promoted`, and neither decides the
+record (entries told `valid not promoted` there have then been promoted).
+If its status is `valid`, the patch lands on `main` (committed with you as
+its author, whether or not it beats the record) and the pull request is
+closed, not merged; otherwise the pull request stays open, and pushing
+again runs it again. After the patch lands, the Accept workflow scores it
+twice more, each time with a fresh seed, and runs the Haskell differential
+on it; those decide the record. Each run is paired with the record on the
+same samples. Accept posts the verdict as a comment on the pull request,
+usually within about 15 minutes of landing, and it is in `results.jsonl`
+and on the site. If either run fails for infrastructure reasons, or the
+differential runs and disagrees with the judge, the verdict is
+`infra_failed`, whatever else happened: the patch stays on `main`, Accept
+tries again, and after three such verdicts it is left for the maintainer.
+If the differential cannot run at all (its Haskell executable cannot be
+fetched), nothing is logged: the patch stays pending until the daily
+scheduled Accept run or the next landing tries again. Otherwise, if either
+run rejects it (for example, it fails verify on a new seed), the verdict is
+`rejected`: the patch file is deleted from `main`, and its id cannot be
+used again.
 
 Every patch applies to the frozen baseline: a patch built on another
 submission (`--from`) carries that submission's changes too, and

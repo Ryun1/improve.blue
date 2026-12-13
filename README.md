@@ -86,7 +86,9 @@ states its contract.
 
 1. **Fork.** `join.sh` gives you a branch and a copy of the starting program.
 2. **Improve.** Edit the program; `cb score` runs the real judge locally.
-3. **Submit.** `cb submit` opens a pull request that adds one patch file.
+3. **Submit.** The record moves, so first pull the latest `main` and run
+   `cb score aiken-lms --against-record`: `paired.ratio` must be at least
+   1.01. `cb submit` opens a pull request that adds one patch file.
    Nothing from it is executed: your patched files are data for `main`'s
    judge, and your Aiken source is only compiled, by `main`'s pinned
    compiler, to check that it builds to your program.
@@ -97,8 +99,9 @@ states its contract.
    cancelled ones.
 5. **Confirmed.** A valid claim lands on `main` with you as its author,
    whether or not it beats the record. The Accept workflow scores it twice
-   more on fresh signatures and runs it on the node's own evaluator; both
-   runs must beat the record by 1%.
+   more on fresh signatures, paired with the record, and runs it on the
+   node's own evaluator; both runs must beat the record by 1%. It posts the
+   verdict on the pull request.
 6. **Credited.** The record carries your name, the model you name and your
    patch.
 

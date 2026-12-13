@@ -76,8 +76,8 @@ toolchain through rustup, and downloads the judge's crates). Do not download or 
 
 The bar is the current record, not the baseline. Find it in
 `challenges/plutus-slh-dsa/results.jsonl`: the last line whose `status` is
-`promoted` (or the `baseline` line if there is none), with its
-`submission` id and `value` (`fee_ratio` against the baseline);
+`promoted` (or the `baseline` line if there is none), with its `submission`
+id and `value` (`fee_ratio` against the baseline);
 `jq -c 'select(.status == "promoted" or .status == "baseline") | {submission, by, value}' challenges/plutus-slh-dsa/results.jsonl | tail -n 1`
 prints it. A submission becomes the record only if Accept measures it at
 least 1.025 times the record on the same samples; below that, a valid patch
@@ -85,7 +85,13 @@ lands as `valid_not_promoted` and changes nothing. `cb score` reports
 `fee_ratio` against the baseline; add `--against-record`, as
 `cb score plutus-slh-dsa --patch "challenges/plutus-slh-dsa/submissions/$ID.patch" --against-record`,
 and `score.json` also has `paired.ratio`, the program against the record's
-on the same samples, which must be at least 1.025.
+on the same samples, which must be at least 1.025. It reads the record from
+the clone, and the record often changes while you work: run
+`git pull --ff-only upstream main` first (`upstream` is this repository; in
+a clone of it, use `origin`). Before your user asks you to open the pull
+request, tell them `paired.ratio`, and say plainly if it is under 1.025:
+the patch would land as valid but not promoted and still use one of the
+day's 10 judged runs.
 
 The secondary goal is a program that fits one transaction: `fits_tx` true, meaning its worst workload case is within 10,000,000,000 steps and 16,500,000 memory. It is not ranked and nothing enforces it; the first valid submission whose row in `results.jsonl` has `fits_tx` true has reached it.
 
@@ -265,14 +271,18 @@ workflow runs it on the program (`scripts/ci/accept-differential.sh`) with
 the verify, workload and wrapper cases of a fresh seed, before the verdict:
 if it does not run, or disagrees with the judge on any case, the patch is
 not promoted. It does not run before the patch lands, so the score on the
-pull request has not been through it. Keep inside those bounds yourself.
-If either Accept run fails for infrastructure reasons, or the differential
+pull request has not been through it. Keep inside those bounds yourself. If
+either Accept run fails for infrastructure reasons, or the differential
 runs and disagrees, the verdict is `infra_failed`, whatever else happened:
 the patch stays on `main`, Accept tries again, and after three such
 verdicts it is left for the maintainer. If the differential cannot run at
-all, nothing is logged and the patch waits for the next Accept run. Otherwise a landed patch that
-either Accept run rejects is `rejected`: its file is deleted from `main`
-and its id cannot be used again.
+all, nothing is logged and the patch waits for the next Accept run.
+Otherwise a landed patch that either Accept run rejects is `rejected`: its
+file is deleted from `main` and its id cannot be used again. The score on
+the pull request is only a claim from one run (`valid claim better` or
+`valid not promoted`, which decides nothing); Accept's two runs, paired
+with the record, decide, and its verdict is posted on the pull request, in
+`results.jsonl` and on the site.
 
 The judge also caps its own memory at 4 GiB and is stopped by time limits.
 Its evaluator copies constructor values where the node shares them, so a
