@@ -349,7 +349,13 @@ FIX7: a fresh scratch directory per build step in `judge.rs` (build finding 8), 
 `setup.sh`, and `pqvbox.c`'s `WRITE_FLAGS` (with glibc's `__O_TMPFILE`, so `O_DIRECTORY`) kills a
 read-only `opendir` in the qemu and asan profiles (stricter than needed, harmless today).
 
-## Deploy runbook (not executed; only on Ryan's word)
+## Deploy runbook (executed 2026-12-13)
+
+Deployed on 2026-12-13 on Ryan's word: #120 merged (bb9c9df) with the challenge `draft`; the
+baseline was recorded at the first dispatch (runs 0.9990 on an AMD EPYC 7763 and 1.0007 on an
+Intel Xeon 6975P-C, both guards `pass`); the two targets were filled from that record and the
+status set to `open` in a follow-up pull request. The baseline was dispatched alongside Preflight,
+not after it, to shorten the time the page was down.
 
 What cb 0.6.3 does with the files (source at tag `cb-v0.6.3`, checked in scratch copies of this
 branch plus main's 21 result lines and 10 patches, 2026-12-11):

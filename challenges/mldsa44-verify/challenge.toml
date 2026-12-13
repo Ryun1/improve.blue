@@ -2,7 +2,7 @@
 slug      = "mldsa44-verify"
 family    = "perf"
 direction = "maximise"
-status    = "draft"         # draft | open | closed
+status    = "open"          # draft | open | closed
 # No kit: cb 0.6.3 knows only rust and uplc. The C verify kit is judge/ckit/ and judge/c/
 # (judge/ckit/README.md, KIT_VERSION); nothing here depends on cb knowing it.
 # The scored native path needs x86_64 with AVX2, POPCNT, BMI1, BMI2 and ADX (every GitHub x86_64
@@ -72,10 +72,8 @@ source     = "libsodium crypto_sign_ed25519_verify_detached, the C behind verify
 year       = 2026
 status     = "measured-here"
 comparable = "different"
-# TODO(deploy): replace with reference_us_per_verify / ed25519_us_per_verify of the v2
-# baseline's Accept record (mean of its two runs), and the note's figures with that record's.
-value      = 0.58
-note       = "Provisional, from the wall-time spike (2026-12-11, GitHub ubuntu-24.04 x86_64, Intel Xeon 6975P-C): the reference's native path about 23.2 us a verify (23.3 us of CPU time on the same model with the current judge, 2026-12-12); libsodium's Ed25519 verify 39.9 us on the same CPU model (v1's baseline record). A different scheme: what today's cheapest-priced verify builtin costs, as a speedup over the ML-DSA-44 reference. Its CPU intercept is 53,384,111 units."
+value      = 0.57
+note       = "From the v2 baseline record (2026-12-13), the mean of its two runs: reference native path 31.5 us a verify against libsodium's Ed25519 verify at 58.3 us on an AMD EPYC 7763 runner (0.54), and 24.1 us against 40.1 us on an Intel Xeon 6975P-C runner (0.60). A different scheme: what today's cheapest-priced verify builtin costs, as a speedup over the ML-DSA-44 reference. Its CPU intercept is 53,384,111 units."
 
 [[targets]]
 id         = "cip-0206-time"
@@ -84,6 +82,5 @@ source     = "CIP-0206 (cardano-foundation/CIPs PR #1300), Sizes and cost: ML-DS
 year       = 2026
 status     = "derived"
 comparable = "different"
-# TODO(deploy): replace with (reference_us_per_verify of the v2 baseline's Accept record) / 840.
-value      = 0.028
-note       = "Provisional: 0.0232 ms (the reference's native path on an Intel Xeon 6975P-C runner, the wall-time spike, 2026-12-11; 0.0233 ms of CPU time with the current judge, 2026-12-12) / 0.84 ms. CIP-0206 calls its times indicative and says a native builtin would be faster."
+value      = 0.033
+note       = "0.0278 ms / 0.84 ms. 0.0278 ms is the reference's native path in the v2 baseline record (2026-12-13), the mean of its two runs: 0.0315 ms on an AMD EPYC 7763 runner and 0.0241 ms on an Intel Xeon 6975P-C runner. CIP-0206 calls its times indicative and says a native builtin would be faster."
