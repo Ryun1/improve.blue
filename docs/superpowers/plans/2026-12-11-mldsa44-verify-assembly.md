@@ -372,6 +372,29 @@ branch plus main's 21 result lines and 10 patches, 2026-12-11):
 - After the move v1 ids are reusable: the gate's unused-id rule reads only the live
   `results.jsonl` and `submissions/` (`patchgate.rs:86-107`). Accept that, or refuse them by hand.
 
+Rehearsed on 2026-12-13 at branch head 52ad843 (GitHub runners, through the throwaway branch;
+logs were kept only in the session's scratch directory). Step 1's checks must be run again after
+`main` is merged, but none of them is untried:
+
+- `cb preflight mldsa44-verify` (cb 0.6.3, x86_64, with the runbook's move applied in the
+  checkout): exit 0, nothing blocked, all 13 `preflight/broken/` patches rejected; about 16
+  minutes. Its first run was blocked by four fixtures whose `Summary` was over cb's 120
+  characters (fixed; `tests/broken.rs` now checks the length).
+- A whole round through cb in one checkout: two sandboxed baseline scores (valid), `cb record
+  --stage baseline`, `cb gate` on a comment-only patch (ok), `score.sh pr` (valid, 1.0001, 87 s),
+  `cb pending` (lists it), two `score.sh promotion` runs paired against the record (valid, about
+  170 s each), `cb record --stage promotion` (`valid_not_promoted`: 1.0010 against a bar of 1%).
+- The integration script on two x86_64 and two arm VMs, twice: every step exit 0 (as the runner
+  user and as `nobody`), 132 judge tests a VM, all 46 preflight patches (13 broken, 33 policy) and
+  12 exploit overlays refused, `aarch64-hidden-syscall` at verify; 40 A/A benches within 0.4% of
+  1.0, 37 `pass` and 3 `unstable`. Landlock ABI 8 on both runner images.
+- `judge/crosscheck/openssl-check.sh` (OpenSSL 4.1.0, macOS) on the current case sets: 187,440
+  verify and workload cases and 30,288 differential cases, no disagreement.
+- `git merge-tree` of `main` (92dd78a) into the branch: no conflict.
+
+Also for the deploy commit: the five `FIX*-NOTES.md` files in the challenge directory are working
+notes; move them under `docs/` (eight code comments name them) or delete them.
+
 Steps:
 
 1. **Before.** No Accept, Submission or Comment run in flight; `cb pending mldsa44-verify` on
