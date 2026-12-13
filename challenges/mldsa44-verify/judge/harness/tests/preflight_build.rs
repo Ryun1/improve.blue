@@ -67,6 +67,34 @@ fn source_fixtures_are_refused_for_their_reason() {
     }
 }
 
+/// Whether setup.sh has run on this machine: Valgrind's header (the runner
+/// includes it), each architecture's objdump and, where there is an emulated
+/// build, its cross compiler. CI runs these tests before any setup
+/// (scripts/ci/check-challenges.sh), so without them the two build tests
+/// skip and say so, as the sandbox tests do.
+#[cfg(target_os = "linux")]
+fn set_up() -> bool {
+    let runs = |tool: &str| Command::new(tool).arg("--version").output().is_ok();
+    if !Path::new("/usr/include/valgrind/memcheck.h").exists() {
+        eprintln!("skipped: no valgrind/memcheck.h (setup.sh installs it)");
+        return false;
+    }
+    let mut tools: Vec<String> = ["x86_64", "aarch64"]
+        .into_iter()
+        .map(toolchain::objdump_for)
+        .collect();
+    if let Some(arch) = toolchain::emulated_arch() {
+        tools.push(toolchain::Tools::cross(arch).gcc);
+    }
+    for t in tools {
+        if !runs(&t) {
+            eprintln!("skipped: no {t} (setup.sh installs it)");
+            return false;
+        }
+    }
+    true
+}
+
 /// The baseline built by the judge's toolchain from `root/src`.
 #[cfg(target_os = "linux")]
 fn build(root: &Path) -> Result<PathBuf, Vec<String>> {
@@ -92,6 +120,9 @@ fn build(root: &Path) -> Result<PathBuf, Vec<String>> {
 #[test]
 #[cfg(target_os = "linux")]
 fn build_fixtures_are_refused_for_their_reason() {
+    if !set_up() {
+        return;
+    }
     for (p, why) in [
         ("date", "date-time"),
         ("time", "date-time"),
@@ -116,6 +147,9 @@ fn build_fixtures_are_refused_for_their_reason() {
 #[test]
 #[cfg(target_os = "linux")]
 fn runners_do_not_depend_on_the_path() {
+    if !set_up() {
+        return;
+    }
     let (top_a, a) = tree("pf-path", "a", None);
     let (top_b, b) = tree("pf-path", "a-much-longer-directory/with/more/levels", None);
     let out_a = build(&a).unwrap_or_else(|e| panic!("{e:#?}"));
