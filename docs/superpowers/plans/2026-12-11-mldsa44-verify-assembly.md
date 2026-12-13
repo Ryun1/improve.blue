@@ -392,6 +392,23 @@ logs were kept only in the session's scratch directory). Step 1's checks must be
   verify and workload cases and 30,288 differential cases, no disagreement.
 - `git merge-tree` of `main` (92dd78a) into the branch: no conflict.
 
+Prepared on 2026-12-13 (later the same day): `main` (0ceed69) merged, the move of step 2 made,
+`status = "draft"`, the checks table cut to cb's eight rows (the site dropped all nine). Checked
+again on that tree:
+
+- Locally: fmt, clippy, 117 judge tests, the five `scripts/test/` suites, `cb pending` (`[]`) and
+  `cb feed` (exit 0, no warning for this challenge); OpenSSL on 187,440 + 30,288 cases, no
+  disagreement; all 46 preflight patches apply to the baseline.
+- Integration on two x86_64 and two arm VMs: 17 steps exit 0 each, 132 tests each, 13 broken, 33
+  policy and 12 exploit patches refused, 19 of 20 A/A guards `pass` (one `unstable`).
+- Through cb on an EPYC 9V45 VM: preflight exit 0 (noise floor `warn`: A/A up to 0.7% off); the
+  gate refused while draft and passed once open; PR and promotion scores valid. **The baseline
+  record was `infra_failed`** (runs 1.0048 and 0.9957, beyond the 0.5% they must agree within):
+  step 5's case, and Preflight's A/A band (1%) is not far off on this model either. About one
+  x86_64 VM in eight was a 9V45.
+- While `draft`, `cb feed` writes no page for the challenge and the hub does not list it; the
+  page returns when the status is `open`.
+
 The five `FIX*-NOTES.md` working notes were moved from the challenge directory to
 `docs/mldsa44-verify-v2/` on 2026-12-13; eight comments in the judge name them by file name.
 
@@ -439,8 +456,8 @@ Steps:
    `qemu-user-static` (+364 MB, 4-9 s) besides `valgrind` and `libsodium-dev`; on arm
    `binutils-x86-64-linux-gnu` (+18 MB). CI and
    Site run; Accept's fan-out fires on the deleted patches and finds nothing pending. The site
-   shows mldsa44-verify as `pending` (or `draft`): empty board, no record, the v1 credit only as
-   the link. People who have entries only here (Ennyw, lisicky at the time of writing) drop off
+   shows mldsa44-verify as `pending` (empty board, no record, the v1 credit only as the link), or,
+   while `draft`, not at all: no page and no hub entry until step 6. People who have entries only here (Ennyw, lisicky at the time of writing) drop off
    the People page; it counts only live `results.jsonl` files.
 4. **Preflight**: `gh workflow run preflight.yml --ref main -f slug=mldsa44-verify`. It checks the
    v2 judge, the size cap (baseline 1,055,294 bytes against 2 MiB), the broken and policy patches
