@@ -409,6 +409,15 @@ again on that tree:
 - While `draft`, `cb feed` writes no page for the challenge and the hub does not list it; the
   page returns when the status is `open`.
 
+`main` then moved to be66ddc (#117: record downloads, cb pinned at 0.6.4) and was merged again,
+cleanly. With cb 0.6.4: the 270 web tests, the five `scripts/test/` suites and
+`web-parity.sh --all` pass; the site builds (`cb feed`, `web/export.ts`, `web/build.ts`) with the
+challenge draft or open, with and without a baseline line; `cb work mldsa44-verify --from record`
+gives the baseline once one is recorded. The whole round through cb 0.6.4 on a runner (again an
+EPYC 9V45): preflight exit 0 with no warning (A/A within 0.21%), the baseline recorded (runs
+0.9990 and 1.0000), gate refused while draft and ok once open, PR score valid, promotion
+`valid_not_promoted`.
+
 The five `FIX*-NOTES.md` working notes were moved from the challenge directory to
 `docs/mldsa44-verify-v2/` on 2026-12-13; eight comments in the judge name them by file name.
 
