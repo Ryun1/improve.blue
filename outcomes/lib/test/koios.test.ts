@@ -210,3 +210,32 @@ test('live: the preview tip and protocol parameters', { skip: process.env.PQ_DEM
   const params = JSON.parse(readFileSync(await paramsFile(), 'utf8'));
   assert.equal(params.protocolVersion.major, 11);
 });
+
+test('a call that changes nothing is tried again when the connection fails before an answer; a submission is not', async () => {
+  let tips = 0;
+  let submits = 0;
+  useFetch(async (input) => {
+    const path = new URL(String(input)).pathname.replace('/api/v1', '');
+    if (path === '/tip') {
+      tips++;
+      if (tips < 3) throw new TypeError('fetch failed');
+      return Response.json([{ abs_slot: 7, block_time: 1666656007, epoch_no: 1, block_height: 2 }]);
+    }
+    submits++;
+    throw new TypeError('fetch failed');
+  });
+  assert.equal((await tip()).slot, 7);
+  assert.equal(tips, 3);
+  await assert.rejects(submit('00'), /fetch failed/);
+  assert.equal(submits, 1);
+});
+
+test('a call whose connection keeps failing gives the failure after three tries', async () => {
+  let n = 0;
+  useFetch(async () => {
+    n++;
+    throw new TypeError('fetch failed');
+  });
+  await assert.rejects(tip(), /fetch failed/);
+  assert.equal(n, 3);
+});

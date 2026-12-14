@@ -39,8 +39,22 @@ async function request(path: string, init: { body?: unknown; raw?: Uint8Array; r
   if (init.raw !== undefined) req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/cbor' }, body: init.raw };
   else if (init.body !== undefined)
     req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(init.body) };
-  const res = await fetcher(`${base()}${path}`, req);
-  const text = await res.text();
+  // A connection the server closed while the process was busy (signing can
+  // hold it for seconds) fails the next call before any answer. Calls that
+  // change nothing are tried again; a submission is not, since it may have
+  // arrived.
+  const tries = path === '/submittx' ? 1 : 3;
+  let res: Response | undefined;
+  let text = '';
+  for (let attempt = 1; res === undefined; attempt++) {
+    try {
+      const r = await fetcher(`${base()}${path}`, req);
+      text = await r.text();
+      res = r;
+    } catch (e) {
+      if (attempt >= tries) throw e;
+    }
+  }
   let json: any;
   try {
     json = JSON.parse(text);
