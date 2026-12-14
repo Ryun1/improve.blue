@@ -573,7 +573,7 @@ The site shows five reference points beside the scores (`[[targets]]` in
 | `two-checks-per-tx` | 31.10 | The same with each run held to half a transaction's limits (836,525 lovelace) | yes, as above, for two checks in one transaction |
 | `four-checks-per-tx` | 53.54 | The same with a quarter (418,262.5 lovelace) | yes, as above, for four |
 | `eight-checks-per-tx` | 83.73 | The same with an eighth (209,131.25 lovelace) | yes, as above, for eight |
-| `all-in-vs-ml-dsa-44` | 16.48 | The score at which a check's fee plus 44 lovelace for each of its 1,563 key and signature bytes equals plutus-ml-dsa-44's record (2026-12-13, mean fee 1,788,703 lovelace) plus 44 for each of its 3,732; 16.64 if both keep their keys in a datum and only the signatures count | no: different workloads and judges |
+| `all-in-vs-ml-dsa-44` | 16.78 | The score at which a check's fee plus 44 lovelace for each of its 1,563 key and signature bytes equals plutus-ml-dsa-44's record (2026-12-14, mean fee 1,755,300 lovelace) plus 44 for each of its 3,732; 16.94 if both keep their keys in a datum and only the signatures count | no: different workloads and judges |
 
 ### The source and the scored program
 

@@ -338,7 +338,8 @@ the text above disagree, this section wins.
 - **Reference-code checks** (not in the pseudo-code): the 2,047 magnitude
   cap, a key value ≥ q, the header bytes, and running out of bits inside a
   value. All four are part of the contract by the tie-break.
-- **Cases:** 99 a seed, generated in about 0.35 s: official 4, salted 16,
+- **Cases:** (101 in the committed challenge, `encoding` 8 and `key` 5;
+  the plan's amendments say why.) 99 a seed, generated in about 0.35 s: official 4, salted 16,
   length 6, edge 9, shape 6, header 6, norm 3, encoding 7, key 4, foreign
   3, mutation 35. The `s1` edge is ±5,833 (6,144 squared is over the
   bound). Each lax verifier wrongly accepts only its own class.

@@ -64,8 +64,8 @@ note       = "Eight runs of the worst case in one transaction leave each at most
 [[targets]]
 id         = "all-in-vs-ml-dsa-44"
 label      = "As cheap per check as plutus-ml-dsa-44's record, key and signature bytes included"
-source     = "The last promoted line of challenges/plutus-ml-dsa-44/results.jsonl (2026-12-13T22:26:21Z, score 63.85947530046373) and that challenge's reference mean of 114,225,659 lovelace (its fits-one-tx note); mainnet's 44 lovelace a transaction byte"
+source     = "The promoted line of 2026-12-14T16:58:00Z in challenges/plutus-ml-dsa-44/results.jsonl (score 65.07473779199539, the record that day) and that challenge's reference mean of 114,225,659 lovelace (its fits-one-tx note); mainnet's 44 lovelace a transaction byte"
 status     = "composite"
 comparable = "different"
-value      = 16.48
-note       = "The score at which a check's fee plus 44 lovelace a byte of key and signature (897 + 666) is the ML-DSA-44 record's plus 44 x (1,312 + 2,420). The record costs 114,225,659 / 63.85947530046373 = 1,788,703 lovelace; the bytes add 44 x 2,169 = 95,436: 31,041,259 / (1,788,703 + 95,436) = 16.48. 44 lovelace a byte is mainnet's fee. A key held in a datum is not paid for in each transaction: with both keys there, 31,041,259 / (1,788,703 + 44 x 1,754) = 16.64. The value is rounded up to two decimals."
+value      = 16.78
+note       = "The score at which a check's fee plus 44 lovelace a byte of key and signature (897 + 666) is the ML-DSA-44 record's plus 44 x (1,312 + 2,420). The record costs 114,225,659 / 65.07473779199539 = 1,755,300 lovelace; the bytes add 44 x 2,169 = 95,436: 31,041,259 / (1,755,300 + 95,436) = 16.78. 44 lovelace a byte is mainnet's fee. A key held in a datum is not paid for in each transaction: with both keys there, 31,041,259 / (1,755,300 + 44 x 1,754) = 16.94. The value is rounded up to two decimals."

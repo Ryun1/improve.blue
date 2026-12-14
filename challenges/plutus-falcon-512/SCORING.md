@@ -110,9 +110,9 @@ Checked in this order:
   necessary, not sufficient), `two-checks-per-tx` at 31.10,
   `four-checks-per-tx` at 53.54 and `eight-checks-per-tx` at 83.73 (the
   same for 2, 4 and 8 checks in one transaction), and `all-in-vs-ml-dsa-44`
-  at 16.48 (as cheap per check as plutus-ml-dsa-44's record once each
-  transaction's key and signature bytes are counted). Each is rounded up to
-  two decimals.
+  at 16.78 (as cheap per check as plutus-ml-dsa-44's record of 2026-12-14
+  once each transaction's key and signature bytes are counted). Each is
+  rounded up to two decimals.
 - The size fee of the transaction that carries the signature (666 bytes,
   29,304 lovelace, about 0.03 ₳ at 44 lovelace a byte) and, if it carries
   it, the key (897 bytes, 39,468 lovelace, about 0.04 ₳) is in no metric.
