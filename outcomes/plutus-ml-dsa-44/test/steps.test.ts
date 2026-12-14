@@ -185,6 +185,23 @@ test('submitting records the transaction as pending before it is submitted, then
   assert.equal(r.operator, OPERATOR);
 });
 
+test('a submission the node refuses (4xx) clears its pending record; one that may have reached it keeps it', async () => {
+  const { env } = fakeEnv({ submit: true, utxos: operatorUtxos, registered: true });
+  env.chain.submit = async () => {
+    throw new Error('Koios /submittx answered 400: {"error":"FeeTooSmallUTxO"}');
+  };
+  await assert.rejects(smoke(env), /refused on submission and its pending record cleared.*FeeTooSmallUTxO/);
+  assert.deepEqual(load().steps, []);
+  env.chain.submit = async () => {
+    throw new Error('fetch failed');
+  };
+  await assert.rejects(smoke(env), /fetch failed/);
+  assert.deepEqual(
+    load().steps.map((s) => s.status),
+    ['pending'],
+  );
+});
+
 test('the smoke withdrawal pays with the largest pure-ada output, never the collateral, and returns the change to the operator', async () => {
   let plan: any;
   const { env } = fakeEnv({ submit: false, utxos: operatorUtxos, registered: true });

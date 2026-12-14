@@ -206,7 +206,19 @@ export async function runTx(env: Env, step: string, makeDraft: () => Promise<Dra
     marginBips: s.marginBips,
     explorer: explorerLink(s.txId),
   });
-  const hash = await env.chain.submit(signed);
+  let hash: string;
+  try {
+    hash = await env.chain.submit(signed);
+  } catch (e) {
+    // A 4xx answer is a refusal (by the node, or Koios's rate limit): the
+    // transaction is in no mempool, so its record can go. Anything else
+    // (a network error, a 5xx) may have reached the node: the record stays.
+    if (/\/submittx answered 4\d\d/.test((e as Error).message)) {
+      clearPending(s.txId);
+      throw new Error(`${step}: the transaction was refused on submission and its pending record cleared: ${(e as Error).message}`);
+    }
+    throw e;
+  }
   if (hash !== s.txId) throw new Error(`${step}: Koios returned hash ${hash} for transaction ${s.txId}`);
   env.log(`${step}: submitted ${hash}; waiting for it on chain`);
   const onChain = await env.chain.awaitTx(hash);
