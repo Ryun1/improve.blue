@@ -100,10 +100,11 @@ which builds on cardanochest's
 [`cardanochest-one-stride`](https://github.com/Ryun1/improve.blue/pull/38),
 [`cardanochest-mask-helper`](https://github.com/Ryun1/improve.blue/pull/36)
 and [`cardanochest-try-20261206`](https://github.com/Ryun1/improve.blue/pull/34),
-and those on thenic95's
+which build in turn on thenic95's
 [`thenic95-try-20261206`](https://github.com/Ryun1/improve.blue/pull/30),
-which builds on the baseline. It holds the record with a `fee_ratio` (the baseline's fee divided by the entry's) of 6.88; its two scoring runs measured 6.88 and 6.88. At that
-ratio a verification costs about 0.093 ₳.
+which builds on the baseline. It holds the record with a `fee_ratio`
+(the baseline's fee divided by the entry's) of 6.88; its two scoring runs
+measured 6.88 and 6.88. At that ratio a verification costs about 0.093 ₳.
 
 The verifier used here is the record's program unchanged, 1,193 bytes of
 flat. [`verifier/PROVENANCE.md`](verifier/PROVENANCE.md) says where it
