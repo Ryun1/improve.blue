@@ -209,38 +209,97 @@ in "Results" set these side by side.
 
 ### On preview
 
-Not yet run on preview: `results/preview.json` records no transaction and no refusal. The tables below that need the chain are empty until the run; the headroom study, the scripts and the challenge's numbers are already here.
+The demo made nine transactions on preview, every one confirmed, for 5.061327 tADA in fees.
+On every script run the local evaluation and Ogmios gave the same units; no signature was made twice.
+Nine tampered transactions were refused by both evaluators and never submitted.
 
-### Transactions (0)
+- [`vault:spend-1`](https://preview.cardanoscan.io/transaction/b8948d8391b8d6303b470b4866374a3449e4d9fd215aaf65ab21095055fe634c): spent the first locked output: one SLH-DSA verification; 8,440 bytes, fee 0.937741 tADA.
+- [`vault:spend-2`](https://preview.cardanoscan.io/transaction/d4bed574899e143b4b760fd911c6a47f385276309dfce420c520ec48254a5976): spent the second locked output with its own signature; 8,440 bytes, fee 0.956437 tADA.
+- [`account:spend`](https://preview.cardanoscan.io/transaction/504a9eda8373f86382db5c8c3be7ffeef2c8cc7897dd67d52423c98f963d53a6): spent all three with one SLH-DSA signature; 8,660 bytes, fee 0.989264 tADA.
+- [`mint:token`](https://preview.cardanoscan.io/transaction/8c92c14f4b91866299ccc80f97587a8259b4cb801f928652a475258fceea445a): minted one `SLH-DSA-128s` token under the key's own policy; 8,832 bytes, fee 0.977861 tADA.
 
-None yet: each transaction, its size and its fee taken apart are listed here once the demo has run on preview.
+### Transactions (9, all confirmed on preview)
+
+The fee is what the chain charged, taken apart: "Execution" is the declared units at 0.0577 lovelace a memory unit and 0.0000721 a step, rounded up; "Size" is 44 lovelace a byte plus 155,381; "Reference scripts" is the rest, which is 15 lovelace a byte of the reference scripts the transaction uses.
+
+| Step | What it did | Transaction | Size (bytes) | Fee (tADA) | Execution | Size | Reference scripts | Re-signs |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `publish:register` | registered account-verify's stake credential (its certifying branch ran) | [`c700d5ec…9e75`](https://preview.cardanoscan.io/transaction/c700d5eca463bd6c008875e9264d23d1c000909eaa3a77a0b0761be9607b9e75) | 2,875 | 0.290432 | 0.008551 | 0.281881 | 0.000000 | 0 |
+| `publish:vault-ref` | published the vault as a reference script | [`ebab6785…832c`](https://preview.cardanoscan.io/transaction/ebab6785658b1e98a189880c966b2556be6c2304d161ea374467a1f24645832c) | 2,757 | 0.276689 | 0.000000 | 0.276689 | 0.000000 | 0 |
+| `publish:account-refs` | published account-verify and account-spend as reference scripts | [`9d32ff6a…d2e3`](https://preview.cardanoscan.io/transaction/9d32ff6adead968857fec2f382c415a980b2b6aff3892fbfbcd8fa806317d2e3) | 2,978 | 0.286413 | 0.000000 | 0.286413 | 0.000000 | 0 |
+| `vault:lock` | locked 10 tADA twice at the vault, datum the SLH-DSA public key | [`6518c963…c84e`](https://preview.cardanoscan.io/transaction/6518c9636b996fe024e2a47b6617018c9ddaf442dfbb93796d9de0fd0fcbc84e) | 366 | 0.171485 | 0.000000 | 0.171485 | 0.000000 | 0 |
+| `account:fund` | paid three 5 tADA outputs to the SLH-DSA address | [`628f44c6…90f8`](https://preview.cardanoscan.io/transaction/628f44c65bccf42595a34a8576eaa2907d31933d607c423d40b82560ecd690f8) | 446 | 0.175005 | 0.000000 | 0.175005 | 0.000000 | 0 |
+| `vault:spend-1` | spent the first locked output: one SLH-DSA verification | [`b8948d83…634c`](https://preview.cardanoscan.io/transaction/b8948d8391b8d6303b470b4866374a3449e4d9fd215aaf65ab21095055fe634c) | 8,440 | 0.937741 | 0.373485 | 0.526741 | 0.037515 | 0 |
+| `vault:spend-2` | spent the second locked output with its own signature | [`d4bed574…5976`](https://preview.cardanoscan.io/transaction/d4bed574899e143b4b760fd911c6a47f385276309dfce420c520ec48254a5976) | 8,440 | 0.956437 | 0.392181 | 0.526741 | 0.037515 | 0 |
+| `account:spend` | spent all three with one SLH-DSA signature | [`504a9eda…53a6`](https://preview.cardanoscan.io/transaction/504a9eda8373f86382db5c8c3be7ffeef2c8cc7897dd67d52423c98f963d53a6) | 8,660 | 0.989264 | 0.412733 | 0.536421 | 0.040110 | 0 |
+| `mint:token` | minted one `SLH-DSA-128s` token under the key's own policy | [`8c92c14f…445a`](https://preview.cardanoscan.io/transaction/8c92c14f4b91866299ccc80f97587a8259b4cb801f928652a475258fceea445a) | 8,832 | 0.977861 | 0.396027 | 0.543989 | 0.037845 | 0 |
 
 ### Every script run
 
-None yet: each script run, with the units used and declared, is listed here once the demo has run on preview.
+"Used" is what evaluation of the exact submitted transaction reported: the judge's evaluator on the demo's model of the script context ("local") and the ledger's evaluator through Ogmios. "Declared" is what the transaction carries and pays for.
+
+| Step | Script (purpose) | Local vs Ogmios | Used memory | Used steps | Declared memory | Declared steps | Declared over used (memory / steps) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `publish:register` | account-verify (publish#0) | equal | 92,144 | 17,479,464 | 119,788 | 22,723,304 | +30.00% / +30.00% |
+| `vault:spend-1` | vault (spend#0) | equal | 2,687,589 | 1,988,749,867 | 3,395,352 | 2,462,868,570 | +26.33% / +23.84% |
+| `vault:spend-2` | vault (spend#0) | equal | 2,672,969 | 1,965,775,521 | 3,526,522 | 2,617,206,839 | +31.93% / +33.14% |
+| `account:spend` | account-spend (spend#0) | equal | 17,769 | 8,709,848 | 17,769 | 8,709,848 | 0 / 0 |
+| `account:spend` | account-spend (spend#1) | equal | 17,769 | 8,709,848 | 17,769 | 8,709,848 | 0 / 0 |
+| `account:spend` | account-spend (spend#2) | equal | 17,769 | 8,709,848 | 17,769 | 8,709,848 | 0 / 0 |
+| `account:spend` | account-verify (withdraw#0) | equal | 2,759,960 | 2,166,985,659 | 3,567,655 | 2,800,543,098 | +29.26% / +29.24% |
+| `mint:token` | pq-mint (mint#0) | equal | 11,503 | 4,894,778 | 11,503 | 4,894,778 | 0 / 0 |
+| `mint:token` | account-verify (withdraw#0) | equal | 2,699,592 | 2,071,927,423 | 3,498,927 | 2,678,527,391 | +29.61% / +29.28% |
 
 ### The vault, three ways
 
 | Source | Memory | Steps | Execution fee (tADA) | Whole fee (tADA) |
 | --- | ---: | ---: | ---: | ---: |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w0 | 2,643,239 | 1,930,346,307 | 0.291693 | – |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w1 | 2,624,919 | 1,906,910,770 | 0.288946 | – |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w2 | 2,797,589 | 2,108,628,621 | 0.313453 | – |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w3 | 2,590,789 | 1,870,702,808 | 0.284366 | – |
 | Judge: `fidelity_wrapper_fee` of `cardanochest-shared-prefix`, scoring run 1 (mean) | – | – | 0.297800 | 0.335390 (no size fee) |
 | Judge: `fidelity_wrapper_fee` of `cardanochest-shared-prefix`, scoring run 2 (mean) | – | – | 0.299193 | 0.336783 (no size fee) |
+| Chain: `vault:spend-1`, units used (local = Ogmios: yes) | 2,687,589 | 1,988,749,867 | 0.298463 | – |
+| Chain: `vault:spend-1`, units declared and fee paid | 3,395,352 | 2,462,868,570 | 0.373485 | 0.937741 |
+| Chain: `vault:spend-2`, units used (local = Ogmios: yes) | 2,672,969 | 1,965,775,521 | 0.295963 | – |
+| Chain: `vault:spend-2`, units declared and fee paid | 3,526,522 | 2,617,206,839 | 0.392181 | 0.956437 |
 
-### Refused, never submitted (0)
+### Refused, never submitted (9)
 
-None yet: the tampered transactions and how each evaluator refused them are listed here once the demo has run on preview.
+Each case was built as a real transaction against outputs on chain, evaluated by the judge's evaluator and by Ogmios, and refused by both. Ogmios error 3010 means a script failed.
+
+| Contract | Case | What was changed | Local evaluation | Ogmios |
+| --- | --- | --- | --- | --- |
+| vault | `flipped-bit` | one bit of the signature flipped | error | 3010: spend#0 failed |
+| vault | `other-key` | another key's valid signature | error | 3010: spend#0 failed |
+| account-verify | `flipped-bit` | one bit of the signature flipped | error | 3010: withdraw#0 failed |
+| account-spend | `other-key` | another key's valid signature; account-verify accepts it, account-spend refuses its key hash | error | 3010: spend#0, spend#1, … failed |
+| vault | `output-changed` | one lovelace moved from the signed output to the fee | error | 3010: spend#0 failed |
+| vault | `other-output-signature` | the first output's signature used on the second | error | 3010: spend#0 failed |
+| account-verify | `output-changed` | one lovelace moved from the signed output to the fee | error | 3010: withdraw#0 failed |
+| account-spend | `no-withdrawal` | the withdrawal that carries the signature left out | error | 3010: spend#0, spend#1, … failed |
+| pq-mint | `other-key-hash` | a policy made for another key, signed by the demo key | error | 3010: mint#0 failed |
 
 ### Scripts
 
 | Script | Hash | Size (bytes) | Reference-script output |
 | --- | --- | ---: | --- |
-| vault | `94579ca02ce60a5cd2a49d9b7ee68de05f8144a09c6bfdf2e8f22cc2` | 2,498 | – |
-| account-verify | `ac2689532c6d0acf71fe875849884880b736e78da2b88ffa4b02d72f` | 2,520 | – |
-| account-spend | `5360ff85ba2107f8a3cf1787e74efd835d9a3920bfab716b41d3ade7` | 149 | – |
+| vault | `94579ca02ce60a5cd2a49d9b7ee68de05f8144a09c6bfdf2e8f22cc2` | 2,498 | [`ebab6785…832c#0`](https://preview.cardanoscan.io/transaction/ebab6785658b1e98a189880c966b2556be6c2304d161ea374467a1f24645832c) |
+| account-verify | `ac2689532c6d0acf71fe875849884880b736e78da2b88ffa4b02d72f` | 2,520 | [`9d32ff6a…d2e3#0`](https://preview.cardanoscan.io/transaction/9d32ff6adead968857fec2f382c415a980b2b6aff3892fbfbcd8fa806317d2e3) |
+| account-spend | `5360ff85ba2107f8a3cf1787e74efd835d9a3920bfab716b41d3ade7` | 149 | [`9d32ff6a…d2e3#1`](https://preview.cardanoscan.io/transaction/9d32ff6adead968857fec2f382c415a980b2b6aff3892fbfbcd8fa806317d2e3) |
+| pq-mint | `041fdcae43a27094f3cad9f654549aa556ec07957da6e53c2031f5bf` | 164 | carried in the transaction |
 
 ### Keys and addresses
 
-None yet: the operator, the SLH-DSA public key and the addresses are listed here once the demo has run on preview.
+|  |  |
+| --- | --- |
+| Operator (Ed25519 key: collateral, funding) | [`addr_test1vq037q…znlrj6`](https://preview.cardanoscan.io/address/addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6) |
+| SLH-DSA-SHA2-128s public key | `14f67c014bf844ea2ae600ba33ee6cdcb3ed5de2762ebdbeff7ed069168332dd` (32 bytes), blake2b-256 `1d910add22e71afdcb4ff50b60f5adadc6f804e3afc02c6a007d612c8dd6c9bf` |
+| Vault address | [`addr_test1wz2908…plj34q`](https://preview.cardanoscan.io/address/addr_test1wz29089q9nnq5hxj5jweklhx3hs9lq2y5zwxhl0jarezessplj34q) |
+| SLH-DSA address (account-spend; the datum names the key) | [`addr_test1wpfkpl…yqnc50`](https://preview.cardanoscan.io/address/addr_test1wpfkplu9hgss079reutc0e6wlkp4mx3eyzl6kuttg8f6mecyqnc50) |
+| account-verify's stake address | `stake_test17zkzdz2n93ks4nm3l6r4sjvgfzqtwdh83k3t3rl6fvpdwtcgd9r5u`, registered in [`c700d5ec…9e75`](https://preview.cardanoscan.io/transaction/c700d5eca463bd6c008875e9264d23d1c000909eaa3a77a0b0761be9607b9e75) |
+| Token policy (pq-mint for this key) | `041fdcae43a27094f3cad9f654549aa556ec07957da6e53c2031f5bf`, token minted in [`8c92c14f…445a`](https://preview.cardanoscan.io/transaction/8c92c14f4b91866299ccc80f97587a8259b4cb801f928652a475258fceea445a) |
 
 ### Headroom: 200 keys
 
