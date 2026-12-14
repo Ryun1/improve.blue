@@ -424,7 +424,7 @@ pub fn lock_spends(seed: u64) -> (Key, Vec<SpendContext>) {
                 &out_ref_data(&own_ref),
                 &outputs.iter().map(tx_out_data).collect::<Vec<_>>(),
             );
-            let sig = key.sign(&msg);
+            let sig = key.sign(&mut rng, &msg);
             SpendContext {
                 tx_id,
                 inputs: vec![(own_ref.clone(), input)],

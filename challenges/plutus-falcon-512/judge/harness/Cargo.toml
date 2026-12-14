@@ -28,6 +28,19 @@ num-bigint = "=0.4.8"
 serde_json = "1"
 rand_chacha = "0.3"
 rand_core = "0.6"
+# The Falcon-512 test-case generator (harness::falcon): keys and signatures
+# from fn-dsa in its original-Falcon (round 3) mode, which 0.4.0 removed.
+# fn-dsa does not forward no_avx2 to its sub-crates, so all five are named
+# and all five take it (on only some the build breaks): every machine then
+# signs on the same portable path.
+fn-dsa = { version = "=0.2.0", features = ["no_avx2"] }
+fn-dsa-comm = { version = "=0.2.0", features = ["no_avx2"] }
+fn-dsa-kgen = { version = "=0.2.0", features = ["no_avx2"] }
+fn-dsa-sign = { version = "=0.2.0", features = ["no_avx2"] }
+fn-dsa-vrfy = { version = "=0.2.0", features = ["no_avx2"] }
+# SHAKE256 for HashToPoint in the from-spec module (harness::falcon::spec).
+sha3 = "0.10"
+hex = "0.4"
 # blake2b-256, for the messages that wrapper cases sign (iface::lock_message).
 blake2 = "0.10"
 
