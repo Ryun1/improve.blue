@@ -15,7 +15,7 @@ kind of shortcut:
 
 | Class | Cases | Expects | Catches |
 |---|---|---|---|
-| `official` | 4 | as published | a misread of the specification (the round-3 known-answer vectors, and one with a bit flipped in the message or the signature) |
+| `official` | 4 | as published | a misread of the specification (two round-3 known-answer vectors, and vector 0 with a bit flipped in the message or in the signature) |
 | `salted` | 16 | `True` | constants, tables, wrong hashing, decoding or arithmetic |
 | `length` | 6 | `True` | message handling that assumes a length (0, 1 and 4,096 bytes, and 95, 96 and 97, around the first SHAKE256 block) |
 | `edge` | 9 | `True` | bounds off by one: a norm exactly at the bound, s2 values of ±2,047, s1 values of ±5,833, an s2 filling all 625 bytes, HashToPoint's threshold on both sides, a hash with many rejections |
@@ -30,7 +30,8 @@ kind of shortcut:
 Every expectation is checked three ways: by the generator (the `fn-dsa`
 crate, in original-Falcon mode), by a second Falcon-512 written from the
 specification and the reference code, and by an independent Python
-verifier. All three accept the round-3 known-answer vectors. Where the
+verifier. All three accept the two official vectors (and, in the maker's
+measurements, all 100 of the known-answer file). Where the
 specification's pseudo-code and the round-3 reference C verifier differ,
 the reference verifier is the contract, and the cases check its four extra
 rejections. As evidence that the classes bite, nine real broken programs
@@ -42,7 +43,7 @@ reason ([THREAT_MODEL.md](THREAT_MODEL.md))
 One shortcut can't be caught by any case a run can afford, so a person
 checks it: squeezing a fixed 9 blocks of SHAKE256 in HashToPoint (wrong
 only on signatures that need a tenth block, about 2^-60 of them, too rare
-to generate or grind). The maintainer reads every promotion, and a record
+to generate, and about 2^60 tries to grind). The maintainer reads every promotion, and a record
 that takes it is not a valid record; taking one down is not automated yet
 ([THREAT_MODEL.md](THREAT_MODEL.md)).
 

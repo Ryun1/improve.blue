@@ -58,8 +58,11 @@ A new record must beat the current one by at least
 the record's on the same signatures, and that ratio must be at least
 1.025.
 Over ten seeds, the baseline against a one-change variant varied by about
-1 bip, and a model of two programs with cheap hashing by 3 bips; five
-times either is far below 250, so the bar is the 250-bip floor.
+1 bip, and a model of two programs with cheap hashing by at most 3 bips;
+five times either (5 and 15) is far below 250, so the bar is the 250-bip
+floor. Only the first cheap-Keccak entry against the baseline models above
+it (five times its range is about 267), and that step gains about 815 to
+873 bips.
 
 ## From pull request to record
 
@@ -105,7 +108,7 @@ Checked in this order:
 - The site's reference points: `fits-one-tx` at 16.92 (the most a program
   that fits one transaction can cost, against the reference's fee;
   necessary, not sufficient), `two-checks-per-tx` at 31.10,
-  `four-checks-per-tx` at 53.54 and `eight-checks-per-tx` at 83.74 (the
+  `four-checks-per-tx` at 53.54 and `eight-checks-per-tx` at 83.73 (the
   same for 2, 4 and 8 checks in one transaction), and `all-in-vs-ml-dsa-44`
   at 16.48 (as cheap per check as plutus-ml-dsa-44's record once each
   transaction's key and signature bytes are counted).

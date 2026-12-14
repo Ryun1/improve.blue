@@ -169,8 +169,9 @@ fee = mem × 0.0577 + cpu × 0.0000721 + ref_bytes × 15     (lovelace, per run)
 
 Bytes are paid on every run, so a smaller program and a faster program both
 raise the score; at the start, execution is nearly all of the fee (the
-baseline's 10,771 bytes are about 0.5% of it). In the maintainer's
-measurements the baseline's cost splits like this: the three NTTs (of s2,
+baseline's 10,771 bytes are about 0.5% of it). In the maker's
+measurements, on one signature of seed 1000, the baseline's cost splits
+like this: the three NTTs (of s2,
 of h, and the inverse) 54%, decoding the key and the signature through bit
 lists 33%, HashToPoint 10% (its Keccak-f permutations, 8 or 9 for a
 32-byte message, 7%), the rest of the arithmetic 2%. So, unlike plutus-ml-dsa-44,

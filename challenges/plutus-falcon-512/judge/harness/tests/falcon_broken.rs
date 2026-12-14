@@ -32,8 +32,9 @@
 //! cases on seed 1 (`tests/falcon_mutants.rs` checks it).
 //!
 //! The verify run is slow (each valid case takes seconds, and all but
-//! `partial` and `constant` run the 35 valid cases of `official`, `salted`, `length` and
-//! `edge` before they are refused), so it is ignored by default:
+//! `partial` and `constant` run the first 35 cases, `official`, `salted`,
+//! `length` and `edge`, 33 of them valid, before they are refused), so it
+//! is ignored by default:
 //! `cargo test --release -p harness --test falcon_broken -- --ignored`.
 
 use harness::{iface, verify};

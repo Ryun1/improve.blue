@@ -13,7 +13,7 @@ cautions = [
   "This is original Falcon-512 (round 3), not FN-DSA: FIPS 206 is not yet published, and FN-DSA's draft hashes the message differently. A second round, pinned to FN-DSA, is planned once FIPS 206 is final.",
   "Where the specification's pseudo-code and the round-3 reference C verifier differ, the reference verifier is the contract, because deployed verifiers descend from that code and a chain verifier that accepts what they refuse is a divergence. Four rejections come from it: an s2 value over 2,047 in magnitude, a key value of 12,289 or more, a header byte other than 0x09 (key) or 0x39 (signature), and running out of bits inside a value. With the right lengths, every invalid input must return False, never an evaluation error.",
   "The score is the fee of running the verifier alone (execution plus its reference-script bytes). The transaction's size fee is never ranked and in no metric: at 44 lovelace a byte, the signature's 666 bytes cost about 0.03 ADA and the key's 897 bytes about 0.04 ADA if the transaction carries it.",
-  "One shortcut is left to review, because no per-run case can catch it: squeezing a fixed 9 SHAKE256 blocks in HashToPoint, which is wrong only on the about 2^-60 of signatures that need a tenth block, too rare to generate or grind. The maintainer reads every promotion for it.",
+  "One shortcut is left to review, because no per-run case can catch it: squeezing a fixed 9 SHAKE256 blocks in HashToPoint, which is wrong only on the about 2^-60 of signatures that need a tenth block, too rare to generate, and about 2^60 tries to grind. The maintainer reads every promotion for it.",
   "A program over about 16,000 bytes could not be published as a reference script (the transaction that publishes it is itself capped at 16,384 bytes), though the judge accepts programs up to 16,384 bytes.",
   "The judge does not check the node's run-time limits on oversized integers and bytestrings passed to builtins (THREAT_MODEL.md, Known judge limits).",
   "The case generator is the `fn-dsa` crate 0.2.0 in its original-Falcon mode, which 0.4.0 removed; it is pinned exactly, built without its AVX2 path so that every machine signs the same bytes, and checked against a second Falcon-512 written from the specification and the reference code and an independent Python verifier. OpenSSL has no Falcon.",
@@ -107,7 +107,7 @@ explain = [
 [[checks]]
 group = "Published vectors"
 cases = 4
-catches = "the round-3 known-answer vectors, and one with a bit flipped"
+catches = "the round-3 known-answer vectors, and vector 0 with a message or a signature bit flipped"
 
 [[checks]]
 group = "Valid signatures"

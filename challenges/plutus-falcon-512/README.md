@@ -137,15 +137,17 @@ failing case, so the order fixes what a wrong program reports:
 
 The nine `edge` cases. The six constructed ones choose s1 and s2 and solve
 for the key; the three searched ones sign one 32-byte message under key 0
-with a nonce searched for (in the maker's measurements about 95 to 99
-nonces on average for the first two, at most 279):
+with a nonce searched for (for the first two, about 120 nonces expected,
+since a HashToPoint makes about 546 draws and holds a given value with
+probability about 546/65,536; means of 95 and 99 over the maker's 20 seeds,
+at most 279):
 
 | Case | Shape | Why |
 |---|---|---|
 | `edge[0]` `norm_exact` | ‖s1‖² + ‖s2‖² exactly 34,034,726 | the top of the accepted range: a verifier that compares with `<` instead of `≤` |
 | `edge[1]` `s2_pos2047` | an s2 value of exactly 2,047 | the largest magnitude the decoder accepts: a magnitude cap off by one |
 | `edge[2]` `s2_neg2047` | an s2 value of exactly −2,047 | the same, negative |
-| `edge[3]` `s1_pos5833` | an s1 value of 5,833 (s2 a single ±1 term) | the largest \|s1\| a valid signature can hold (6,144² is over the bound): centring s1 wrong |
+| `edge[3]` `s1_pos5833` | an s1 value of 5,833 (s2 a single term equal to 1) | the largest \|s1\| a valid signature can hold (6,144² is over the bound): centring s1 wrong |
 | `edge[4]` `s1_neg5833` | an s1 value of −5,833 | the same, negative |
 | `edge[5]` `s2_fills_625` | a compressed s2 of exactly 5,000 bits, its last bit a terminator | a decoder that stops early or treats the last byte as padding |
 | `edge[6]` `h2p_61444_kept` | a nonce whose HashToPoint draws the 16-bit value 61,444, which is kept | a rejection threshold one too low |
@@ -232,9 +234,9 @@ verify refuses each on seed 1 (its ignored slow test):
 | `eof-error` | fails with an evaluation error, not `False`, when the bits run out inside a value | `encoding[6]`: expected false, got error |
 | `constant` | always returns `True` | `official[2]`: expected false, got true |
 
-All but `partial` and `constant` pass the 35 valid cases of `official`, `salted`,
-`length` and `edge` before they are refused, so the slow test takes
-minutes.
+All but `partial` and `constant` pass the first 35 cases (`official`,
+`salted`, `length` and `edge`, 33 of them valid) before they are refused,
+so the slow test takes minutes.
 
 And `judge/crosscheck/falcon_mutants.py` is a second Falcon-512 verifier
 in Python, written apart from `falcon_ref.py`, with 22 switches, each a
@@ -301,9 +303,13 @@ reference is the baseline. A submission must beat the record by at least
 2.5% (`min_improvement_bips = 250`). In the maker's measurements over ten
 seeds (1000 to 1009, 32 cases each), the baseline against a one-change
 variant (lazy reduction in the NTT, `fee_ratio` about 1.017) varied by
-about 1 bip, so five times that is 5 bips; a model of two programs with
-cheap hashing, one with the work around the hashes 5% cheaper, gives 15
-bips or less. Both are below the 250-bip floor, so the floor is the bar.
+about 1 bip, so five times that is 5 bips. A model of two programs with
+cheap hashing, one with the work around the hashes 5% cheaper, varies by at
+most 3 bips, so five times that is 15. Both are below the 250-bip floor, so
+the floor is the bar. Only one modelled pair goes above it: the first entry
+with a cheap Keccak against the baseline varies by about 53 bips (five
+times that, about 267), but that step itself gains about 815 to 873 bips,
+far past either.
 `fits_tx` and `checks_per_tx` are reported, never ranked.
 
 ### The evaluation cap
@@ -340,12 +346,13 @@ not fit can score, land and hold the record.
 
 The site marks it at a score of 16.92 (target `fits-one-tx`). A program
 whose worst case fits one transaction costs at most 1,673,050 lovelace to
-run (0.0577 × 16,500,000 + 0.0000721 × 10,000,000,000), plus 161,565 for
-the baseline's 10,771 bytes at 15 lovelace a byte, 1,834,615 in all; the
+run (0.0577 × 16,500,000 + 0.0000721 × 10,000,000,000), plus 161,610 for
+the baseline's 10,774 charged bytes (10,771 of flat and a 3-byte CBOR
+header) at 15 lovelace a byte, 1,834,660 in all; the
 reference's mean fee on the seed-1000 workload, 31,041,259 lovelace, is
 16.92 times that. Each extra 1,000 bytes lowers it by about 0.14. The
 targets `two-checks-per-tx` (31.10), `four-checks-per-tx` (53.54) and
-`eight-checks-per-tx` (83.74) are the same bound for 2, 4 and 8 checks in
+`eight-checks-per-tx` (83.73) are the same bound for 2, 4 and 8 checks in
 one transaction, each run held to a half, a quarter or an eighth of its
 limits. They are necessary, not sufficient: the score is a mean over the
 workload and fitting is about the worst case, so a program can score above
@@ -542,7 +549,7 @@ The site shows five reference points beside the scores (`[[targets]]` in
 | `fits-one-tx` | 16.92 | The reference's mean fee over the most a program that fits one transaction can cost (1,673,050 lovelace of execution plus the baseline's script bytes); see "Fitting one transaction" | yes: a lower bound for a fitting program of the baseline's size, necessary, not sufficient |
 | `two-checks-per-tx` | 31.10 | The same with each run held to half a transaction's limits (836,525 lovelace) | yes, as above, for two checks in one transaction |
 | `four-checks-per-tx` | 53.54 | The same with a quarter (418,262.5 lovelace) | yes, as above, for four |
-| `eight-checks-per-tx` | 83.74 | The same with an eighth (209,131.25 lovelace) | yes, as above, for eight |
+| `eight-checks-per-tx` | 83.73 | The same with an eighth (209,131.25 lovelace) | yes, as above, for eight |
 | `all-in-vs-ml-dsa-44` | 16.48 | The score at which a check's fee plus 44 lovelace for each of its 1,563 key and signature bytes equals plutus-ml-dsa-44's record (2026-12-13, mean fee 1,788,703 lovelace) plus 44 for each of its 3,732; 16.64 if both keep their keys in a datum and only the signatures count | no: different workloads and judges |
 
 ### The source and the scored program
