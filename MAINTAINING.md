@@ -192,9 +192,10 @@ cb changed.
 
 ## More than one challenge
 
-The repository has four open challenges: aiken-lms, plutus-ml-dsa-44,
-plutus-slh-dsa and mldsa44-verify (C with x86_64 and aarch64 backends,
-judged with the C verify kit in its `judge/ckit/`, not a cb kit; its judge
+The repository has five open challenges: aiken-lms, plutus-falcon-512,
+plutus-ml-dsa-44, plutus-slh-dsa and mldsa44-verify (C with x86_64 and
+aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
+cb kit; its judge
 needs Linux x86_64 with seccomp, Valgrind and a CPU with AVX2, POPCNT,
 BMI1, BMI2 and ADX, which every GitHub x86_64 runner has, and fails as
 infrastructure without them; its build writes nine outputs, the four
@@ -206,10 +207,10 @@ x86_64, `gcc-13-aarch64-linux-gnu`, `libc6-dev-arm64-cross` and
 `qemu-user-static` (about 360 MB, 4 to 9 s), on aarch64
 `binutils-x86-64-linux-gnu`, with `sudo apt-get` on a runner; its bench
 ends `unstable`, an infrastructure failure, on some CPU models more than
-others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12). A fifth,
-plutus-falcon-512 (Falcon-512 in raw UPLC, with plutus-ml-dsa-44's kit), is
-a draft, not yet open. Every workflow takes the slug from the pull request
-or the dispatch. What is shared, or still written for one challenge:
+others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12).
+plutus-falcon-512 is Falcon-512 in raw UPLC, with plutus-ml-dsa-44's kit.
+Every workflow takes the slug from the pull request or the dispatch. What
+is shared, or still written for one challenge:
 
 - Accept runs one drain per challenge, side by side: `accept.yml -f
   slug=<slug>`, in concurrency group `accept-<slug>`, so one run at a time

@@ -11,10 +11,3 @@ join = "scripts/join.sh"
 wordmark = """
 █ █▀▄▀█ █▀█ █▀█ █▀█ █ █ █▀▀   █▄▄ █   █ █ █▀▀
 █ █ ▀ █ █▀▀ █▀▄ █▄█ ▀▄▀ ██▄ ▄ █▄█ █▄▄ █▄█ ██▄"""
-
-[[upcoming]]
-slug = "plutus-falcon-512"
-title = "Falcon-512 signatures in Plutus"
-one_line = "Verify an original Falcon-512 signature (round 3), the smallest post-quantum signature NIST chose, in a Plutus V3 script for the lowest fee."
-when = "Soon"
-link = "https://github.com/Ryun1/improve.blue/issues/106"
