@@ -497,6 +497,9 @@ fn checks_per_tx_is_the_smaller_quotient_rounded_down() {
         (10_000_000_001, 1),
         (1, 16_500_001),
         (11_782_782_682, 46_084_168),
+        // Zero units set no bound: it fits.
+        (0, 0),
+        (0, 1),
     ] {
         assert_eq!(checks_per_tx(&c, u(cpu, mem)) >= 1, c.fits_tx(u(cpu, mem)));
     }
