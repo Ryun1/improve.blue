@@ -7,16 +7,14 @@ import { vaultMessage, type TxOut } from '../ctx.ts';
 import { B, dataEquals } from '../data.ts';
 import { toHex } from '../hex.ts';
 import type { Utxo } from '../koios.ts';
-import { keygen, sign } from '../mldsa.ts';
+import { sign } from '../mldsa.ts';
 import { withUnits } from '../settle.ts';
 import type { Plan } from '../tx.ts';
 import { scriptAddress } from '../wallet.ts';
 import { load } from '../results.ts';
-import { Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, payTo, pkDatum, refuse, requireCollateral, runTx, type Env } from './common.ts';
+import { OTHER_KEY, Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, payTo, pkDatum, refuse, requireCollateral, runTx, type Env } from './common.ts';
 
 export const LOCK_LOVELACE = 10_000_000n;
-/** A key that is not the demo's, for the refusals; its seed is public on purpose. */
-export const OTHER_KEY = keygen(new Uint8Array(32).fill(0x5a));
 
 export async function vault(env: Env): Promise<void> {
   const { validToSlot } = await begin(env, 'vault');

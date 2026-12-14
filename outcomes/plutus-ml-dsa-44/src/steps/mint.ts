@@ -6,8 +6,8 @@ import { I } from '../data.ts';
 import { withUnits } from '../settle.ts';
 import type { Built } from '../script.ts';
 import type { Plan, PlanOutput } from '../tx.ts';
-import { OTHER_KEY_HASH, signAccount } from './account.ts';
-import { Stop, ZERO_UNITS, begin, change, findRef, fundingInput, payTo, refuse, requireCollateral, runTx, type Env } from './common.ts';
+import { signAccount } from './account.ts';
+import { OTHER_KEY, Stop, ZERO_UNITS, begin, change, findRef, fundingInput, payTo, refuse, requireCollateral, runTx, type Env } from './common.ts';
 
 export const TOKEN_NAME = new TextEncoder().encode('ML-DSA-44');
 
@@ -44,7 +44,7 @@ export async function mint(env: Env): Promise<void> {
       );
   };
 
-  const otherPolicy = env.mintFor(OTHER_KEY_HASH);
+  const otherPolicy = env.mintFor(OTHER_KEY.keyHash);
   await refuse(env, 'pq-mint', 'other-key-hash', (await draftWith(otherPolicy))(2_500_000n, []));
   const policy = env.mintFor(env.mldsa.keyHash);
   const draft = await draftWith(policy);

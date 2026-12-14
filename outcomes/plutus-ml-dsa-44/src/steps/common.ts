@@ -24,6 +24,7 @@ import {
 } from '../results.ts';
 import type { Built } from '../script.ts';
 import type { Deps, Draft, Settled } from '../settle.ts';
+import { blake2b256, keygen } from '../mldsa.ts';
 import type { Plan, PlanOutput } from '../tx.ts';
 import { addressFromBech32 } from '../wallet.ts';
 
@@ -73,6 +74,11 @@ export const COLLATERAL_LOVELACE = 10_000_000n;
 const REFUSAL_TEXT = 1000;
 
 export const ZERO_UNITS = { mem: 0, cpu: 0 };
+/** A key that is not the demo's, for the refusals; its seed is public on purpose. */
+export const OTHER_KEY = (() => {
+  const { pk, sk } = keygen(new Uint8Array(32).fill(0x5a));
+  return { pk, sk, keyHash: blake2b256(pk) };
+})();
 export const refText = (u: { ref: { txId: Uint8Array; index: number } }): string => `${toHex(u.ref.txId)}#${u.ref.index}`;
 const ada = (lovelace: bigint): string => `${(Number(lovelace) / 1e6).toLocaleString('en', { maximumFractionDigits: 6 })} tADA`;
 

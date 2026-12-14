@@ -7,13 +7,12 @@ import { accountMessage, accountRedeemer, type TxOut } from '../ctx.ts';
 import { I, dataEquals } from '../data.ts';
 import { toHex } from '../hex.ts';
 import type { Utxo } from '../koios.ts';
-import { blake2b256, sign } from '../mldsa.ts';
+import { sign } from '../mldsa.ts';
 import { load } from '../results.ts';
 import { withUnits } from '../settle.ts';
 import { toModel, type Plan } from '../tx.ts';
 import { scriptAddress } from '../wallet.ts';
-import { Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, keyHashDatum, payTo, refuse, requireCollateral, runTx, type Env } from './common.ts';
-import { OTHER_KEY } from './vault.ts';
+import { OTHER_KEY, Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, keyHashDatum, payTo, refuse, requireCollateral, runTx, type Env } from './common.ts';
 
 export const ACCOUNT_LOVELACE = 5_000_000n;
 
@@ -87,6 +86,3 @@ export async function account(env: Env): Promise<void> {
 
   await runTx(env, 'account:spend', async () => async (fee, units) => signAccount(unsigned(fee, units), pk, sk), 'mint', validToSlot);
 }
-
-/** The key hash of the other key, for the mint refusal. */
-export const OTHER_KEY_HASH = blake2b256(OTHER_KEY.pk);
