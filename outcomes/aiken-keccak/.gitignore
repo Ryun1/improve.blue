@@ -1,0 +1,10 @@
+# Aiken build output
+build/
+aiken.lock
+bench/build/
+bench/aiken.lock
+# written by bench/run.py from ../lib
+bench/lib/keccak.ak
+bench/lib/keccak/
+bench/lib/cases.ak
+__pycache__/
