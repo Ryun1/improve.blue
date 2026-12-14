@@ -7,7 +7,8 @@
 //! the specification's pseudo-code does not check; a negative zero and a non-zero padding bit, which it
 //! does) are made by both verifiers, and the from-spec one accepts each once its `Lax` switch is on.
 //! The Python reference (`crosscheck/falcon_ref.py`, stdlib only) gives the same answers on the
-//! official vectors and on the fresh and flipped signatures.
+//! official vectors and on the fresh and flipped signatures. The bytes of seed 1's workload and verify
+//! cases are pinned by their sha256, so that a machine whose signer gives other bytes fails.
 
 use harness::falcon::spec::{self, Lax, Poly, N, Q};
 use harness::falcon::{
@@ -383,4 +384,35 @@ fn reference_code_checks() {
     refused("header 0x29", &k.pk, &s, "header");
 }
 
-// Task 3: workload_bytes_are_pinned, once iface::workload exists.
+/// sha256 over pk ‖ msg ‖ sig of every case of `iface::workload_falcon_cases(1)`, in order.
+const WORKLOAD_1_SHA256: &str = "cb175dab1a937b761323733e631d147089b6ca4476ce702e83c41ab613c2a2fb";
+/// sha256 over pk ‖ msg ‖ sig of every case of `iface::verify_falcon_cases(1)`, in order.
+const VERIFY_1_SHA256: &str = "8e86ea6be0c9a2e87ec5e2c98727ea7fd80dd3dfac175711f93a6e94180d4ad1";
+
+/// The signer gives the same bytes on every machine (the `no_avx2` path): the workload and the verify
+/// cases of seed 1 hash to constants computed on the maker's laptop (macOS, Apple M2), which the Linux
+/// CI run of this test checks.
+#[test]
+fn workload_bytes_are_pinned() {
+    use harness::iface::{verify_falcon_cases, workload, workload_falcon_cases, FalconCase};
+    use sha2::{Digest as _, Sha256};
+    let digest = |cs: &[FalconCase]| {
+        let mut h = Sha256::new();
+        for c in cs {
+            h.update(&c.pk);
+            h.update(&c.msg);
+            h.update(&c.sig);
+        }
+        hex::encode(h.finalize())
+    };
+    let w = workload_falcon_cases(1);
+    assert_eq!(w.len(), 32);
+    let cases: Vec<_> = w.iter().map(FalconCase::to_case).collect();
+    assert_eq!(cases, workload(1), "workload(1) holds these bytes");
+    assert_eq!(digest(&w), WORKLOAD_1_SHA256, "workload(1)");
+    assert_eq!(
+        digest(&verify_falcon_cases(1)),
+        VERIFY_1_SHA256,
+        "verify cases of seed 1"
+    );
+}

@@ -127,7 +127,7 @@ fn the_limits_cover_a_run_of_cap_cases() {
     use std::time::Duration;
     let t_cap = Duration::from_millis(T_CAP_MS);
     let cases: usize = CLASSES.iter().map(|(_, n)| n).sum();
-    assert_eq!(cases, 94);
+    assert_eq!(cases, 99);
     for (what, n) in [("verify", cases), ("a bench phase", WORKLOAD_CASES)] {
         let l = iface::TIME_LIMITS.for_cases(n);
         assert!(

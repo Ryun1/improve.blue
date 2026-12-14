@@ -1,6 +1,6 @@
-//! `cases`: prints the plutus-ml-dsa-44 cases for a seed, for the Haskell
+//! `cases`: prints the plutus-falcon-512 cases for a seed, for the Haskell
 //! differential (`uplc-judge differential --cases`), and with `--raw` for
-//! the Python cross-check (`crosscheck/mldsa_ref.py --check` reads one
+//! the Python cross-check (`crosscheck/falcon_ref.py --check` reads one
 //! `{name, pk, msg, sig, expect}` per line: one line per `--raw` case, with
 //! `id` as the name and `"false|error"` as false).
 //!
@@ -18,13 +18,13 @@
 //! - `--classes` keeps only the named classes (ids keep their index within
 //!   the class); an unknown name is an error, whose message lists the
 //!   set's classes (for `verify`: official, salted, length, edge, shape,
-//!   foreign, norm, hint, ctilde, mutation, trap) and states the contract
+//!   header, norm, encoding, key, foreign, mutation) and states the contract
 //!   (`iface::CONTRACT`).
 //!
 //! Exit 0 with one JSON line on stdout; a usage error is exit 2 with a
 //! message on stderr.
 
-use harness::iface::{self, MlDsaCase, CLASSES, CONTRACT, WORKLOAD_CLASS};
+use harness::iface::{self, FalconCase, CLASSES, CONTRACT, WORKLOAD_CLASS};
 use harness::Expect;
 use serde_json::{json, Value};
 use std::process::exit;
@@ -49,7 +49,7 @@ fn expect_json(e: &Expect) -> Value {
 }
 
 /// `<class>.<i>`, i counting within the class.
-fn ids(cases: &[MlDsaCase]) -> Vec<String> {
+fn ids(cases: &[FalconCase]) -> Vec<String> {
     let mut seen: Vec<(&str, usize)> = Vec::new();
     cases
         .iter()
@@ -119,9 +119,9 @@ fn main() {
         }
     }
     let all = if verify {
-        iface::verify_mldsa_cases(seed)
+        iface::verify_falcon_cases(seed)
     } else {
-        iface::workload_mldsa_cases(seed)
+        iface::workload_falcon_cases(seed)
     };
     let ids = ids(&all);
     let out: Vec<Value> = all

@@ -1,59 +1,67 @@
 //! The plutus-falcon-512 interface.
 //!
-//! **Scaffold (Task 1).** This file is plutus-ml-dsa-44's with its
-//! ML-DSA-specific bodies replaced by `todo!("Task 3")`; the documentation,
-//! the constants ([`TIME_LIMITS`], [`CONTRACT`], [`CLASSES`]) and the names
-//! are still ML-DSA-44's, kept so that Task 3 can see what each item was
-//! for. Task 3 rewrites them for Falcon-512.
-//!
 //! **The contract** ([`CONTRACT`]). A program takes three Data byte
 //! strings, a public key, a message and a signature, and returns a V3
 //! `bool` constant.
-//! - A valid FIPS 204 ML-DSA-44 signature of the message under the
-//!   1,312-byte key (ρ ‖ t1), in pure mode with an empty context
-//!   (M′ = 0x00 ‖ 0x00 ‖ msg), a 2,420-byte signature (c̃ ‖ z ‖ h): `True`.
+//! - A valid original Falcon-512 (round 3) signature of the message under
+//!   the 897-byte key (`0x09 ‖ 512 × 14 bits`), in the 666-byte padded form
+//!   (`0x39 ‖ r (40 B) ‖ compressed s2 (625 B, zero padded)`), HashToPoint
+//!   over r ‖ msg: `True`.
 //! - Anything else of the right lengths (a changed bit anywhere, another
-//!   key, another message, a signature made in another mode or with a
-//!   context, a z over the norm bound, a hint encoded other than FIPS 204
-//!   allows, a c̃ that only agrees in a prefix): `False`.
-//! - A key that is not 1,312 bytes or a signature that is not 2,420 bytes:
+//!   key or message, a norm over ⌊β²⌋ = 34,034,726, a wrong header byte, a
+//!   key value of q = 12,289 or more, an s2 value over 2,047 in magnitude, a
+//!   negative zero, a non-zero padding bit, a value that runs past the end
+//!   of the 5,000 bits, a signature made with the FN-DSA draft's hashing):
+//!   `False`, never an evaluation error. Where the specification's
+//!   pseudo-code and the round-3 reference verifier differ, the reference
+//!   verifier is the contract.
+//! - A key that is not 897 bytes or a signature that is not 666 bytes:
 //!   `False` or an evaluation error (the `shape` class).
 //!
 //! Every case is a function of the seed: one ChaCha20 stream drawn in a
-//! fixed order (see [`verify_mldsa_cases`]; drawing in another order changes
-//! the cases), plus the workload's own stream ([`workload_mldsa_cases`]),
-//! whose signatures the mutation twins alter. Every case is checked against
-//! the `ml-dsa` crate's verifier when it is made (a case the crate does not
-//! answer as expected panics), and the tests check every expectation
-//! against the FIPS 204 module (`mldsa::fips`) and the independent Python
-//! reference (`crosscheck/mldsa_ref.py`). `ml-dsa` only builds cases: a
-//! candidate's verdict is its result compared with the case's expected
-//! value.
+//! fixed order (see below; drawing in another order changes the cases),
+//! plus the workload's own stream ([`workload_falcon_cases`]), whose
+//! signatures the `encoding` and `mutation` cases alter. Every case is
+//! checked against the `fn-dsa` crate's verifier (original-Falcon mode) when
+//! it is made (a case the crate does not answer as expected panics), and the
+//! tests check every expectation against the from-spec module
+//! (`falcon::spec`) and the independent Python reference
+//! (`crosscheck/falcon_ref.py`). `fn-dsa` only builds cases: a candidate's
+//! verdict is its result compared with the case's expected value.
+//!
+//! **Constructed cases.** The crate's signer cannot give some shapes (a norm
+//! exactly at the bound, an s2 value of ±2,047 or ±2,048, a compressed s2
+//! of exactly 5,000 or 5,001 bits), so those choose s1 and s2 and solve for
+//! the key ([`falcon::spec::construct`]). One try of a construction draws
+//! what its recipe draws, then a 32-byte message and a 40-byte nonce; a try
+//! whose recipe refuses its draws, or whose s2 is not invertible, is
+//! dropped and the next try starts.
 //!
 //! **The order of draws** (verify, from
-//! `ChaCha20Rng::seed_from_u64(seed ^ 0x5645_5249_4659)`):
-//! 1. `official`: no draws (the five vectors);
+//! `ChaCha20Rng::seed_from_u64(seed ^ 0x4641_4c43_4f4e)`, "FALCON"):
+//! 1. `official`: no draws (the two vectors and two flips of the first);
 //! 2. `salted`: four keys (`Key::generate`), then for i in 0..16: the
-//!    message length (`next_u32() % 1025`, odd i only), the message, and for
-//!    a hedged i its 32-byte rnd;
-//! 3. `length`: the messages of 0, 1 and 4,096 bytes;
-//! 4. `edge`: `search_edge` for ZMax, ZMin, HintHeaviest, HintLightest,
-//!    DecomposeWrap, in that order (each draws its message, then its rnds);
-//! 5. `shape`, `foreign`: no draws;
-//! 6. `norm`: `search_norm` for ExactPos, ExactNeg, FarPos, FarNeg;
-//! 7. `hint`: the five mauls of the base draw nothing; then
-//!    `search_count_over_omega_base`;
-//! 8. `ctilde`: `grind_ctilde_prefix` for 1 byte, then for 2;
-//! 9. `mutation`: per twin i: the region (`below(13)`, i ≥ 13 only), the
-//!    byte in it, the bit; then the message flips: the bit of byte 0; the
-//!    byte, then its bit; the bit of the last byte;
-//! 10. `trap`: the mask of ρ byte 0, of ρ byte 31; the random ρ byte, then
-//!     its mask; per t1 polynomial, its byte, then its mask.
+//!    message length (`next_u32() % 1025`, odd i only), the message, then
+//!    the signer's draws (its nonce and sampler seeds);
+//! 3. `length`: for each length, the message, then the signer's draws;
+//! 4. `edge`: the constructions `norm_exact`, `s2_pos2047`, `s2_neg2047`,
+//!    `s1_pos5833`, `s1_neg5833`, `s2_fills_625`; then one 32-byte message;
+//!    for 61,444 and then 61,445, nonces until one's HashToPoint draws the
+//!    value, then the signer's draws; then 256 nonces, then the signer's
+//!    draws;
+//! 5. `shape`, `header`: no draws;
+//! 6. `norm`: the constructions `exact_plus1`, `wrap32`, `far`;
+//! 7. `encoding`: the constructions `mag_pos2048`, `mag_neg2048`,
+//!    `terminator_past_end` (the other four alter workload signatures and
+//!    draw nothing);
+//! 8. `key`: the index of the random changed value;
+//! 9. `foreign`: the FN-DSA signer's draws;
+//! 10. `mutation`: per twin i, the byte in its region (not for `header`),
+//!     then the bit; then the random message byte; then, for the first,
+//!     random and last message byte in turn, the bit.
 
-// Until Task 3: the stubs leave helpers and parameters unused.
-#![allow(dead_code, unused_variables)]
-
-use crate::falcon::{self, Key};
+use crate::falcon::spec::{self, Lax, Poly, BOUND, N, Q, SIG_HEAD, SLEN_BITS};
+use crate::falcon::{self, sig_off, vectors, Key, NONCE_LEN, PK_LEN, SIG_LEN};
 use crate::{Case, Expect, WrapperCase};
 use pallas_primitives::conway::PlutusData;
 use rand_chacha::ChaCha20Rng;
@@ -69,49 +77,10 @@ use uplc_kit::watchdog::TimeLimits;
 /// The wall-clock limits of `verify` and `bench`: 90 s per case, and in
 /// total 120 s + 9 s per case (`uplc_kit::watchdog`), for `verify`'s run and
 /// for each of `bench`'s phases (reference, candidate, then the wrapper's).
+/// For the 99 verify cases that is 120 + 99 x 9 = 1,011 s, and for each
+/// bench scoring phase (32 cases) 408 s.
 ///
-/// For plutus-ml-dsa-44: verify (94 cases) has 120 + 94 x 9 = 966 s, each
-/// bench scoring phase (32 cases) 120 + 32 x 9 = 408 s, and the wrapper's
-/// phase (4 cases) 156 s: 966 s for verify and 972 s for bench. The binding
-/// limit is the 45-minute Submission score job (Accept's score job has 75
-/// minutes; worst case about 1,938 s of limits plus the build), not `cb`'s hour.
-///
-/// Measured on the maker's laptop (Apple M2, the release binaries `setup.sh`
-/// builds), the baseline as the candidate. A valid case takes t = 3.16 s on
-/// an idle machine. The evaluation cap is 100 x a transaction's (1e12 steps,
-/// 1.65e9 memory). Per case, the largest over the 94 verify cases of seed 1
-/// is 5.255e11 steps (52.6% of the cap) and 1.579e9 memory (95.7%, the
-/// `official.0` case: acvp2, an 8,192-byte message, expected `False`, the
-/// same for every seed). The seed-dependent maxima are lower: `length.2` at
-/// most 90.7% (memory 1.4844e9 to 1.4976e9 over seeds 1 to 21), `edge` at
-/// most 85.4% (1.3848e9 to 1.4083e9 over seeds 2 to 16); `official.1`, a
-/// 6,142-byte message, is 93.25%. Over the 32 workload cases of seeds 1 and
-/// 1000 it is 4.69e11 steps (46.9%) and 1.428e9 memory (86.5%), the mean
-/// 1.402e9 (85%). Memory binds for the baseline, so a correct program of its
-/// kind at the cap takes t_cap = 3.16 x 1.65 / 1.402 = 3.72 s a case (3.75 s;
-/// `tests/time_limits.rs`
-/// pins it). That scaling assumes a candidate spends its budget the way the
-/// baseline does: scaling by cpu instead gives 6.8 s a case, which the
-/// 45-minute job cannot accommodate, so a correct candidate that uses mostly
-/// cpu near the cpu cap is not covered. The loops that run to the cap (`tests/time_limits.rs`) take at
-/// most 1.2 s: verification work is the slow kind. The exception is a loop
-/// consing onto a list, which uplc copies on every cons, so n conses take
-/// n^2 time: 17.5 s at a tenth of the cap, about 29 minutes at the cap. Only
-/// the per-case limit stops it, and a verifier that conses a million-element
-/// list is not an honest one.
-///
-/// The rule: the total is at least 2.5 x (cases x t_cap) on this laptop, a
-/// 2-vCPU GitHub runner being taken as 2 x slower with the rest as slack:
-/// verify 2.5 x 94 x 3.75 = 881 s <= 966 s, a bench phase 2.5 x 32 x 3.75
-/// = 300 s <= 408 s, and the per-case limit is at least 3 x t_cap and is 90 s.
-/// On a runner a run of 94 cases at the cap takes about 2 x 94 x 3.75 = 705 s
-/// (73% of 966 s), 32 about 240 s (59% of 408 s). A correct program near the
-/// cap gets a verdict, not a time-limit kill.
-///
-/// Runs of the baseline: `verifier/run` with CB_SEED=1 took 319.7 s of wall
-/// time, `bench/run` with CB_SEED=1000 461.7 s (368 s of cpu), both while
-/// other jobs kept the laptop's load average near 10 (an idle machine: about
-/// 300 s for 94 verify cases and 3.16 s x 68 evaluations for bench).
+/// The values are copied from plutus-ml-dsa-44; to be measured.
 pub const TIME_LIMITS: TimeLimits = TimeLimits {
     case: Duration::from_secs(90),
     base: Duration::from_secs(120),
@@ -120,44 +89,44 @@ pub const TIME_LIMITS: TimeLimits = TimeLimits {
 
 /// The contract in one sentence (see the module doc), for messages and the
 /// docs.
-pub const CONTRACT: &str = "a valid ML-DSA-44 signature (FIPS 204, pure, empty context: \
-M' = 00 00 msg) of msg under the 1,312-byte pk returns True; anything else of the right lengths \
-returns False; a pk that is not 1,312 bytes or a sig that is not 2,420 bytes returns False or \
-fails with an evaluation error";
+pub const CONTRACT: &str = "a valid Falcon-512 signature (round 3, the 666-byte padded form) of \
+msg under the 897-byte pk returns True; anything else of the right lengths returns False; a pk \
+that is not 897 bytes or a sig that is not 666 bytes returns False or fails with an evaluation \
+error";
 
-/// The verify classes, in order, with their counts (94 cases).
+/// The verify classes, in order, with their counts (99 cases).
 pub const CLASSES: [(&str, usize); 11] = [
-    ("official", 5),
+    ("official", 4),
     ("salted", 16),
-    ("length", 3),
-    ("edge", 5),
+    ("length", 6),
+    ("edge", 9),
     ("shape", 6),
-    ("foreign", 4),
-    ("norm", 4),
-    ("hint", 6),
-    ("ctilde", 2),
-    ("mutation", 36),
-    ("trap", 7),
+    ("header", 6),
+    ("norm", 3),
+    ("encoding", 7),
+    ("key", 4),
+    ("foreign", 3),
+    ("mutation", 35),
 ];
 
 /// The workload's one class.
 pub const WORKLOAD_CLASS: &str = "workload";
 
-/// The number of workload cases (the spike's `gen <seed> 32`).
+/// The number of workload cases.
 pub const WORKLOAD_CASES: usize = 32;
 
 /// The number of wrapper cases ([`wrapper_cases`]).
 pub const WRAPPER_CASES: usize = 4;
 
-/// Mixed into the seed of the verify cases ("VERIFY").
-const VERIFY_SALT: u64 = 0x5645_5249_4659;
+/// Mixed into the seed of the verify cases ("FALCON").
+const VERIFY_SALT: u64 = 0x4641_4c43_4f4e;
 
 /// One case as byte strings: what `verify_cases`/`workload` turn into Data
 /// arguments, and what the `cases` binary prints. `what` names the case
-/// inside its class (`len=603 hedged`, `z_max`, `repeat poly0`,
-/// `z2 byte 1201 ^ 0x10`) for messages only.
+/// (`salted.3.len=616`, `edge.norm_exact=34034726`,
+/// `mutation.twin5.nonce@1.0`), for messages only.
 #[derive(Debug, Clone, PartialEq)]
-pub struct MlDsaCase {
+pub struct FalconCase {
     pub class: &'static str,
     pub what: String,
     pub pk: Vec<u8>,
@@ -166,7 +135,7 @@ pub struct MlDsaCase {
     pub expect: Expect,
 }
 
-impl MlDsaCase {
+impl FalconCase {
     /// A case, checked against the crate's verifier: a case it does not
     /// answer as `expect` says is a bug in the generator, and panics.
     fn new(
@@ -180,14 +149,14 @@ impl MlDsaCase {
         let what = what.into();
         let want = match expect {
             Expect::Bool(b) | Expect::BoolOrError(b) => b,
-            ref e => panic!("{class} {what}: no ML-DSA case expects {e:?}"),
+            ref e => panic!("{class} {what}: no Falcon case expects {e:?}"),
         };
         assert_eq!(
             falcon::verify(pk, msg, sig),
             want,
             "{class} {what}: the crate disagrees"
         );
-        MlDsaCase {
+        FalconCase {
             class,
             what,
             pk: pk.to_vec(),
@@ -205,7 +174,7 @@ impl MlDsaCase {
         msg: &[u8],
         sig: &[u8],
     ) -> Self {
-        MlDsaCase::new(class, what, pk, msg, sig, Expect::Bool(true))
+        FalconCase::new(class, what, pk, msg, sig, Expect::Bool(true))
     }
 
     /// A case expecting `False`.
@@ -216,7 +185,7 @@ impl MlDsaCase {
         msg: &[u8],
         sig: &[u8],
     ) -> Self {
-        MlDsaCase::new(class, what, pk, msg, sig, Expect::Bool(false))
+        FalconCase::new(class, what, pk, msg, sig, Expect::Bool(false))
     }
 
     /// The kit case: arguments `[B pk, B msg, B sig]` (Data byte strings).
@@ -238,16 +207,6 @@ fn below(rng: &mut ChaCha20Rng, n: usize) -> usize {
     (rng.next_u32() % n as u32) as usize
 }
 
-/// A one-bit mask: `1 << (rng.next_u32() % 8)`.
-fn bit(rng: &mut ChaCha20Rng) -> u8 {
-    1u8 << (rng.next_u32() % 8)
-}
-
-/// A non-zero byte: `1 + rng.next_u32() % 255`.
-fn nonzero(rng: &mut ChaCha20Rng) -> u8 {
-    1 + (rng.next_u32() % 255) as u8
-}
-
 /// `len` bytes from `rng.fill_bytes`.
 fn drawn(rng: &mut ChaCha20Rng, len: usize) -> Vec<u8> {
     let mut b = vec![0u8; len];
@@ -259,6 +218,517 @@ fn drawn_array<const L: usize>(rng: &mut ChaCha20Rng) -> [u8; L] {
     let mut b = [0u8; L];
     rng.fill_bytes(&mut b);
     b
+}
+
+/// A bell-shaped integer from integer draws only: the sum of three
+/// uniforms in [−a, a] (standard deviation a).
+fn bell(rng: &mut ChaCha20Rng, a: i64) -> i64 {
+    (0..3)
+        .map(|_| (rng.next_u32() % (2 * a as u32 + 1)) as i64 - a)
+        .sum()
+}
+
+/// 512 [`bell`] values.
+fn bell_poly(rng: &mut ChaCha20Rng, a: i64) -> Poly {
+    let mut p = [0i64; N];
+    for x in p.iter_mut() {
+        *x = bell(rng, a);
+    }
+    p
+}
+
+/// The squared norm of a polynomial.
+fn sq(p: &Poly) -> u64 {
+    p.iter().map(|&x| (x * x) as u64).sum()
+}
+
+/// ⌊√x⌋.
+fn isqrt(x: u64) -> u64 {
+    let (mut r, mut bit, mut n) = (0u64, 1u64 << 62, x);
+    while bit > n {
+        bit >>= 2;
+    }
+    while bit != 0 {
+        if n >= r + bit {
+            n -= r + bit;
+            r = (r >> 1) + bit;
+        } else {
+            r >>= 1;
+        }
+        bit >>= 2;
+    }
+    r
+}
+
+/// Puts squares summing to exactly `rem` at the (zero) positions `pos` of
+/// `s1`, greedily, each value at most 6,144 and of a drawn sign (one
+/// `next_u32` per value placed); false if `pos` runs out first.
+fn fill_exact(rng: &mut ChaCha20Rng, s1: &mut Poly, pos: &[usize], mut rem: u64) -> bool {
+    for &j in pos {
+        if rem == 0 {
+            break;
+        }
+        let v = isqrt(rem).min(6144);
+        rem -= v * v;
+        s1[j] = if rng.next_u32() & 1 == 1 {
+            -(v as i64)
+        } else {
+            v as i64
+        };
+    }
+    rem == 0
+}
+
+/// Whether s2's compressed form fits the 5,000 bits.
+fn fits(s2: &Poly) -> bool {
+    spec::comp_bits(s2) <= SLEN_BITS
+}
+
+/// A constructed `(pk, msg, sig)`: tries `recipe` until it gives (s1, s2)
+/// with an invertible s2 (see the module doc), then signs a drawn 32-byte
+/// message with a drawn nonce by [`spec::construct`].
+fn constructed<F>(rng: &mut ChaCha20Rng, mut recipe: F) -> (Vec<u8>, Vec<u8>, Vec<u8>)
+where
+    F: FnMut(&mut ChaCha20Rng) -> Option<(Poly, Poly)>,
+{
+    loop {
+        if let Some((s1, s2)) = recipe(rng) {
+            let msg = drawn(rng, 32);
+            let nonce = drawn(rng, NONCE_LEN);
+            let c = spec::hash_to_point(&nonce, &msg).c;
+            if let Some((pk, body)) = spec::construct(&c, &s1, &s2) {
+                return (pk, msg, spec::sig_bytes(SIG_HEAD, &nonce, &body));
+            }
+        }
+    }
+}
+
+/// s2 of [`bell_poly`] 150 and s1 of [`bell_poly`] 150 with 12 positions
+/// (every 41st) filled so that the squared norm is exactly `target`.
+fn norm_target(rng: &mut ChaCha20Rng, target: u64) -> Option<(Poly, Poly)> {
+    let s2 = bell_poly(rng, 150);
+    let mut s1 = bell_poly(rng, 150);
+    let pos: Vec<usize> = (0..12).map(|i| i * 41).collect();
+    for &j in &pos {
+        s1[j] = 0;
+    }
+    let base = sq(&s1) + sq(&s2);
+    if base > target || !fill_exact(rng, &mut s1, &pos, target - base) {
+        return None;
+    }
+    fits(&s2).then_some((s1, s2))
+}
+
+/// An s2 whose compressed form is exactly `bits` long (values of
+/// [`bell_poly`] 150 pushed out by 128 at drawn positions, one bit each),
+/// and an s1 of [`bell_poly`] 100, the norm in bound.
+fn s2_bits_exact(rng: &mut ChaCha20Rng, bits: usize) -> Option<(Poly, Poly)> {
+    let mut s2 = bell_poly(rng, 150);
+    let mut b = spec::comp_bits(&s2);
+    if b > bits {
+        return None;
+    }
+    while b < bits {
+        let j = below(rng, N);
+        if s2[j].abs() + 128 > 2047 {
+            continue;
+        }
+        s2[j] += if s2[j] < 0 { -128 } else { 128 };
+        b += 1;
+    }
+    let s1 = bell_poly(rng, 100);
+    (sq(&s1) + sq(&s2) <= BOUND).then_some((s1, s2))
+}
+
+/// s2 and s1 of [`bell_poly`] 120 with `v` at a drawn position of s2, the
+/// norm in bound and the compressed s2 within 5,000 bits.
+fn s2_with(rng: &mut ChaCha20Rng, v: i64) -> Option<(Poly, Poly)> {
+    let mut s2 = bell_poly(rng, 120);
+    let s1 = bell_poly(rng, 120);
+    s2[below(rng, N)] = v;
+    (sq(&s1) + sq(&s2) <= BOUND && fits(&s2)).then_some((s1, s2))
+}
+
+/// `sig` with bit `at` of its compressed s2 (counted from the body's first
+/// bit, most significant first) set.
+fn body_bit_set(sig: &[u8], at: usize) -> Vec<u8> {
+    let mut s = sig.to_vec();
+    s[sig_off::BODY + at / 8] |= 0x80 >> (at % 8);
+    s
+}
+
+/// The bits the compressed s2 of a valid signature uses.
+fn s2_bits(sig: &[u8]) -> usize {
+    let s2 = spec::decompress(&sig[sig_off::BODY..], Lax::default()).expect("a valid signature");
+    spec::comp_bits(&s2)
+}
+
+/// The verify cases as byte strings, 99 in the classes' order, each named
+/// as the spike that designed them named it. The order of draws is the
+/// module doc's; per class:
+/// 1. `official` (4): the two vectors ([`vectors`]: `kat0`, `kat1`), then
+///    `kat0` with bit 0 of its message's byte 0 flipped (`msg_flip`) and
+///    with its signature's byte 100 xored with 0x10 (`sig_flip`).
+/// 2. `salted[i]` (16), i in 0..16: key i mod 4 of four fresh keys, a
+///    32-byte message if i is even, else of `next_u32() % 1025` bytes;
+///    `Key::sign`.
+/// 3. `length` (6): key 0, messages of 0, 1, 4,096, 95, 96 and 97 bytes.
+/// 4. `edge` (9, True): constructed, a norm of exactly ⌊β²⌋
+///    (`norm_exact`), an s2 value of 2,047 and of −2,047, an s1 value of
+///    5,833 and of −5,833 (the largest a valid signature can hold; s2 a
+///    monomial), a compressed s2 of exactly 5,000 bits (`s2_fills_625`);
+///    then key 0 with searched nonces over one message: a HashToPoint that
+///    keeps a draw of 61,444 (`h2p_61444_kept`), one that rejects a draw of
+///    61,445 (`h2p_61445_rejected`), and the most rejections of 256 nonces.
+/// 5. `shape` (6), from `salted[0]`: sig of 665 bytes, of 667 (‖ 0x00),
+///    empty; pk of 896, of 898 (‖ 0x00), empty.
+/// 6. `header` (6), `salted[0]` with the signature's header 0x29, 0x59,
+///    0x3A, 0x00, then the key's header 0x0A, 0x00.
+/// 7. `norm` (3, constructed): a norm of exactly ⌊β²⌋ + 1, a norm of
+///    2^32 + 20,000,000 (whose low 32 bits are in bound), and a far one.
+/// 8. `encoding` (7): the first workload signature with a zero s2 value,
+///    its sign bit set (`neg_zero`); workload[0] with the first bit after
+///    its last value set (`pad_first_bit`), with the first bit of its first
+///    byte that holds no value bit set (`pad_first_byte`), and with the
+///    signature's last bit set (`sig_last_bit`); constructed, an s2 value of
+///    2,048 and of −2,048, and a compressed s2 of 5,001 bits cut to 5,000,
+///    so that its last value's unary terminator is missing
+///    (`terminator_past_end`).
+/// 9. `key` (4), `salted[0]`'s message and signature under its key with
+///    one value re-encoded as itself + q (`plus_q`, the first value ≤
+///    4,094), then with value 0, a random one and value 511 changed by +1
+///    mod q.
+/// 10. `foreign` (3), `salted[0]`'s message and signature under key 1
+///     (`other_key`); `salted[0]`'s signature over `salted[4]`'s message
+///     (`other_msg`); `salted[0]`'s message signed in the FN-DSA draft's
+///     mode (`fndsa_raw`, which the crate's FN-DSA verifier accepts).
+/// 11. `mutation` (35): twin i of `workload_falcon_cases(seed)[i]` (key and
+///     message unchanged) with one bit flipped in region i mod 4: the
+///     header byte, a nonce byte, a byte holding s2 bits, a padding byte;
+///     then `salted[0]` with a bit flipped in its message's first byte, a
+///     random byte and its last byte.
+pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
+    let mut rng = ChaCha20Rng::seed_from_u64(seed ^ VERIFY_SALT);
+    let mut out: Vec<FalconCase> = Vec::with_capacity(99);
+
+    // 1. official
+    let off = vectors();
+    for v in &off {
+        let expect = Expect::Bool(v.valid);
+        out.push(FalconCase::new(
+            "official",
+            format!("official.{}", v.name),
+            &v.pk,
+            &v.msg,
+            &v.sig,
+            expect,
+        ));
+    }
+    let v0 = &off[0];
+    out.push(FalconCase::invalid(
+        "official",
+        format!("official.{}.msg_flip", v0.name),
+        &v0.pk,
+        &xored(&v0.msg, 0, 0x01),
+        &v0.sig,
+    ));
+    out.push(FalconCase::invalid(
+        "official",
+        format!("official.{}.sig_flip", v0.name),
+        &v0.pk,
+        &v0.msg,
+        &xored(&v0.sig, 100, 0x10),
+    ));
+
+    // 2. salted
+    let keys: Vec<Key> = (0..4).map(|_| Key::generate(&mut rng)).collect();
+    let key0 = &keys[0];
+    let salted_at = out.len();
+    for i in 0..16 {
+        let len = if i % 2 == 0 {
+            32
+        } else {
+            below(&mut rng, 1025)
+        };
+        let msg = drawn(&mut rng, len);
+        let key = &keys[i % 4];
+        let sig = key.sign(&mut rng, &msg);
+        let what = format!("salted.{i}.len={len}");
+        out.push(FalconCase::valid("salted", what, &key.pk, &msg, &sig));
+    }
+    let salted: Vec<FalconCase> = out[salted_at..].to_vec();
+    let s0 = &salted[0];
+
+    // 3. length
+    for len in [0, 1, 4096, 95, 96, 97] {
+        let msg = drawn(&mut rng, len);
+        let sig = key0.sign(&mut rng, &msg);
+        let what = format!("length.len={len}");
+        out.push(FalconCase::valid("length", what, &key0.pk, &msg, &sig));
+    }
+
+    // 4. edge
+    let mut edge = |what: &str, (pk, msg, sig): (Vec<u8>, Vec<u8>, Vec<u8>)| {
+        out.push(FalconCase::valid("edge", what, &pk, &msg, &sig));
+    };
+    let c = constructed(&mut rng, |r| norm_target(r, BOUND));
+    edge("edge.norm_exact=34034726", c);
+    for (what, v) in [("edge.s2_pos2047", 2047i64), ("edge.s2_neg2047", -2047)] {
+        let c = constructed(&mut rng, |r| s2_with(r, v));
+        edge(what, c);
+    }
+    for (what, v) in [("edge.s1_pos5833", 5833i64), ("edge.s1_neg5833", -5833)] {
+        let c = constructed(&mut rng, |r| {
+            let mut s2 = [0i64; N];
+            s2[below(r, N)] = 1;
+            let mut s1 = [0i64; N];
+            for x in s1.iter_mut() {
+                *x = (r.next_u32() % 9) as i64 - 4;
+            }
+            s1[below(r, N)] = v;
+            (sq(&s1) + sq(&s2) <= BOUND).then_some((s1, s2))
+        });
+        edge(what, c);
+    }
+    let c = constructed(&mut rng, |r| s2_bits_exact(r, SLEN_BITS));
+    assert_eq!(c.2[SIG_LEN - 1] & 1, 1, "the 5,000th bit is a terminator");
+    edge("edge.s2_fills_625", c);
+    let msg = drawn(&mut rng, 32);
+    for (what, want) in [
+        ("edge.h2p_61444_kept", 61444u16),
+        ("edge.h2p_61445_rejected", 61445),
+    ] {
+        let nonce = loop {
+            let n = drawn_array::<NONCE_LEN>(&mut rng);
+            if spec::hash_to_point(&n, &msg).draws.contains(&want) {
+                break n;
+            }
+        };
+        let sig = key0.sign_with_nonce(&mut rng, &nonce, &msg);
+        edge(what, (key0.pk.to_vec(), msg.clone(), sig));
+    }
+    let mut most = (0usize, [0u8; NONCE_LEN]);
+    for _ in 0..256 {
+        let n = drawn_array::<NONCE_LEN>(&mut rng);
+        let r = spec::hash_to_point(&n, &msg).rejections();
+        if r > most.0 {
+            most = (r, n);
+        }
+    }
+    let sig = key0.sign_with_nonce(&mut rng, &most.1, &msg);
+    let what = format!("edge.h2p_max_rejections={}", most.0);
+    edge(&what, (key0.pk.to_vec(), msg.clone(), sig));
+
+    // 5. shape
+    let shape = |what: &str, pk: &[u8], sig: &[u8]| {
+        FalconCase::new("shape", what, pk, &s0.msg, sig, Expect::BoolOrError(false))
+    };
+    out.extend([
+        shape("shape.sig_len=665", &s0.pk, &s0.sig[..SIG_LEN - 1]),
+        shape("shape.sig_len=667", &s0.pk, &with_zero(&s0.sig)),
+        shape("shape.sig_len=0", &s0.pk, &[]),
+        shape("shape.pk_len=896", &s0.pk[..PK_LEN - 1], &s0.sig),
+        shape("shape.pk_len=898", &with_zero(&s0.pk), &s0.sig),
+        shape("shape.pk_len=0", &[], &s0.sig),
+    ]);
+
+    // 6. header
+    for hd in [0x29u8, 0x59, 0x3A, 0x00] {
+        let mut sig = s0.sig.clone();
+        sig[sig_off::HEADER] = hd;
+        let what = format!("header.sig=0x{hd:02X}");
+        out.push(FalconCase::invalid("header", what, &s0.pk, &s0.msg, &sig));
+    }
+    for hd in [0x0Au8, 0x00] {
+        let mut pk = s0.pk.clone();
+        pk[0] = hd;
+        let what = format!("header.pk=0x{hd:02X}");
+        out.push(FalconCase::invalid("header", what, &pk, &s0.msg, &s0.sig));
+    }
+
+    // 7. norm
+    let mut norm = |what: &str, (pk, msg, sig): (Vec<u8>, Vec<u8>, Vec<u8>)| {
+        out.push(FalconCase::invalid("norm", what, &pk, &msg, &sig));
+    };
+    let c = constructed(&mut rng, |r| norm_target(r, BOUND + 1));
+    norm("norm.exact_plus1=34034727", c);
+    let wrap = (1u64 << 32) + 20_000_000;
+    let c = constructed(&mut rng, |r| {
+        let s2 = bell_poly(r, 150);
+        let mut s1 = [0i64; N];
+        for x in s1.iter_mut() {
+            *x = (r.next_u32() % 10001) as i64 - 5000;
+        }
+        let pos: Vec<usize> = (0..64).map(|i| i * 8).collect();
+        for &j in &pos {
+            s1[j] = 0;
+        }
+        let base = sq(&s1) + sq(&s2);
+        (base <= wrap && fill_exact(r, &mut s1, &pos, wrap - base) && fits(&s2)).then_some((s1, s2))
+    });
+    norm("norm.wrap32=2^32+20000000", c);
+    let c = constructed(&mut rng, |r| {
+        let s2 = bell_poly(r, 150);
+        let s1 = bell_poly(r, 400);
+        fits(&s2).then_some((s1, s2))
+    });
+    norm("norm.far", c);
+
+    // 8. encoding
+    let work = workload_falcon_cases(seed);
+    let (w, s2, j) = work
+        .iter()
+        .find_map(|w| {
+            let s2 = spec::decompress(&w.sig[sig_off::BODY..], Lax::default()).unwrap();
+            let j = s2.iter().position(|&x| x == 0)?;
+            Some((w, s2, j))
+        })
+        .expect("a zero s2 value in one of the 32 workload signatures");
+    let sign_bit = spec::comp_bits(&s2[..j]);
+    out.push(FalconCase::invalid(
+        "encoding",
+        format!("encoding.neg_zero@{j}"),
+        &w.pk,
+        &w.msg,
+        &body_bit_set(&w.sig, sign_bit),
+    ));
+    let w0 = &work[0];
+    let used = s2_bits(&w0.sig);
+    out.push(FalconCase::invalid(
+        "encoding",
+        format!("encoding.pad_first_bit@{used}"),
+        &w0.pk,
+        &w0.msg,
+        &body_bit_set(&w0.sig, used),
+    ));
+    // The first bit of the first byte that holds no value bit (the next
+    // byte when the values end on a byte boundary).
+    let free = (used / 8 + 1) * 8;
+    assert!(free < SLEN_BITS);
+    out.push(FalconCase::invalid(
+        "encoding",
+        format!("encoding.pad_first_byte@{free}"),
+        &w0.pk,
+        &w0.msg,
+        &body_bit_set(&w0.sig, free),
+    ));
+    let mut last = w0.sig.clone();
+    last[SIG_LEN - 1] |= 0x01;
+    out.push(FalconCase::invalid(
+        "encoding",
+        "encoding.sig_last_bit",
+        &w0.pk,
+        &w0.msg,
+        &last,
+    ));
+    for (what, v) in [
+        ("encoding.mag_pos2048", 2048i64),
+        ("encoding.mag_neg2048", -2048),
+    ] {
+        let (pk, msg, sig) = constructed(&mut rng, |r| s2_with(r, v));
+        out.push(FalconCase::invalid("encoding", what, &pk, &msg, &sig));
+    }
+    let (pk, msg, sig) = constructed(&mut rng, |r| s2_bits_exact(r, SLEN_BITS + 1));
+    out.push(FalconCase::invalid(
+        "encoding",
+        "encoding.terminator_past_end",
+        &pk,
+        &msg,
+        &sig,
+    ));
+
+    // 9. key
+    let h = spec::decode_pk(&s0.pk, Lax::default()).expect("a generated key decodes");
+    let j = h
+        .iter()
+        .position(|&x| x <= 4094)
+        .expect("a key value of at most 4,094");
+    let mut raw = h.to_vec();
+    raw[j] += Q as u16;
+    out.push(FalconCase::invalid(
+        "key",
+        format!("key.plus_q@{j}"),
+        &spec::encode_pk_raw(spec::PK_HEAD, &raw),
+        &s0.msg,
+        &s0.sig,
+    ));
+    let rj = below(&mut rng, N);
+    for (what, j) in [("first", 0usize), ("random", rj), ("last", N - 1)] {
+        let mut raw = h.to_vec();
+        raw[j] = ((raw[j] as u32 + 1) % Q) as u16;
+        out.push(FalconCase::invalid(
+            "key",
+            format!("key.change_{what}@{j}"),
+            &spec::encode_pk_raw(spec::PK_HEAD, &raw),
+            &s0.msg,
+            &s0.sig,
+        ));
+    }
+
+    // 10. foreign
+    out.push(FalconCase::invalid(
+        "foreign",
+        "foreign.other_key",
+        &keys[1].pk,
+        &s0.msg,
+        &s0.sig,
+    ));
+    out.push(FalconCase::invalid(
+        "foreign",
+        "foreign.other_msg",
+        &s0.pk,
+        &salted[4].msg,
+        &s0.sig,
+    ));
+    let fsig = key0.sign_fndsa_raw(&mut rng, &s0.msg);
+    assert!(
+        falcon::verify_fndsa_raw(&s0.pk, &s0.msg, &fsig),
+        "the FN-DSA signature verifies in its own mode"
+    );
+    out.push(FalconCase::invalid(
+        "foreign",
+        "foreign.fndsa_raw",
+        &s0.pk,
+        &s0.msg,
+        &fsig,
+    ));
+
+    // 11. mutation
+    for (i, w) in work.iter().enumerate() {
+        let used = s2_bits(&w.sig).div_ceil(8);
+        let (region, at) = match i % 4 {
+            0 => ("header", sig_off::HEADER),
+            1 => ("nonce", sig_off::NONCE + below(&mut rng, NONCE_LEN)),
+            2 => ("body", sig_off::BODY + below(&mut rng, used)),
+            _ => (
+                "padding",
+                sig_off::BODY + used + below(&mut rng, spec::COMP_LEN - used),
+            ),
+        };
+        let bit = below(&mut rng, 8);
+        out.push(FalconCase::invalid(
+            "mutation",
+            format!("mutation.twin{i}.{region}@{at}.{bit}"),
+            &w.pk,
+            &w.msg,
+            &xored(&w.sig, at, 1 << bit),
+        ));
+    }
+    let len = s0.msg.len();
+    let rb = below(&mut rng, len);
+    for (what, at) in [("msg_first", 0usize), ("msg", rb), ("msg_last", len - 1)] {
+        let mask = 1u8 << below(&mut rng, 8);
+        out.push(FalconCase::invalid(
+            "mutation",
+            format!("mutation.{what}@{at}"),
+            &s0.pk,
+            &xored(&s0.msg, at, mask),
+            &s0.sig,
+        ));
+    }
+
+    assert_eq!(out.len(), CLASSES.iter().map(|(_, n)| n).sum::<usize>());
+    out
 }
 
 /// `b ‖ 0x00`.
@@ -273,87 +743,44 @@ fn xored(b: &[u8], at: usize, mask: u8) -> Vec<u8> {
     v
 }
 
-/// The cumulative hint counts of a signature (its last 4 bytes).
-fn hint_counts(sig: &[u8]) -> [usize; 4] {
-    todo!("Task 3")
-}
-
-/// The 13 regions of a signature the first 13 mutation twins take in turn,
-/// as (name, byte range): `ctilde`; `z0`…`z3` (576 bytes each);
-/// `h0.idx`…`h3.idx`, the index bytes of each hint polynomial (the
-/// polynomial's count byte, `h{p}.cnt`, if it has no hints, which no honest
-/// signature has been seen to have); `h0.cnt`…`h3.cnt`, the count bytes.
-fn regions(sig: &[u8]) -> Vec<(String, std::ops::Range<usize>)> {
-    todo!("Task 3")
-}
-
-/// The verify cases as byte strings, 94 in the classes' order. The order of
-/// draws is the module doc's; per class:
-/// 1. `official`: [`vectors`] in order (acvp2, acvp6, cip0206.v0, v1, v2).
-/// 2. `salted[i]`, i in 0..16: key i mod 4 of four fresh keys, a 32-byte
-///    message if i is even, else of `next_u32() % 1025` bytes; signed
-///    deterministically (`Key::sign`) for i in 0..4 and 8..12, hedged with a
-///    drawn rnd (`Key::sign_hedged`) for i in 4..8 and 12..16, so each key
-///    has two of each.
-/// 3. `length`: key 0, messages of 0, 1 and 4,096 bytes, `Key::sign`.
-/// 4. `edge` (True): key 0's `search_edge`: `z_max` (a z coefficient of
-///    γ1−β−1), `z_min` (−(γ1−β−1)), `hint_heaviest` (ω ones),
-///    `hint_lightest` (lightest of 256 candidates), `decompose_wrap` (a hinted
-///    coefficient where Decompose wraps).
-/// 5. `shape`, from `salted[0]`: sig[..2419]; sig ‖ 0x00; an empty sig;
-///    pk[..1311]; pk ‖ 0x00; an empty pk.
-/// 6. `foreign`, `salted[0]`'s key and message: `context` (context 0x01),
-///    `prehash` (HashML-DSA with SHA-512), `internal` (Sign_internal over the
-///    raw message), `wrong_key` (`salted[1]`'s message and signature, made
-///    by key 1).
-/// 7. `norm`: key 0's `search_norm`: `exact_pos`, `exact_neg` (‖z‖∞ exactly
-///    γ1−β), `far_pos`, `far_neg` (a z within 8 of ±γ1).
-/// 8. `hint`, malformed encodings of the same hint vector: from the first
-///    salted case whose hint weight is below ω − 1 (`salted[0]` for nearly
-///    every seed), `unordered_first`, `unordered_last`, `repeat`,
-///    `tail_first`, `tail_last` ([`maul_hint`]); then `count_over_omega`, on
-///    a base key 0's `search_count_over_omega_base` finds.
-/// 9. `ctilde`: `prefix1`, `prefix2` ([`grind_ctilde_prefix`], key 0).
-/// 10. `mutation`: twin i of `workload_mldsa_cases(seed)[i]` (key and
-///     message unchanged) with one bit flipped in region i of [`regions`]
-///     for i < 13, in region `below(13)` for i in 13..32 (a byte
-///     `below(len)` of the region, a bit [`bit`]); then `salted[0]` with a bit
-///     of its message's byte 0 flipped (`msg_first`), of a byte `below(32)`
-///     (`msg`), of its last byte (`msg_last`); then `msg_extend`, `length[2]`
-///     with 0x00 appended to its 4,096-byte message.
-/// 11. `trap`, `salted[0]`'s message and signature under a key with one
-///     byte xored with [`nonzero`]: ρ byte 0, byte 31, byte `1 + below(30)`;
-///     then t1 polynomial p's byte `32 + 320p + below(320)` for p in 0..4.
-pub fn verify_mldsa_cases(seed: u64) -> Vec<MlDsaCase> {
-    todo!("Task 3")
-}
-
-/// The workload as byte strings: the spike's `gen <seed> 32`, draw for
-/// draw. RNG: `ChaCha20Rng::seed_from_u64(seed)`; one key
-/// (`Key::generate`); then for case i in 0..32: the message length (32 if i
-/// is even, else `next_u32() % 1025`), the message, a 32-byte rnd; signed
-/// hedged (`Key::sign_hedged`). Class "workload", each expecting `True`.
-pub fn workload_mldsa_cases(seed: u64) -> Vec<MlDsaCase> {
-    todo!("Task 3")
-}
-
-/// Class order and counts: official 5, salted 16, length 3, edge 5, shape 6,
-/// foreign 4, norm 4, hint 6, ctilde 2, mutation 36, trap 7 (94), args
-/// [B pk, B msg, B sig]. RNG: ChaCha20Rng::seed_from_u64(seed ^
-/// 0x5645_5249_4659), drawn as [`verify_mldsa_cases`] says.
-pub fn verify_cases(seed: u64) -> Vec<Case> {
-    verify_mldsa_cases(seed)
-        .iter()
-        .map(MlDsaCase::to_case)
+/// The workload as byte strings. RNG: `ChaCha20Rng::seed_from_u64(seed)`;
+/// one key (`Key::generate`); then for case i in 0..32: the message length
+/// (32 if i is even, else `next_u32() % 1025`), the message, then the
+/// signer's draws (`Key::sign`). Class "workload", each expecting `True`.
+pub fn workload_falcon_cases(seed: u64) -> Vec<FalconCase> {
+    let mut rng = ChaCha20Rng::seed_from_u64(seed);
+    let key = Key::generate(&mut rng);
+    (0..WORKLOAD_CASES)
+        .map(|i| {
+            let len = if i % 2 == 0 {
+                32
+            } else {
+                below(&mut rng, 1025)
+            };
+            let msg = drawn(&mut rng, len);
+            let sig = key.sign(&mut rng, &msg);
+            FalconCase::valid(WORKLOAD_CLASS, format!("len={len}"), &key.pk, &msg, &sig)
+        })
         .collect()
 }
 
-/// [`workload_mldsa_cases`] as cases of class "workload", args [B pk, B msg,
-/// B sig], expect Bool(true).
-pub fn workload(seed: u64) -> Vec<Case> {
-    workload_mldsa_cases(seed)
+/// Class order and counts: official 4, salted 16, length 6, edge 9, shape
+/// 6, header 6, norm 3, encoding 7, key 4, foreign 3, mutation 35 (99), args
+/// [B pk, B msg, B sig]. RNG: ChaCha20Rng::seed_from_u64(seed ^
+/// 0x4641_4c43_4f4e), drawn as [`verify_falcon_cases`] says.
+pub fn verify_cases(seed: u64) -> Vec<Case> {
+    verify_falcon_cases(seed)
         .iter()
-        .map(MlDsaCase::to_case)
+        .map(FalconCase::to_case)
+        .collect()
+}
+
+/// [`workload_falcon_cases`] as cases of class "workload", args [B pk, B
+/// msg, B sig], expect Bool(true).
+pub fn workload(seed: u64) -> Vec<Case> {
+    workload_falcon_cases(seed)
+        .iter()
+        .map(FalconCase::to_case)
         .collect()
 }
 

@@ -1,0 +1,6 @@
+name = "cardano-pq/plutus-falcon-512"
+version = "0.0.0"
+compiler = "v1.1.21"
+plutus = "v3"
+license = "Apache-2.0"
+description = "The plutus-falcon-512 baseline: a plain Falcon-512 (round 3) verifier"
