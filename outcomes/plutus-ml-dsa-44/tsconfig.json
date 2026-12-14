@@ -12,5 +12,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "contracts", "demo.ts"]
+  "include": ["src", "test", "contracts", "probe", "demo.ts"]
 }
