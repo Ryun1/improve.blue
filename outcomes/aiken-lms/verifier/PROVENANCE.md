@@ -13,7 +13,7 @@
 | Size | 1,193 bytes of flat |
 | sha256 of the hex digits | `d810ee2e26d7c196a2246863bdf9029f509101c80d831428f4d19b292615346e` |
 
-The challenge judges Aiken source as well as the program: the patch also changes `src/lib/lms.ak`, and `program.flat.hex` is what that source builds to with Aiken v1.1.21. This entry uses only the program.
+The challenge judges Aiken source as well as the program: the patch also changes `src/lib/lms.ak`, and `program.flat.hex` is what that source builds to with Aiken v1.1.21. This entry uses only the program. The patched tree's `program.flat.hex` wraps its hex digits at 80 columns; this file holds the same digits on one line (the library's build passes the file to `aiken uplc decode`, which reads one line of hex), and `check.sh` compares the digits alone.
 
 ## Checking it
 

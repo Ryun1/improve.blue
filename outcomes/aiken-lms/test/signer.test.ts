@@ -205,3 +205,16 @@ test('rule 5: nothing a signer prints or throws contains the seed or the state',
   assert.ok(!JSON.stringify(s).includes(seedHex));
   assert.ok(!String(s).includes(seedHex));
 });
+
+test('signFor with a lowest leaf does not give back a last leaf below it, and refuses while the next leaf is below it', () => {
+  const s = signerOn(freshDir());
+  const at = (q: number) => msg(`spend datum ${q + 1}`);
+  const behind = s.signFor(at); // a leaf behind a counter of 5, as a refusal case
+  assert.equal(behind.q, 0);
+  assert.throws(() => s.signFor(at, { from: 5 }), /next leaf 1 is below 5: skip/);
+  s.skipTo(5);
+  const r = s.signFor(at, { from: 5 });
+  assert.equal(r.q, 5);
+  assert.deepEqual(r.msg, at(5));
+  assert.deepEqual(s.signFor(at, { from: 5 }), r);
+});

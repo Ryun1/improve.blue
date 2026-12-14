@@ -21,7 +21,7 @@
 //    name leaves and files only.
 
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { fromHex, toHex } from '../../lib/src/hex.ts';
 import { blake2b256 } from '../../lib/src/hash.ts';
@@ -44,9 +44,11 @@ export type Signer = {
    * For a message that names the leaf it is signed at (the vault's
    * continuing datum carries q + 1): the last leaf again if messageAt gives
    * that leaf's bound message, otherwise the next leaf, bound to
-   * messageAt(next).
+   * messageAt(next). With `from` (a lock's counter), only a leaf from
+   * there on: a last leaf below it is not given back, and a next leaf below
+   * it is refused (skipTo first).
    */
-  signFor(messageAt: (q: number) => Uint8Array): { q: number; msg: Uint8Array; sig: Uint8Array };
+  signFor(messageAt: (q: number) => Uint8Array, opts?: { from?: number }): { q: number; msg: Uint8Array; sig: Uint8Array };
   /** The signature already made at leaf q for msg (for a published signature); refuses unless q is bound to exactly msg. Takes no leaf. */
   published(q: number, msg: Uint8Array): Uint8Array;
   /** Rule 4: moves next forward to q (at most 1,024). */
@@ -134,7 +136,13 @@ export function openSigner(opts: SignerOptions): Signer {
       throw new Error(`there is no ${SEED_FILE} in ${dir}, but the results file records leaves (up to ${maxRecorded}) of an LMS key: that key's seed and state are needed`);
     mkdirSync(dir, { recursive: true });
     const seed = randomBytes(32);
-    writeFileSync(seedFile, toHex(seed) + '\n', { mode: 0o600, flag: 'wx' });
+    const fd = openSync(seedFile, 'wx', 0o600);
+    try {
+      writeSync(fd, toHex(seed) + '\n');
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     durableWrite(dir, STATE_FILE, JSON.stringify({ version: 1, keyId: toHex(identifier(seed)), next: 0, used: [] }) + '\n');
   }
   const seed = fromHex(readFileSync(seedFile, 'utf8').trim());
@@ -175,10 +183,11 @@ export function openSigner(opts: SignerOptions): Signer {
     keyHash: blake2b256(key.pk),
     next: () => state.next,
     sign,
-    signFor(messageAt) {
+    signFor(messageAt, { from = 0 } = {}) {
       const l = last();
-      if (l !== undefined && sameBytes(messageAt(l.q), l.msg)) return { q: l.q, msg: l.msg, sig: signAt(key, l.q, l.msg) };
+      if (l !== undefined && l.q >= from && sameBytes(messageAt(l.q), l.msg)) return { q: l.q, msg: l.msg, sig: signAt(key, l.q, l.msg) };
       if (state.next >= LEAVES) throw new Error(`all ${LEAVES} leaves of this LMS key are used; it can sign nothing new`);
+      if (state.next < from) throw new Error(`the next leaf ${state.next} is below ${from}: skip to it first`);
       const q = state.next;
       const msg = messageAt(q);
       const r = sign(msg);
