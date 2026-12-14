@@ -73,8 +73,27 @@ function update(fn: (r: Results) => void): void {
   save(r);
 }
 
-/** Sets the operator, the ML-DSA public key, the scripts and (if given) the judge's numbers. */
+/**
+ * Refuses a results file whose header records another operator or another
+ * ML-DSA public key: it is the record of another run (the committed
+ * results/preview.json is the run of 2026-12-14), and is never rewritten
+ * with these keys. A file without a header, or with these keys, passes.
+ */
+export function checkHeader(operator: string, pk: string): void {
+  const r = load();
+  const others: string[] = [];
+  if (r.operator !== null && r.operator !== operator) others.push(`operator ${r.operator}, not ${operator}`);
+  if (r.mldsa !== null && r.mldsa.pk !== pk) others.push(`ML-DSA key hash ${r.mldsa.keyHash}, not this key's`);
+  if (others.length > 0)
+    throw new Error(
+      `${resultsFile()} is the record of another run (${others.join('; ')}) and is left unchanged: ` +
+        'set PQ_DEMO_RESULTS to a new path for a run with these keys',
+    );
+}
+
+/** Sets the operator, the ML-DSA public key, the scripts and (if given) the judge's numbers. Refuses a header of other keys (see checkHeader). */
 export function setHeader(h: { operator: string; mldsa: { pk: string; keyHash: string }; scripts: ScriptEntry[]; judgeVault?: JudgeVault }): void {
+  checkHeader(h.operator, h.mldsa.pk);
   update((r) => {
     r.operator = h.operator;
     r.mldsa = h.mldsa;

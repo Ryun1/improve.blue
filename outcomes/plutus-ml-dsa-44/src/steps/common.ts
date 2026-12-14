@@ -12,6 +12,7 @@ import { toHex } from '../hex.ts';
 import type { Outcome } from '../judge.ts';
 import type { OnChain, Utxo, evaluate } from '../koios.ts';
 import {
+  checkHeader,
   clearPending,
   confirm,
   explorerLink,
@@ -123,11 +124,17 @@ export function change(inputs: Utxo[], outputs: TxOut[], fee: bigint, deposit = 
 export const isConfirmed = (step: string): boolean => load().steps.some((s) => s.step === step && s.status === 'confirmed');
 
 /**
- * The start of every step: a preview tip, and each pending record either
- * found on chain and confirmed, or cleared once it can no longer get there.
+ * The start of every step: a results file that is not another run's record
+ * (see checkHeader), a preview tip, and each pending record either found on
+ * chain and confirmed, or cleared once it can no longer get there.
  * Returns the slot to give a new transaction as its upper validity bound.
  */
 export async function begin(env: Env, step: string): Promise<{ validToSlot: number }> {
+  try {
+    checkHeader(env.operator, toHex(env.mldsa.pk));
+  } catch (e) {
+    throw new Stop((e as Error).message, 1);
+  }
   const { slot } = await env.chain.tip();
   for (const rec of load().steps.filter((s) => s.status === 'pending')) {
     const onChain = await env.chain.txOnChain(rec.txHash);

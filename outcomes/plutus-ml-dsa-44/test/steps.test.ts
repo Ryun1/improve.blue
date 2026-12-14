@@ -8,7 +8,7 @@ import { B } from '../src/data.ts';
 import { fromHex, toHex } from '../src/hex.ts';
 import { useFetch, type Evaluated, type OnChain, type Utxo } from '../src/koios.ts';
 import { blake2b256, keygen } from '../src/mldsa.ts';
-import { explorerLink, load, recordPending, confirm, type StepRecord } from '../src/results.ts';
+import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord } from '../src/results.ts';
 import { built } from '../src/script.ts';
 import { localUnits, settle, type Draft, type LocalRun, type Settled } from '../src/settle.ts';
 import { buildUnsigned, minFee, minLovelace, type Plan } from '../src/tx.ts';
@@ -161,6 +161,39 @@ test('a pending record long expired and not on chain is cleared, and the step go
     load().steps.map((s) => [s.txHash, s.status]),
     [[SETTLED_HASH, 'confirmed']],
   );
+});
+
+test('a results file recording another operator or another ML-DSA key stops the step before anything is built, and is left unchanged', async () => {
+  const OTHER_OPERATOR = 'addr_test1wrsdfl30h7whgl3hupl9s2z5vedy3v3mx9ge9r6fserlz9sn945yz';
+  const other = keygen(new Uint8Array(32).fill(9)).pk;
+  const headers = [
+    { operator: OTHER_OPERATOR, pk: KEY.pk },
+    { operator: OPERATOR, pk: other },
+  ];
+  for (const [i, h] of headers.entries()) {
+    process.env.PQ_DEMO_RESULTS = join(scratch, `other-${i}`, 'preview.json');
+    setHeader({ operator: h.operator, mldsa: { pk: toHex(h.pk), keyHash: toHex(blake2b256(h.pk)) }, scripts: [] });
+    recordPending(record('smoke:withdraw', TX(0x14)));
+    confirm(TX(0x14), 5, [], 200_000n);
+    const before = readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8');
+    for (const submit of [true, false]) {
+      const { env, spies } = fakeEnv({ submit, utxos: operatorUtxos, registered: false });
+      await assert.rejects(smoke(env), (e: Error) => e instanceof Stop && e.exitCode === 1 && /record of another run.*set PQ_DEMO_RESULTS to a new path/.test(e.message));
+      assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [0, 0, 0]);
+    }
+    assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8'), before);
+  }
+});
+
+test('a results file recording the same operator and key is used as before', async () => {
+  setHeader({ operator: OPERATOR, mldsa: { pk: toHex(KEY.pk), keyHash: toHex(KEY.keyHash) }, scripts: [] });
+  recordPending(record('smoke:withdraw', TX(0x15)));
+  confirm(TX(0x15), 5, [], 200_000n);
+  const { env, spies, logs } = fakeEnv({ submit: true, utxos: operatorUtxos, registered: true });
+  await smoke(env);
+  assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [0, 0, 0]);
+  assert.ok(logs.some((l) => /smoke:withdraw: confirmed earlier/.test(l)));
+  assert.equal(load().operator, OPERATOR);
 });
 
 test('a dry run settles but never signs with the operator key, submits or writes the results file', async () => {

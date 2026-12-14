@@ -93,3 +93,16 @@ test('the file holds the public key and never the seed, the secret key, or a key
   assert.ok(!text.includes(toHex(sk.subarray(0, 64))));
   assert.doesNotMatch(text, /"[^"]*(skey|seed)[^"]*"\s*:/i);
 });
+
+test('setHeader refuses to rewrite a header of another operator or another ML-DSA key, and keeps one of the same keys', () => {
+  const a = keygen(new Uint8Array(32).fill(1)).pk;
+  const b = keygen(new Uint8Array(32).fill(2)).pk;
+  const op = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
+  const header = (operator: string, pk: Uint8Array) => ({ operator, mldsa: { pk: toHex(pk), keyHash: toHex(blake2b256(pk)) }, scripts: [] });
+  setHeader(header(op, a));
+  setHeader(header(op, a));
+  const before = readFileSync(process.env.PQ_DEMO_RESULTS!, 'utf8');
+  assert.throws(() => setHeader(header(op, b)), /record of another run .*ML-DSA key hash.*set PQ_DEMO_RESULTS to a new path/);
+  assert.throws(() => setHeader(header('addr_test1wrsdfl30h7whgl3hupl9s2z5vedy3v3mx9ge9r6fserlz9sn945yz', a)), /record of another run \(operator addr_test1vq037q/);
+  assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS!, 'utf8'), before);
+});
