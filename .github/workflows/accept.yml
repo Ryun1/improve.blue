@@ -5,6 +5,7 @@
 # input is the fan-out: plan is skipped and next dispatches one drain per challenge with a pending patch.
 # Two scores with fresh seeds and the Haskell differential (no promotion unless it agrees) before cb record.
 # Dispatch with baseline=<slug> once at launch to record the baseline (it shares that challenge's group).
+# After a promotion's verdict, notify posts it on the entry's pull request (pull-requests: write, no secret).
 name: Accept
 on:
   push:
@@ -137,6 +138,29 @@ jobs:
           DIFFERENTIAL: ${{ runner.temp }}/differential/differential.json
           SCORE_RESULT: ${{ needs.score.result }}
           DIFFERENTIAL_RESULT: ${{ needs.differential.result }}
+  # Posts the verdict on the entry's pull request. Not in record (which holds the deploy key)
+  # and not needed by next: a failure here never holds up the drain.
+  notify:
+    needs: [plan, record]
+    if: ${{ !cancelled() && needs.record.result == 'success' && needs.plan.outputs.stage == 'promotion' && needs.plan.outputs.pr != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: scripts/ci/accept-notify.sh
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ needs.plan.outputs.slug }}
+          ID: ${{ needs.plan.outputs.id }}
+          STAGE: ${{ needs.plan.outputs.stage }}
+          PR: ${{ needs.plan.outputs.pr }}
   next:
     needs: [plan, record]
     if: ${{ !cancelled() && (needs.record.result == 'success' || needs.plan.result == 'skipped') }}

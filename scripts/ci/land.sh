@@ -4,7 +4,8 @@
 #
 # Env: PR HEAD_SHA LOGIN LOGIN_ID (from the resolve job: the event and the API, never an
 # artifact), ARTIFACTS (the Submission run's gate/ and score/ artifacts), CONCLUSION (that
-# run's conclusion; logged only), GH_TOKEN.
+# run's conclusion; logged only), GH_TOKEN; GITHUB_RUN_ID (in each comment's hidden marker;
+# optional), CB_RETRIES and CB_RETRY_SLEEP (retry, lib.sh; optional).
 # Working directory: a full checkout of main whose origin can push (the deploy key).
 #
 # Nothing from the PR is executed. Its head is fetched as objects; the one file a landing
@@ -14,6 +15,9 @@
 # A verified patch lands whether or not it beats the record (Accept decides that). The landing
 # re-gates against origin's main in every push attempt, immediately before the commit, so of
 # two PRs with one tree only the first lands; the other's refusal is its comment.
+#
+# Every GitHub API call is retried (retry, lib.sh): a 502 or 504 must not leave a landed patch's
+# PR open or without its comments. A comment is not posted twice, nor is a closed PR closed again.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -34,8 +38,34 @@ trap 'rm -rf "$T"' EXIT
 gate=$ARTIFACTS/gate/gate.json
 score=$ARTIFACTS/score/score.json
 
-post() { gh pr comment "$PR" --body-file "$1"; }
 regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
+
+# post <file>: posts the file as a comment on the PR, with retries (retry, lib.sh). A hidden
+# marker unique to this call is appended first, so before a retry the PR's comments are searched
+# for it: a comment whose answer was lost (HTTP 502/504) is not posted twice.
+run_id=${GITHUB_RUN_ID:-local}
+valid "$run_id" "$RE_NUM" || run_id=local
+post_mark=''
+post() {
+  local tag
+  tag=$(mktemp "$T/post.XXXXXX") || return 1
+  post_mark="<!-- cb:post $run_id ${tag##*/} -->"
+  printf '\n%s\n' "$post_mark" >>"$1" || return 1
+  retry "PR #$PR: posting a comment" posted gh pr comment "$PR" --body-file "$1"
+}
+# posted: a comment of this repository's bot on the PR carries the last post's marker.
+posted() {
+  gh api --paginate "repos/{owner}/{repo}/issues/$PR/comments" \
+    --jq '.[] | select(.user.login == "github-actions[bot]") | .body' >"$T/comments.txt" &&
+    grep -qF -- "$post_mark" "$T/comments.txt"
+}
+# closed: the PR is no longer open (state CLOSED or MERGED; an unreadable state is not closed).
+closed() {
+  local s
+  s=$(gh pr view "$PR" --json state | jq -r '.state // ""') || return 1
+  [ "$s" = CLOSED ] || [ "$s" = MERGED ]
+}
+pr_view() { gh pr view "$PR" --json state,headRefOid,baseRefName >"$T/view.json"; }
 
 # 1. No gate.json: the gate job failed (or was cancelled) before deciding.
 if ! regular "$gate"; then
@@ -67,7 +97,8 @@ valid "$slug" "$RE_SLUG" || die "gate.json: the slug is malformed"
 valid "$id" "$RE_ID" || die "gate.json: the submission id is malformed"
 
 # 4. Still open, into main, at the head that was scored.
-view=$(gh pr view "$PR" --json state,headRefOid,baseRefName)
+retry "PR #$PR: reading its state" - pr_view || die "could not read PR #$PR's state"
+view=$(cat "$T/view.json")
 if [ "$(jq -r '.state // ""' <<<"$view")" != OPEN ] ||
   [ "$(jq -r '.headRefOid // ""' <<<"$view")" != "$HEAD_SHA" ] ||
   [ "$(jq -r '.baseRefName // ""' <<<"$view")" != main ]; then
@@ -150,10 +181,18 @@ after_push() { # after_push <what failed>: a warning that names what is on main
   fi
 }
 
-# 8. Landed: close the PR first, with the "Landed" comment, so nothing after the push can leave
-# it open.
+# 8. Landed: the "Landed" comment, then close the PR, before the score comment, so nothing after
+# the push can leave it open. Two calls, not `gh pr close --comment` (which comments, then
+# closes): each is retried on its own, the comment only if its marker is not on the PR yet, the
+# close only while the PR is still open.
 if [ "$rc" = 0 ] && [ -e "$T/landed" ]; then
-  if gh pr close "$PR" --comment "Landed on main as $pushed. Accept scores it twice more against the record and runs the Haskell differential; the verdict appears in results.jsonl and on the site."; then
+  checks="scores it twice more against the record"
+  if [ -d "challenges/$slug/judge/differential" ]; then
+    checks="$checks and runs the Haskell differential"
+  fi
+  printf '%s\n' "Landed on main as $pushed. Accept $checks, then posts its verdict on this pull request; the verdict is also recorded in results.jsonl and shown on the site." >"$T/landed.md"
+  post "$T/landed.md" || after_push "the Landed comment could not be posted"
+  if retry "PR #$PR: closing it" closed gh pr close "$PR"; then
     note "PR #$PR: $slug/$id landed on main as $pushed"
   else
     after_push "closing the PR failed: close it by hand"
@@ -170,6 +209,15 @@ comment() {
   fi
   if [ "$rc" != 0 ]; then
     printf '\n%s\n' "This attempt could not be recorded on main; the maintainer will see the failed Comment run." >>"$T/body.md" || return 1
+  elif [ -e "$T/landed" ]; then
+    # The status above compares one run with the record's stored score, and its bar reads as an
+    # absolute number ("by 0.025"): say what decides, and the bar as a percentage.
+    local bips bar=" better than the record by the challenge's bar"
+    bips=$(jq -r '.entry.min_improvement_bips // "" | tostring' "$T/entry.json" 2>/dev/null) || bips=''
+    if valid "$bips" "$RE_NUM"; then
+      bar=" at least $(awk -v b="$bips" 'BEGIN { printf "%g", b / 100 }')% better than the record"
+    fi
+    printf '\n%s\n' "The status above compares this one run with the record's stored score. Accept decides the record: its two more runs, paired with the record on the same samples, must show it$bar. Its verdict will be posted on this pull request." >>"$T/body.md" || return 1
   fi
   post "$T/body.md"
 }

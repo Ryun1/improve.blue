@@ -20,10 +20,13 @@
 # stdout: cbuild's one JSON line, {"ok": true, "declassify": [...],
 # "native": ...} or
 # {"ok": false, "detail": "..."}; exit 0 built, 1 refused or failed, 2 the
-# judge itself failed (a panic: {"ok": false, "infra": true, ...}). cb 0.6.3
-# reads only the build's exit status, so it counts 2 as a failed build too.
+# judge itself failed (a panic: {"ok": false, "infra": true, ...}). cb (0.6.4)
+# reads only the build's exit status and the last three lines of its stderr
+# (score.json's reason), never this JSON, so it counts 2 as a failed build
+# too; cbuild and this script put a failure's detail on stderr as well.
 set -uo pipefail
 fail() {
+    printf 'build.sh: %s\n' "$1" >&2
     printf '{"ok": false, "detail": "build.sh: %s"}\n' "$1"
     exit 1
 }

@@ -59,6 +59,15 @@ submission.
   neither takes them from an artifact. Commit messages carry only checked
   ids, logins and numbers, and the only file either job writes from a pull
   request is its patch file.
+- **The verdict comment holds no secret.** Accept's `notify` job posts
+  each promotion verdict on the entry's pull request. It has a token with
+  `contents: read` and `pull-requests: write`, no environment and no
+  secret, and runs only `scripts/ci/accept-notify.sh` from `main`, which
+  reads the verdict from `results.jsonl` on `main` (never an artifact). The
+  verdict's reason can carry compiler output about the participant's code:
+  it is cut to one line of printable ASCII, without backticks or `@`, and
+  shown only inside a code block. A missing or failed comment never holds
+  up the drain.
 - **Landing re-gates.** Comment gates the patch again against `main` as
   just fetched, immediately before each push attempt, so of two pull
   requests with the same patched files only one lands. Nothing gates a

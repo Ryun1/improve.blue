@@ -12,7 +12,8 @@
 #
 # stdout: exactly one JSON object,
 #   {"ok": true, "judge": "<key>", "cached": true|false, "secs": <n>}
-# or {"ok": false, "detail": "..."} with a non-zero exit. Everything else
+# or {"ok": false, "detail": "..."} with a non-zero exit, that detail also
+# the last line of stderr (cb's reason in score.json). Everything else
 # (apt-get, rustup, cargo, the compilers) goes to stderr.
 #
 # Linux only (the judge needs gcc-13, clang-18, Valgrind and GNU binutils).
@@ -31,6 +32,10 @@ json_str() { # a shell string as a JSON string literal
     printf '"%s"' "$(printf '%s' "$1" | tr '\n\r\t' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
 }
 fail() {
+    # The detail also goes to stderr, as its last line: cb builds score.json's
+    # reason for a failed setup from the exit status and the last three lines
+    # of stderr, never from this JSON.
+    printf 'setup.sh: %s\n' "$(printf '%s' "$1" | tr '\n\r\t' '   ')" >&2
     printf '{"ok": false, "detail": %s}\n' "$(json_str "setup.sh: $1")" >&3
     exit 1
 }
@@ -75,7 +80,7 @@ for var in $(compgen -v CARGO_PROFILE_); do unset "$var"; done
 # ubuntu-24.04 runner image: install them where passwordless sudo works
 # (GitHub runners); anywhere else, say what is missing.
 [ "$(uname -s)" = Linux ] ||
-    fail "the mldsa44-verify judge runs on Linux only (gcc-13, clang-18, Valgrind, GNU binutils); this is $(uname -s)"
+    fail "the mldsa44-verify judge needs Linux on x86_64 (gcc-13, clang-18, Valgrind, GNU binutils, seccomp and Landlock); this is $(uname -s) $(uname -m), where cb score cannot run it. Score on a Linux x86_64 machine or VM: see challenges/mldsa44-verify/SUBMITTING.md, section \"The judge needs Linux on x86_64\""
 # The other architecture's tools (cbuild, ckit::emulate): on x86_64 the
 # static aarch64 build and the emulator verify runs its native path under
 # (inside the launcher's qemu profile); on aarch64 a disassembler for the

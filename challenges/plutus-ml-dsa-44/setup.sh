@@ -4,7 +4,8 @@
 #
 # stdout: exactly one JSON object,
 #   {"ok": true, "judge": "<key>", "cached": true|false, "secs": <n>}
-# or {"ok": false, "detail": "..."} with a non-zero exit. Everything else
+# or {"ok": false, "detail": "..."} with a non-zero exit, that detail also
+# the last line of stderr (cb's reason in score.json). Everything else
 # (rustup, cargo) goes to stderr.
 #
 # Runs on macOS bash 3.2 / BSD tools and on ubuntu bash 5 / GNU tools.
@@ -19,6 +20,10 @@ json_str() { # a shell string as a JSON string literal
     printf '"%s"' "$(printf '%s' "$1" | tr '\n\r\t' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
 }
 fail() {
+    # The detail also goes to stderr, as its last line: cb builds score.json's
+    # reason for a failed setup from the exit status and the last three lines
+    # of stderr, never from this JSON.
+    printf 'setup.sh: %s\n' "$(printf '%s' "$1" | tr '\n\r\t' '   ')" >&2
     printf '{"ok": false, "detail": %s}\n' "$(json_str "setup.sh: $1")" >&3
     exit 1
 }

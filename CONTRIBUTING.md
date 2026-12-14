@@ -50,7 +50,8 @@ apply to all of them.
   same samples, and posts the verdict on the pull request; it is also in
   `results.jsonl` and on the site.
 - **After it lands** the pull request is closed, not merged: the patch is on
-  `main`, and it cannot be changed. To improve on it, start from it with
+  `main`, and it cannot be changed. Accept's verdict on it is posted on the
+  closed pull request (and recorded in `results.jsonl` and on the site). To improve on it, start from it with
   `cb work aiken-lms --from` followed by its id, and submit under a new id.
   If Accept later rejects it, its file is deleted from `main` and the id
   still cannot be used again.

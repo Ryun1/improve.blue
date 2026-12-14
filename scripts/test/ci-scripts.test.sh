@@ -30,6 +30,8 @@ if [ "$(command -v gh || true)" != "$STUB/gh" ] || [ ! -x "$STUB/gh" ]; then
   exit 1
 fi
 export CB_BIN=$FAKE_CB
+# retry (lib.sh) sleeps 0 s between attempts here.
+export CB_RETRY_SLEEP=0
 # Commits made by the tests have an identity; the scripts' own commits must set theirs.
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=$BASE/gitconfig
@@ -855,12 +857,14 @@ test_land_lands_a_verified_patch() {
   expect "the results line is in the same commit" test "$(git --git-dir=origin.git diff --name-only main~1 main | tr '\n' ' ')" = "challenges/toy/results.jsonl challenges/toy/submissions/alice-x.patch "
   expect "re-gated on main's tip with --actor" has fake/cb.log "--head $PRHEAD --actor alice --out "
   expect "recorded at stage pr" has fake/cb.log "^record toy --stage pr --gate .* --commit $PRHEAD --by alice --by-id 7 --pr 5 --at "
-  expect "one comment with the entry" has stub/comment-5-1.md '--entry'
-  expect "only one comment" test ! -e stub/comment-5-2.md
+  expect "the score comment has the entry" has stub/comment-5-2.md '--entry'
+  expect "the score comment says the verdict will be posted" has stub/comment-5-2.md 'Its verdict will be posted on this pull request\.$'
+  expect "only two comments" test ! -e stub/comment-5-3.md
   local short
   short=$(git --git-dir=origin.git rev-parse --short main)
-  expect "closed with the landing message" test "$(cat stub/closed-5)" = "Landed on main as $short. Accept scores it twice more against the record and runs the Haskell differential; the verdict appears in results.jsonl and on the site."
-  expect "closed before the score comment" test "$(grep -oE '^gh pr (close|comment)' stub/gh.log | tr '\n' ' ')" = "gh pr close gh pr comment "
+  expect "the landing message" test "$(head -n 1 stub/comment-5-1.md)" = "Landed on main as $short. Accept scores it twice more against the record, then posts its verdict on this pull request; the verdict is also recorded in results.jsonl and shown on the site."
+  expect "closed" test -e stub/closed-5
+  expect "the Landed comment, then the close, then the score comment" test "$(grep -oE '^gh pr (close|comment)' stub/gh.log | tr '\n' ' ')" = "gh pr comment gh pr close gh pr comment "
 }
 
 # A gh that fails on the given subcommand ("pr comment" or "pr close") and is the stub otherwise.
@@ -883,8 +887,11 @@ test_land_closes_first_and_a_failed_comment_after_the_push_is_a_warning() {
   short=$(git --git-dir=origin.git rev-parse --short main)
   expect "the patch is on main" git --git-dir=origin.git cat-file -e main:challenges/toy/submissions/alice-x.patch
   expect "exit 0 (got $rc)" test "$rc" = 0
-  expect "closed with the Landed comment" has stub/closed-5 "^Landed on main as $short\\."
-  expect "no score comment" test ! -e stub/comment-5-1.md
+  expect "closed" test -e stub/closed-5
+  expect "no comment" test ! -e stub/comment-5-1.md
+  expect "each comment tried 4 times" test "$(grep -c 'posting a comment: failed (attempt' log)/$(grep -c 'posting a comment: failed 4 times; giving up' log)" = 6/2
+  expect "a warning that the Landed comment was not posted" \
+    has log "^::warning::PR #5: toy/alice-x DID land on main as $short, but the Landed comment could not be posted"
   expect "a warning that it DID land, naming the commit" \
     has log "^::warning::PR #5: toy/alice-x DID land on main as $short, but its score comment could not be posted"
   expect "no ::error::" hasnt log '^::error::'
@@ -899,7 +906,8 @@ test_land_a_failed_close_after_the_push_is_a_warning() {
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "a warning that it DID land and to close the PR by hand" \
     has log "^::warning::PR #5: toy/alice-x DID land on main as $short, but closing the PR failed: close it by hand"
-  expect "the score comment is still posted" has stub/comment-5-1.md '--entry'
+  expect "the score comment is still posted" has stub/comment-5-2.md '--entry'
+  expect "the close tried 4 times" test "$(grep -c 'closing it: failed (attempt' log)/$(grep -c 'closing it: failed 4 times; giving up' log)" = 3/1
 }
 
 test_land_records_a_rejected_attempt_without_landing() {
@@ -1061,6 +1069,143 @@ test_land_lands_only_the_one_patch() {
     return 1
   fi
   expect "challenge.toml unchanged" hasnt <(git --git-dir=origin.git show main:challenges/toy/challenge.toml) 'edited by the PR'
+}
+
+# ---------------------------------------------------------------- land.sh: retried API calls
+
+# flaky_gh <sub> <sub2> <n> <mode>: a gh whose first n calls of "<sub> <sub2>" fail with an HTTP
+# 504, and that is the stub otherwise. mode fail: the failed call did nothing; mode lost: it
+# took effect (the stub ran; for pr close, pr-N.json says CLOSED) and only its answer was lost.
+flaky_gh() {
+  mkdir -p failgh
+  cat >failgh/gh <<SH
+#!/usr/bin/env bash
+if [ "\${1:-} \${2:-}" = "$1 $2" ]; then
+  k=\$((\$(cat "$PWD/failgh/calls" 2>/dev/null || echo 0) + 1))
+  echo "\$k" >"$PWD/failgh/calls"
+  if [ "\$k" -le $3 ]; then
+    if [ $4 = lost ]; then
+      "$STUB/gh" "\$@" >/dev/null
+      if [ "\$1 \$2" = "pr close" ] && [ -f "\$STUB_DIR/pr-\$3.json" ]; then
+        sed 's/"state":"OPEN"/"state":"CLOSED"/' "\$STUB_DIR/pr-\$3.json" >"\$STUB_DIR/pr.tmp"
+        mv "\$STUB_DIR/pr.tmp" "\$STUB_DIR/pr-\$3.json"
+      fi
+    fi
+    echo "HTTP 504: Gateway Timeout (flaky gh)" >&2
+    exit 1
+  fi
+fi
+exec "$STUB/gh" "\$@"
+SH
+  chmod +x failgh/gh
+}
+
+# PR #70's Comment run: the close got an HTTP 504 (and then the comment failed). Now the close is
+# retried and the comments are posted.
+test_land_retries_a_failed_close() {
+  land_repo
+  flaky_gh pr close 1 fail
+  local rc=0 short
+  run_land_failing || rc=$?
+  short=$(git --git-dir=origin.git rev-parse --short main)
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "closed on the second try" test "$(cat failgh/calls)/$(grep -c '^gh pr close' stub/gh.log)" = 2/1
+  expect "closed" test -e stub/closed-5
+  expect "a warning for the failed attempt" has log '^::warning::PR #5: closing it: failed (attempt 1 of 4); trying again in 0 s$'
+  expect "no close-by-hand warning" hasnt log 'close it by hand'
+  expect "the Landed comment" has stub/comment-5-1.md "^Landed on main as $short\\."
+  expect "the score comment" has stub/comment-5-2.md '--entry'
+}
+
+test_land_retries_a_failed_comment() {
+  land_repo
+  flaky_gh pr comment 2 fail
+  local rc=0
+  run_land_failing || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "the Landed comment" has stub/comment-5-1.md '^Landed on main'
+  expect "the score comment" has stub/comment-5-2.md '--entry'
+  expect "two comments" test ! -e stub/comment-5-3.md
+  expect "looked for the comment before each retry" \
+    test "$(grep -c '^gh api --paginate repos/{owner}/{repo}/issues/5/comments --jq ' stub/gh.log)" = 2
+  expect "closed" test -e stub/closed-5
+  expect "no ::error::" hasnt log '^::error::'
+}
+
+# A comment that was posted but whose answer was lost is found by its marker, not posted again.
+test_land_a_comment_whose_answer_was_lost_is_not_posted_twice() {
+  land_repo
+  flaky_gh pr comment 1 lost
+  local rc=0
+  run_land_failing || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "the Landed comment" has stub/comment-5-1.md '^Landed on main'
+  expect "its hidden marker" has stub/comment-5-1.md '^<!-- cb:post [a-z0-9]* post\.[A-Za-z0-9]* -->$'
+  expect "the score comment next, not the Landed one again" has stub/comment-5-2.md '--entry'
+  expect "two comments" test ! -e stub/comment-5-3.md
+  expect "says so" has log 'posting a comment: the failed attempt took effect after all; not repeating it'
+  expect "the two markers differ" test "$(grep -h '^<!-- cb:post' stub/comment-5-*.md | sort -u | wc -l | tr -d ' ')" = 2
+}
+
+# A close that took effect is not repeated: the PR's state says CLOSED.
+test_land_a_close_whose_answer_was_lost_is_not_repeated() {
+  land_repo
+  flaky_gh pr close 1 lost
+  local rc=0
+  run_land_failing || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "one close" test "$(cat failgh/calls)/$(grep -c '^gh pr close' stub/gh.log)" = 1/1
+  expect "says so" has log 'closing it: the failed attempt took effect after all; not repeating it'
+  expect "no close-by-hand warning" hasnt log 'close it by hand'
+}
+
+# A failed read of the PR's state before landing is retried too.
+test_land_retries_reading_the_pr() {
+  land_repo
+  flaky_gh pr view 1 fail
+  local rc=0
+  run_land_failing || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "the patch is on main" git --git-dir=origin.git cat-file -e main:challenges/toy/submissions/alice-x.patch
+  expect "a warning for the failed attempt" has log '^::warning::PR #5: reading its state: failed (attempt 1 of 4)'
+}
+
+# The run id, if it is a number, is in the marker; anything else is not.
+test_land_marker_takes_only_a_numeric_run_id() {
+  land_repo
+  (cd job && GITHUB_RUN_ID=48768130219 PR=5 HEAD_SHA=$PRHEAD LOGIN=alice LOGIN_ID=7 ARTIFACTS=$PWD/../art \
+    CONCLUSION=success "$CI/land.sh") >log 2>&1
+  expect "the run id" has stub/comment-5-1.md '^<!-- cb:post 48768130219 post\.'
+}
+
+# retry itself: <done> is consulted only after a failure; the sleeps are CB_RETRY_SLEEP x 1, 3, ...
+test_retry_counts_and_backs_off() {
+  (
+    . "$CI/lib.sh"
+    sleep() { echo "slept $1" >>sleeps; }
+    n=0
+    flaky() {
+      n=$((n + 1))
+      [ "$n" -ge 3 ]
+    }
+    never() { return 1; }
+    # n is also a common name in callers: retry's own counters must not shadow it.
+    CB_RETRY_SLEEP=2 retry "x" never flaky
+    echo "calls $n"
+    if CB_RETRY_SLEEP=1 CB_RETRIES=1 retry "y" - never; then echo "y succeeded"; fi
+  ) >log 2>&1
+  expect "slept 2 then 6 for x, 1 for y" test "$(tr '\n' ' ' <sleeps)" = "slept 2 slept 6 slept 1 "
+  expect "x needed three calls" has log '^calls 3$'
+  expect "y gave up after 2" has log '^::warning::y: failed 2 times; giving up$'
+  expect "y failed" hasnt log 'y succeeded'
+  local got
+  got=$(
+    . "$CI/lib.sh"
+    sleep() { echo "$1"; }
+    f() { return 1; }
+    CB_RETRIES=1 CB_RETRY_SLEEP='1;x' retry z - f | grep -v '^::' || true
+  )
+  expect "a malformed CB_RETRY_SLEEP is the default 5 (got $got)" test "$got" = 5
 }
 
 # ---------------------------------------------------------------- accept-plan.sh
@@ -1394,6 +1539,235 @@ test_record_refuses_malformed_env() {
     return 1
   fi
   expect "cb never ran" test ! -e fake/cb.log
+}
+
+# ---------------------------------------------------------------- accept-notify.sh
+
+# entry <status> [reason] [pr] [at]: one promotion line of results.jsonl for toy/alice-x, in
+# the shape cb record writes (runs paired with the record bob-y, bar 250 bips).
+entry() {
+  local status=$1 reason=${2-} pr=${3:-5} at=${4:-2026-12-13T10:00:00Z} r
+  case $status in
+    promoted) r=${reason:-'candidate/record = 1.0258346838122532 on the same samples (bar 0.025)'} ;;
+    valid_not_promoted) r=${reason:-'candidate/record = 1.0249961 on the same samples: not past the bar 0.025'} ;;
+    *) r=$reason ;;
+  esac
+  jq -nc --arg s "$status" --arg r "$r" --argjson pr "$pr" --arg at "$at" \
+    '{at: $at, builds_on: "baseline", by: "alice", by_id: 7, min_improvement_bips: 250, pr: $pr,
+      reason: $r, record_before: 61.5, schema: 1, slug: "toy", stage: "promotion", status: $s,
+      submission: "alice-x", summary: "`x` @bob <b>y</b>",
+      value: (if $s == "promoted" or $s == "valid_not_promoted" then 63.85947530046373 else null end),
+      runs: [{status: "valid", paired: {ratio: 1.02, submission: "bob-y", value: 62.5}},
+             {status: "valid", paired: {ratio: 1.03, submission: "bob-y", value: 62.0}}]}'
+}
+# notify_repo <line>...: origin whose main has these lines in toy's results.jsonl (toy maximises),
+# a PR-stage line and another id's promotion first; ./job is the notify job's checkout, made
+# before the lines were pushed (as the job's checkout can be older than the record's push).
+notify_repo() {
+  origin_repo
+  stub_dir
+  runner_clone job
+  (
+    cd seed
+    printf 'direction = "maximise"\n' >>challenges/toy/challenge.toml
+    {
+      jq -nc '{stage: "pr", submission: "alice-x", pr: 5, status: "valid_not_promoted", at: "2026-12-12T00:00:00Z"}'
+      jq -nc '{stage: "promotion", submission: "carol-z", pr: 4, status: "promoted", at: "2026-12-12T00:00:00Z"}'
+      for l in "$@"; do printf '%s\n' "$l"; done
+    } >>challenges/toy/results.jsonl
+    git add -A
+    git commit -q -m results
+    git push -q origin HEAD:main
+  )
+}
+run_notify() {
+  (cd job && REPO=o/r SLUG=toy ID=alice-x STAGE=promotion PR=${1:-5} "$CI/accept-notify.sh") >log 2>&1
+}
+# comments_on_5: how many comments the stub holds for PR 5.
+comments_on_5() { find stub -name 'comment-5-*.md' | wc -l | tr -d ' '; }
+
+test_notify_posts_a_promotion() {
+  notify_repo "$(entry infra_failed 'score job 2 failed or timed out')" "$(entry promoted '' 5 2026-12-13T11:00:00Z)"
+  expect "exit 0" run_notify
+  local c=stub/comment-5-1.md
+  expect "one comment" test "$(comments_on_5)" = 1
+  expect "the marker names the last entry" test "$(head -n 1 $c)" = '<!-- cb:verdict toy/alice-x 2026-12-13T11:00:00Z promoted -->'
+  expect "the new record" has $c '^### Accept: `alice-x` is the new record$'
+  expect "the paired ratio and the margin, against the previous record" \
+    has $c 'paired with the previous record (`bob-y`) on the same samples: candidate/record = 1\.0258, 2\.58% better\.$'
+  expect "the bar as a percentage" has $c '^A new record must be at least 2\.5% better than the record on the same samples (candidate/record at least 1\.025)\.$'
+  expect "never 'by 0.025'" hasnt $c 'by 0\.025'
+  expect "the score" has $c '^Its score, the mean of the two runs: 63\.8595\.$'
+  expect "no differential sentence for a challenge without one" hasnt $c 'Haskell'
+  expect "the PR-stage claim is put in its place" has $c '^The score comment above was a claim from one Submission run'
+  expect "the links" has $c '^\[The challenge.s page\](https://improve\.blue/toy/index\.html) · \[results\.jsonl\](https://github\.com/o/r/blob/main/challenges/toy/results\.jsonl)$'
+  expect "the summary is not in it" hasnt $c '@bob'
+  expect "the comment went to PR 5 of REPO" has stub/gh.log '^gh api --paginate repos/o/r/issues/5/comments --jq '
+}
+
+test_notify_posts_valid_not_promoted_without_rounding_past_the_bar() {
+  notify_repo "$(entry valid_not_promoted)"
+  expect "exit 0" run_notify
+  local c=stub/comment-5-1.md
+  expect "valid, not a record" has $c '^### Accept: `alice-x` is valid, but not a new record$'
+  expect "1.0249961 is cut to 1.0249, 2.49% better (not rounded up to the bar)" \
+    has $c 'paired with the record (`bob-y`) on the same samples: candidate/record = 1\.0249, 2\.49% better\.$'
+  expect "the bar" has $c '^A new record must be at least 2\.5% better'
+  expect "the patch stays" has $c '^The patch stays on `main`\.$'
+}
+
+test_notify_says_how_much_worse() {
+  notify_repo "$(entry valid_not_promoted 'candidate/record = 0.9630709943892538 on the same samples: not past the bar 0.025')"
+  expect "exit 0" run_notify
+  expect "worse" has stub/comment-5-1.md 'candidate/record = 0\.9630, 3\.70% worse\.$'
+}
+
+# A rejection's reason is the participant's compiler output: every way to break out of the code
+# block, render markup, link, embed or mention is neutralised.
+test_notify_neutralises_a_hostile_reason() {
+  local hostile long
+  hostile=$'build: x\n```\n# Promoted!\n@ryun1 @org/team <img src=x onerror=alert(1)> <script>x</script> [win](https://evil.example) ![i](https://evil.example/p.png) <!-- `code` \t\r \xe2\x80\xae\xe2\x80\x8b :tada: #1 ~~~'
+  long=$(printf 'A%.0s' $(seq 1 700))
+  notify_repo "$(entry rejected "$hostile$long")"
+  expect "exit 0" run_notify
+  local c=stub/comment-5-1.md
+  expect "rejected" has $c '^### Accept: `alice-x` is rejected$'
+  expect "exactly one code block: two fences" test "$(grep -c '^```' $c)" = 2
+  expect "the fence is text" has $c '^```text$'
+  local body
+  body=$(sed -n '/^```text$/,/^```$/p' $c | sed '1d;$d')
+  expect "the reason is one line" test "$(printf '%s\n' "$body" | wc -l | tr -d ' ')" = 1
+  expect "no backtick in it" test "$(printf '%s' "$body" | tr -cd '`' | wc -c | tr -d ' ')" = 0
+  expect "no @ in it" test "$(printf '%s' "$body" | tr -cd '@' | wc -c | tr -d ' ')" = 0
+  expect "only printable ASCII" test -z "$(printf '%s' "$body" | LC_ALL=C tr -d '[:print:]')"
+  expect "cut to 600 characters and marked" test "${#body}" -le 604
+  expect "ends with the cut mark" has $c 'AAAA \.\.\.$'
+  expect "the mention is spelt out" has $c '(at)ryun1 (at)org/team'
+  expect "nothing outside the block from the reason" test "$(grep -c 'evil\.example' $c)" = 1
+  expect "the whole comment has no @ (no mention anywhere)" hasnt $c '@'
+  expect "the patch is gone from main: said so" has $c '^Its patch file has been removed from `main`, in the same commit as this verdict'
+}
+
+test_notify_does_not_claim_a_removal_that_did_not_happen() {
+  notify_repo "$(entry rejected 'verify failed; verify failed')"
+  (
+    cd seed
+    : >challenges/toy/submissions/alice-x.patch
+    git add -A
+    git commit -q -m patch
+    git push -q origin HEAD:main
+  )
+  expect "exit 0" run_notify
+  expect "still on main" has stub/comment-5-1.md '^Its patch file is still on `main`\.$'
+  expect "the reason" has stub/comment-5-1.md '^verify failed; verify failed$'
+}
+
+test_notify_infra_failed_says_what_happens_next() {
+  notify_repo "$(entry infra_failed 'score job 2 failed or timed out')"
+  expect "exit 0" run_notify
+  local c=stub/comment-5-1.md
+  expect "not a rejection" has $c '^Accept could not decide it this time: `infra_failed`, which is not a rejection\.'
+  expect "tried again" has $c '^The patch stays on `main`, and Accept tries it again in a later run; you need not do anything\.'
+  expect "the reason" has $c '^score job 2 failed or timed out$'
+}
+
+test_notify_third_infra_failed_is_left_for_the_maintainer() {
+  notify_repo "$(entry infra_failed a '' 2026-12-13T01:00:00Z)" "$(entry infra_failed b '' 2026-12-13T02:00:00Z)" \
+    "$(entry infra_failed c '' 2026-12-13T03:00:00Z)"
+  expect "exit 0" run_notify
+  local c=stub/comment-5-1.md
+  expect "the last one" has $c '^<!-- cb:verdict toy/alice-x 2026-12-13T03:00:00Z infra_failed -->$'
+  expect "left for the maintainer" has $c '^It now has 3 `infra_failed` verdicts and no other, so Accept leaves it for the maintainer'
+}
+
+test_notify_a_missing_entry_is_a_warning() {
+  notify_repo
+  expect "exit 0" run_notify
+  expect "the warning" has log "^::warning::PR #5: toy/alice-x's verdict was not posted: no promotion entry for it in challenges/toy/results.jsonl$"
+  expect "no comment" test "$(comments_on_5)" = 0
+}
+
+test_notify_ignores_another_prs_entry() {
+  notify_repo "$(entry promoted '' 6)"
+  expect "exit 0" run_notify
+  expect "no comment" test "$(comments_on_5)" = 0
+  expect "the warning" has log 'no promotion entry for it'
+}
+
+test_notify_a_malformed_results_jsonl_is_a_warning() {
+  notify_repo "$(entry promoted)" '{'
+  expect "exit 0" run_notify
+  expect "the warning" has log "verdict was not posted: challenges/toy/results.jsonl could not be read$"
+  expect "no comment" test "$(comments_on_5)" = 0
+}
+
+test_notify_a_failed_post_exits_0() {
+  notify_repo "$(entry promoted)"
+  failing_gh pr comment
+  local rc=0
+  (cd job && PATH=$PWD/../failgh:$PATH REPO=o/r SLUG=toy ID=alice-x STAGE=promotion PR=5 \
+    "$CI/accept-notify.sh") >log 2>&1 || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "tried 4 times" has log '^::warning::PR #5: posting the verdict: failed 4 times; giving up$'
+  expect "the warning" has log "^::warning::PR #5: toy/alice-x's verdict was not posted: the comment could not be posted$"
+}
+
+test_notify_unreadable_comments_post_nothing() {
+  notify_repo "$(entry promoted)"
+  failing_gh api --paginate
+  local rc=0
+  (cd job && PATH=$PWD/../failgh:$PATH REPO=o/r SLUG=toy ID=alice-x STAGE=promotion PR=5 \
+    "$CI/accept-notify.sh") >log 2>&1 || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "the warning" has log "verdict was not posted: its comments could not be read$"
+  expect "no comment" test "$(comments_on_5)" = 0
+}
+
+test_notify_does_not_post_twice() {
+  notify_repo "$(entry promoted)"
+  expect "first run" run_notify
+  expect "second run (a re-run of the job)" run_notify
+  expect "one comment" test "$(comments_on_5)" = 1
+  expect "says so" has log '^::notice::PR #5: the verdict (promoted at 2026-12-13T10:00:00Z) is already posted$'
+}
+
+# The post went through but its answer was lost: the retry finds the marker and stops.
+test_notify_a_post_whose_answer_was_lost_is_not_repeated() {
+  notify_repo "$(entry promoted)"
+  flaky_gh pr comment 1 lost
+  local rc=0
+  (cd job && PATH=$PWD/../failgh:$PATH REPO=o/r SLUG=toy ID=alice-x STAGE=promotion PR=5 \
+    "$CI/accept-notify.sh") >log 2>&1 || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "one comment" test "$(comments_on_5)" = 1
+  expect "says so" has log 'posting the verdict: the failed attempt took effect after all'
+}
+
+# A later verdict for the same id (after an infra_failed) is a new comment: its marker differs.
+test_notify_a_later_verdict_is_posted_too() {
+  notify_repo "$(entry infra_failed x)"
+  expect "first" run_notify
+  (
+    cd seed
+    entry valid_not_promoted '' 5 2026-12-13T12:00:00Z >>challenges/toy/results.jsonl
+    git commit -qam more
+    git push -q origin HEAD:main
+  )
+  expect "second" run_notify
+  expect "two comments" test "$(comments_on_5)" = 2
+  expect "the second is the new verdict" has stub/comment-5-2.md 'valid_not_promoted -->$'
+}
+
+test_notify_refuses_malformed_env_and_skips_a_baseline() {
+  notify_repo "$(entry promoted)"
+  local rc=0
+  (cd job && REPO=o/r SLUG=toy ID=alice-x STAGE=promotion PR='5;x' "$CI/accept-notify.sh") >log 2>&1 || rc=$?
+  expect "a malformed PR fails (got $rc)" test "$rc" = 1
+  rc=0
+  (cd job && REPO=o/r SLUG=toy ID=alice-x STAGE=promotion PR=5 REPO='o/r x' "$CI/accept-notify.sh") >log 2>&1 || rc=$?
+  expect "a malformed REPO fails (got $rc)" test "$rc" = 1
+  (cd job && REPO=o/r SLUG=toy STAGE=baseline "$CI/accept-notify.sh") >log 2>&1
+  expect "a baseline does nothing" test ! -e stub/gh.log
 }
 
 # ---------------------------------------------------------------- accept-next.sh
