@@ -22,10 +22,10 @@
 //! fixed order (see below; drawing in another order changes the cases),
 //! plus the workload's own stream ([`workload_falcon_cases`]), whose
 //! signatures the `encoding` and `mutation` cases alter. Every case is
-//! checked against the `fn-dsa` crate's verifier (original-Falcon mode) when
-//! it is made (a case the crate does not answer as expected panics), and the
-//! tests check every expectation against the from-spec module
-//! (`falcon::spec`) and the independent Python reference
+//! checked against the `fn-dsa` crate's verifier (original-Falcon mode) and
+//! the from-spec module (`falcon::spec`) when it is made (a case either does
+//! not answer as expected panics), and the tests check every expectation
+//! against both and the independent Python reference
 //! (`crosscheck/falcon_ref.py`). `fn-dsa` only builds cases: a candidate's
 //! verdict is its result compared with the case's expected value.
 //!
@@ -52,14 +52,21 @@
 //! 5. `shape`, `header`: no draws;
 //! 6. `norm`: the constructions `exact_plus1`, `wrap32`, `far`;
 //! 7. `encoding`: the constructions `mag_pos2048`, `mag_neg2048`,
-//!    `terminator_past_end` (the other four alter workload signatures and
-//!    draw nothing);
-//! 8. `key`: the index of the random changed value (1 to 510);
+//!    `terminator_past_end` (four others alter workload signatures and draw
+//!    nothing; `value_past_end` is drawn last, see 11);
+//! 8. `key`: the index of the random changed value (1 to 510)
+//!    (`plus_q_last` is drawn last, see 11);
 //! 9. `foreign`: the FN-DSA signer's draws;
 //! 10. `mutation`: per twin i, the byte in its region then the bit (for
 //!     `header` the bit only; for `body` one draw, the bit among those the
 //!     values use); then the random message byte; then, for the first,
-//!     random and last message byte in turn, the bit.
+//!     random and last message byte in turn, the bit;
+//! 11. the two cases added after the classes were first fixed, drawn after
+//!     every other draw so that no earlier case changes: the construction
+//!     `value_past_end` (the last case of `encoding`), then keys
+//!     (`Key::generate`) until one's last value is at most 4,094, then the
+//!     signer's draws over `salted[0]`'s message (`plus_q_last`, the last
+//!     case of `key`).
 
 use crate::falcon::spec::{self, Lax, Poly, BOUND, N, Q, SIG_HEAD, SLEN_BITS};
 use crate::falcon::{self, sig_off, vectors, Key, NONCE_LEN, PK_LEN, SIG_LEN};
@@ -82,12 +89,12 @@ use uplc_kit::watchdog::TimeLimits;
 ///
 /// **What they are sized for.** The baseline with a margin, inside `cb`'s
 /// 3,600 s per run and the 45-minute Submission score job (2,700 s, the
-/// build included). Verify (99 cases) has 120 + 99 x 9 = 1,011 s; `bench/run`
-/// runs three phases, the reference's workload and the candidate's (32
-/// cases, 408 s each) and the wrapper's (4 cases, 156 s): 972 s. Together
-/// 1,983 s, 73% of the job. The baseline, measured in CPU seconds (user +
-/// sys) on the maker's Mac (Apple Silicon, release build) and taken as 2 x
-/// slower on a 2-vCPU runner: verify 2 x 178.8 s = 358 s (35% of 1,011 s), a
+/// build included). Verify (101 cases) has 120 + 101 x 9 = 1,029 s;
+/// `bench/run` runs three phases, the reference's workload and the
+/// candidate's (32 cases, 408 s each) and the wrapper's (4 cases, 156 s):
+/// 972 s. Together 2,001 s, 74% of the job. The baseline, measured in CPU
+/// seconds (user + sys) on the maker's Mac (Apple Silicon, release build)
+/// and taken as 2 x slower on a 2-vCPU runner: verify 2 x 178.8 s = 358 s (35% of 1,029 s), a
 /// workload phase 2 x 65.7 s = 131 s (32% of 408 s), the wrapper's about 2 x
 /// 12 s (16% of 156 s); its slowest case 2.35 s, 4.7 s on a runner, against
 /// 90 s a case. `tests/time_limits.rs`
@@ -120,20 +127,22 @@ use uplc_kit::watchdog::TimeLimits;
 /// cut off by the watchdog** and refused with a time-limit verdict (`time
 /// limit exceeded at <class>[i]` from verify, `time limit exceeded at
 /// workload[i]` from bench), never a job timeout. In round numbers that is
-/// a program about 3 x slower than the baseline over a whole run (1,011 s
+/// a program about 3 x slower than the baseline over a whole run (1,029 s
 /// against the baseline's 358 s on a runner for verify, 408 s against 131 s
 /// for a workload phase), or 20 x slower on one case (90 s against 4.7 s).
 /// A program spending its budget the baseline's way runs out of time at
 /// about 55 to 60% of the cap on every case (8.85 s at the cap on the Mac,
-/// 17.7 s on a runner: 1,011 s / (99 x 17.7 s) = 58%); one spending it the
+/// 17.7 s on a runner: 1,029 s / (101 x 17.7 s) = 58%); one spending it the
 /// way the baseline decodes, at about 30%. A program that reaches the cap
 /// is refused as out of budget at its first such case: verify and bench
 /// stop at a candidate's first wrong result.
 ///
 /// Runs of the baseline (`/usr/bin/time -l`): `verifier/run` with CB_SEED=1
 /// took 178.8 s of CPU (200.1 s of wall time), of which about 146 s is the
-/// 99 evaluations and the rest building the cases; `bench/run` with
-/// CB_SEED=1000 171.3 s of CPU (190.3 s of wall time) for its 68
+/// 99 evaluations of the set as it then was and the rest building the
+/// cases (on the 101 cases of the current set, `verify` took 152.5 s of CPU
+/// at a load average near 5; the larger figure is the one used above);
+/// `bench/run` with CB_SEED=1000 171.3 s of CPU (190.3 s of wall time) for its 68
 /// evaluations, both while other jobs kept the Mac's load average near 20.
 pub const TIME_LIMITS: TimeLimits = TimeLimits {
     case: Duration::from_secs(90),
@@ -148,7 +157,7 @@ msg under the 897-byte pk returns True; anything else of the right lengths retur
 that is not 897 bytes or a sig that is not 666 bytes returns False or fails with an evaluation \
 error";
 
-/// The verify classes, in order, with their counts (99 cases).
+/// The verify classes, in order, with their counts (101 cases).
 pub const CLASSES: [(&str, usize); 11] = [
     ("official", 4),
     ("salted", 16),
@@ -157,8 +166,8 @@ pub const CLASSES: [(&str, usize); 11] = [
     ("shape", 6),
     ("header", 6),
     ("norm", 3),
-    ("encoding", 7),
-    ("key", 4),
+    ("encoding", 8),
+    ("key", 5),
     ("foreign", 3),
     ("mutation", 35),
 ];
@@ -190,8 +199,9 @@ pub struct FalconCase {
 }
 
 impl FalconCase {
-    /// A case, checked against the crate's verifier: a case it does not
-    /// answer as `expect` says is a bug in the generator, and panics.
+    /// A case, checked against the crate's verifier and the from-spec one
+    /// ([`falcon::verify_spec`]): a case either does not answer as `expect`
+    /// says is a bug in the generator, and panics.
     fn new(
         class: &'static str,
         what: impl Into<String>,
@@ -209,6 +219,11 @@ impl FalconCase {
             falcon::verify(pk, msg, sig),
             want,
             "{class} {what}: the crate disagrees"
+        );
+        assert_eq!(
+            falcon::verify_spec(pk, msg, sig),
+            want,
+            "{class} {what}: the from-spec verifier disagrees"
         );
         FalconCase {
             class,
@@ -394,6 +409,33 @@ fn s2_bits_exact(rng: &mut ChaCha20Rng, bits: usize) -> Option<(Poly, Poly)> {
     (sq(&s1) + sq(&s2) <= BOUND).then_some((s1, s2))
 }
 
+/// The bits the compressed s2 of `encoding.value_past_end` needs: 4,996 for
+/// values 0 to 510, then 9 for its last value, 0 (a sign bit, 7 low bits and
+/// the terminator).
+const VALUE_PAST_END_BITS: usize = SLEN_BITS + 5;
+
+/// As [`s2_bits_exact`] for [`VALUE_PAST_END_BITS`], with the last value 0
+/// and never pushed: the 5,000 bits end 4 bits into that value's sign and
+/// low bits.
+fn s2_last_value_cut(rng: &mut ChaCha20Rng) -> Option<(Poly, Poly)> {
+    let mut s2 = bell_poly(rng, 150);
+    s2[N - 1] = 0;
+    let mut b = spec::comp_bits(&s2);
+    if b > VALUE_PAST_END_BITS {
+        return None;
+    }
+    while b < VALUE_PAST_END_BITS {
+        let j = below(rng, N - 1);
+        if s2[j].abs() + 128 > 2047 {
+            continue;
+        }
+        s2[j] += if s2[j] < 0 { -128 } else { 128 };
+        b += 1;
+    }
+    let s1 = bell_poly(rng, 100);
+    (sq(&s1) + sq(&s2) <= BOUND).then_some((s1, s2))
+}
+
 /// s2 and s1 of [`bell_poly`] 120 with `v` at a drawn position of s2, the
 /// norm in bound and the compressed s2 within 5,000 bits.
 fn s2_with(rng: &mut ChaCha20Rng, v: i64) -> Option<(Poly, Poly)> {
@@ -417,8 +459,8 @@ fn s2_bits(sig: &[u8]) -> usize {
     spec::comp_bits(&s2)
 }
 
-/// The verify cases as byte strings, 99 in the classes' order, each named
-/// as the spike that designed them named it. The order of draws is the
+/// The verify cases as byte strings, 101 in the classes' order, each named
+/// as the maker's prototype named them. The order of draws is the
 /// module doc's; per class:
 /// 1. `official` (4): the two vectors ([`vectors`]: `kat0`, `kat1`), then
 ///    `kat0` with bit 0 of its message's byte 0 flipped (`msg_flip`) and
@@ -437,21 +479,27 @@ fn s2_bits(sig: &[u8]) -> usize {
 /// 5. `shape` (6), from `salted[0]`: sig of 665 bytes, of 667 (‖ 0x00),
 ///    empty; pk of 896, of 898 (‖ 0x00), empty.
 /// 6. `header` (6), `salted[0]` with the signature's header 0x29, 0x59,
-///    0x3A, 0x00, then the key's header 0x0A, 0x00.
+///    0x3A, 0x00, then the key's header 0x0A, 0x19 (0x19 has the right low
+///    nibble, so a check of the low nibble alone accepts it).
 /// 7. `norm` (3, constructed): a norm of exactly ⌊β²⌋ + 1, a norm of
 ///    2^32 + 20,000,000 (whose low 32 bits are in bound), and a far one.
-/// 8. `encoding` (7): the first workload signature with a zero s2 value,
-///    its sign bit set (`neg_zero`); workload[0] with the first bit after
-///    its last value set (`pad_first_bit`), with the first bit of its first
-///    byte that holds no value bit set (`pad_first_byte`), and with the
-///    signature's last bit set (`sig_last_bit`); constructed, an s2 value of
-///    2,048 and of −2,048, and a compressed s2 of 5,001 bits cut to 5,000,
-///    so that its last value's unary terminator is missing
-///    (`terminator_past_end`).
-/// 9. `key` (4), `salted[0]`'s message and signature under its key with
+/// 8. `encoding` (8): the first workload signature with a zero s2 value,
+///    its sign bit set (`neg_zero`); the first workload signature whose s2
+///    does not end on a byte boundary with the first bit after its last
+///    value set (`pad_first_bit`, a bit inside the last, partly used byte);
+///    workload[0] with the first bit of its first byte that holds no value
+///    bit set (`pad_first_byte`), and with the signature's last bit set
+///    (`sig_last_bit`); constructed, an s2 value of 2,048 and of −2,048, a
+///    compressed s2 of 5,001 bits cut to 5,000, so that its last value's
+///    unary terminator is missing (`terminator_past_end`), and one of 5,005
+///    bits cut to 5,000, whose last value, 0, loses its 4 low bits and its
+///    terminator (`value_past_end`).
+/// 9. `key` (5), `salted[0]`'s message and signature under its key with
 ///    one value re-encoded as itself + q (`plus_q`, the first value ≤
 ///    4,094), then with value 0, a random one of 1 to 510 and value 511
-///    changed by +1 mod q.
+///    changed by +1 mod q; then a key whose value 511 is at most 4,094, with
+///    a signature of `salted[0]`'s message, and that value re-encoded as
+///    itself + q (`plus_q_last`).
 /// 10. `foreign` (3), `salted[0]`'s message and signature under key 1
 ///     (`other_key`); `salted[0]`'s signature over `salted[4]`'s message
 ///     (`other_msg`); `salted[0]`'s message signed in the FN-DSA draft's
@@ -463,7 +511,7 @@ fn s2_bits(sig: &[u8]) -> usize {
 ///     first byte, a random byte strictly between them and its last byte.
 pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
     let mut rng = ChaCha20Rng::seed_from_u64(seed ^ VERIFY_SALT);
-    let mut out: Vec<FalconCase> = Vec::with_capacity(99);
+    let mut out: Vec<FalconCase> = Vec::with_capacity(CLASSES.iter().map(|(_, n)| n).sum());
 
     // 1. official
     let off = vectors();
@@ -593,7 +641,7 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
         let what = format!("header.sig=0x{hd:02X}");
         out.push(FalconCase::invalid("header", what, &s0.pk, &s0.msg, &sig));
     }
-    for hd in [0x0Au8, 0x00] {
+    for hd in [0x0Au8, 0x19] {
         let mut pk = s0.pk.clone();
         pk[0] = hd;
         let what = format!("header.pk=0x{hd:02X}");
@@ -646,15 +694,24 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
         &w.msg,
         &body_bit_set(&w.sig, sign_bit),
     ));
-    let w0 = &work[0];
-    let used = s2_bits(&w0.sig);
+    // A bit inside the last, partly used byte: from the first workload signature whose s2 does
+    // not end on a byte boundary (about 7 in 8 do; none of 32 has probability 8^-32).
+    let (wp, used) = work
+        .iter()
+        .find_map(|w| {
+            let used = s2_bits(&w.sig);
+            (!used.is_multiple_of(8)).then_some((w, used))
+        })
+        .expect("a workload signature whose s2 does not end on a byte boundary");
     out.push(FalconCase::invalid(
         "encoding",
         format!("encoding.pad_first_bit@{used}"),
-        &w0.pk,
-        &w0.msg,
-        &body_bit_set(&w0.sig, used),
+        &wp.pk,
+        &wp.msg,
+        &body_bit_set(&wp.sig, used),
     ));
+    let w0 = &work[0];
+    let used = s2_bits(&w0.sig);
     // The first bit of the first byte that holds no value bit (the next
     // byte when the values end on a byte boundary).
     let free = (used / 8 + 1) * 8;
@@ -692,6 +749,7 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
         &msg,
         &sig,
     ));
+    let encoding_end = out.len();
 
     // 9. key
     let h = spec::decode_pk(&s0.pk, Lax::default()).expect("a generated key decodes");
@@ -721,6 +779,7 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
             &s0.sig,
         ));
     }
+    let key_end = out.len();
 
     // 10. foreign
     out.push(FalconCase::invalid(
@@ -794,6 +853,42 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
         ));
     }
 
+    // Drawn last (the module doc's order of draws, 11), each case put at the end of its class.
+    // `encoding.value_past_end`: the last value, 0, is encoded from bit 4,996: its sign bit and
+    // the 3 high bits of its 7 low bits (bits 4,996 to 4,999, the last byte's low nibble, all
+    // zero) are inside the 5,000 bits; its 4 low bits and its terminator (bits 5,000 to 5,004)
+    // are past the end. So the value runs out inside its low bits, and a decoder that reads the
+    // missing bits as zeros gets exactly the s2 the key was solved for, and `True`.
+    let (pk, msg, sig) = constructed(&mut rng, s2_last_value_cut);
+    assert_eq!(
+        sig[SIG_LEN - 1] & 0x1F,
+        0x10,
+        "value 510's terminator, then the last value's first 4 bits, all zero"
+    );
+    let past = FalconCase::invalid("encoding", "encoding.value_past_end", &pk, &msg, &sig);
+    // `key.plus_q_last`: value 511 out of range. `salted[0]`'s key has a value 511 of at most
+    // 4,094 (needed for + q to fit 14 bits) on about one seed in three, so keys are drawn until
+    // one has.
+    let (kq, hq) = loop {
+        let k = Key::generate(&mut rng);
+        let h = spec::decode_pk(&k.pk, Lax::default()).expect("a generated key decodes");
+        if h[N - 1] <= 4094 {
+            break (k, h);
+        }
+    };
+    let qsig = kq.sign(&mut rng, &s0.msg);
+    let mut raw = hq.to_vec();
+    raw[N - 1] += Q as u16;
+    let last = FalconCase::invalid(
+        "key",
+        format!("key.plus_q_last@{}", N - 1),
+        &spec::encode_pk_raw(spec::PK_HEAD, &raw),
+        &s0.msg,
+        &qsig,
+    );
+    out.insert(key_end, last);
+    out.insert(encoding_end, past);
+
     assert_eq!(out.len(), CLASSES.iter().map(|(_, n)| n).sum::<usize>());
     out
 }
@@ -832,7 +927,7 @@ pub fn workload_falcon_cases(seed: u64) -> Vec<FalconCase> {
 }
 
 /// Class order and counts: official 4, salted 16, length 6, edge 9, shape
-/// 6, header 6, norm 3, encoding 7, key 4, foreign 3, mutation 35 (99), args
+/// 6, header 6, norm 3, encoding 8, key 5, foreign 3, mutation 35 (101), args
 /// [B pk, B msg, B sig]. RNG: ChaCha20Rng::seed_from_u64(seed ^
 /// 0x4641_4c43_4f4e), drawn as [`verify_falcon_cases`] says.
 pub fn verify_cases(seed: u64) -> Vec<Case> {

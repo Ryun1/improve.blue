@@ -22,7 +22,7 @@ const BASE: &[u8] = include_bytes!("../../../baseline/program.flat.hex");
 const REFERENCE: &[u8] = include_bytes!("../../../reference/program.flat.hex");
 const CASES: &str = env!("CARGO_BIN_EXE_cases");
 
-/// Where each class starts in a verify set (99 cases).
+/// Where each class starts in a verify set (101 cases).
 const OFFICIAL: usize = 0;
 const SALTED: usize = 4;
 const LENGTH: usize = 20;
@@ -31,10 +31,10 @@ const SHAPE: usize = 35;
 const HEADER: usize = 41;
 const NORM: usize = 47;
 const ENCODING: usize = 50;
-const KEY: usize = 57;
-const FOREIGN: usize = 61;
-const MUTATION: usize = 64;
-const N_CASES: usize = 99;
+const KEY: usize = 58;
+const FOREIGN: usize = 63;
+const MUTATION: usize = 66;
+const N_CASES: usize = 101;
 
 const DESIGN: [(&str, usize); 11] = [
     ("official", 4),
@@ -44,8 +44,8 @@ const DESIGN: [(&str, usize); 11] = [
     ("shape", 6),
     ("header", 6),
     ("norm", 3),
-    ("encoding", 7),
-    ("key", 4),
+    ("encoding", 8),
+    ("key", 5),
     ("foreign", 3),
     ("mutation", 35),
 ];
@@ -203,7 +203,7 @@ fn class_counts() {
             (0x3a, 0x09),
             (0x00, 0x09),
             (0x39, 0x0a),
-            (0x39, 0x00),
+            (0x39, 0x19),
         ]) {
             assert_eq!((c.sig[0], c.pk[0]), (sig_head, pk_head), "{}", c.what);
             assert_eq!(
@@ -211,9 +211,33 @@ fn class_counts() {
                 (&s0.pk[1..], &s0.msg, &s0.sig[1..])
             );
         }
-        // key: salted[0]'s message and signature under its key with one value changed.
+        // key: salted[0]'s message and signature under its key with one value changed; then
+        // salted[0]'s message signed under another key whose value 511 is re-encoded as itself + q.
         let h0 = spec::decode_pk(&s0.pk, Lax::default()).unwrap();
-        for c in &cs[KEY..FOREIGN] {
+        let last = &cs[FOREIGN - 1];
+        assert_eq!(last.what, "key.plus_q_last@511");
+        assert_eq!(last.msg, s0.msg);
+        let lax_range = Lax {
+            key_range: true,
+            ..Default::default()
+        };
+        let hq = spec::decode_pk(&last.pk, lax_range).unwrap();
+        let raw = u16::from_be_bytes([last.pk[PK_LEN - 2], last.pk[PK_LEN - 1]]) & 0x3fff;
+        assert_eq!(
+            raw as u32,
+            hq[N - 1] as u32 + spec::Q,
+            "value 511 is itself + q"
+        );
+        let mut fixed = last.pk.clone();
+        let v = hq[N - 1] as u16;
+        fixed[PK_LEN - 2] = (fixed[PK_LEN - 2] & 0xc0) | (v >> 8) as u8;
+        fixed[PK_LEN - 1] = v as u8;
+        assert!(spec::decode_pk(&fixed, Lax::default()).is_some());
+        assert!(
+            falcon::verify(&fixed, &last.msg, &last.sig),
+            "the signature is valid under the key"
+        );
+        for c in &cs[KEY..FOREIGN - 1] {
             assert_eq!((&c.msg, &c.sig), (&s0.msg, &s0.sig));
             let lax = Lax {
                 key_range: true,
@@ -393,16 +417,21 @@ fn edge_cases_have_their_shapes() {
                 "magnitude"
             } else if w == "encoding.terminator_past_end" {
                 "eof"
-            } else if w.starts_with("key.plus_q@") {
+            } else if w.starts_with("key.plus_q@") || w.starts_with("key.plus_q_last@") {
                 "key_range"
             } else {
                 panic!("{w}")
             }
         };
+        // `encoding.value_past_end` runs out inside a value's low bits, which no `Lax` switch
+        // relaxes (its shape is checked below).
+        let past_end = ENCODING + 7;
+        assert_eq!(cs[past_end].what, "encoding.value_past_end");
         for c in cs[HEADER..NORM]
             .iter()
-            .chain(&cs[ENCODING..KEY])
+            .chain(&cs[ENCODING..past_end])
             .chain(&cs[KEY..KEY + 1])
+            .chain(&cs[FOREIGN - 1..FOREIGN])
         {
             let w = which(c);
             assert!(accepted(c, w), "seed {seed}: {} with lax {w}", c.what);
@@ -423,7 +452,55 @@ fn edge_cases_have_their_shapes() {
         };
         assert!(mag(&cs[ENCODING + 4]).contains(&2048));
         assert!(mag(&cs[ENCODING + 5]).contains(&-2048));
+        let c = &cs[past_end];
+        for sw in Lax::ALL {
+            assert!(!accepted(c, sw), "seed {seed}: {} with lax {sw}", c.what);
+        }
+        // Values 0 to 510 end at bit 4,996; the 4 bits left (the last value's sign and its low
+        // bits' 3 high bits) are zero, so its 4 low bits and its terminator are past the end.
+        assert_eq!(
+            values_end(&c.sig[sig_off::BODY..], N - 1),
+            4996,
+            "seed {seed}"
+        );
+        assert_eq!(c.sig[SIG_LEN - 1] & 0x0f, 0, "seed {seed}");
+        // pad_first_bit sets a bit inside a partly used byte, of the first workload signature
+        // whose s2 does not end on a byte boundary.
+        let work = iface::workload_falcon_cases(seed);
+        let pad = &cs[ENCODING + 1];
+        let (wi, w) = work
+            .iter()
+            .enumerate()
+            .find(|(_, w)| !values_end(&w.sig[sig_off::BODY..], N).is_multiple_of(8))
+            .unwrap();
+        let used = values_end(&w.sig[sig_off::BODY..], N);
+        assert_eq!(
+            pad.what,
+            format!("encoding.pad_first_bit@{used}"),
+            "workload[{wi}]"
+        );
+        assert_eq!((&pad.pk, &pad.msg), (&w.pk, &w.msg));
+        let at = one_bit(&pad.sig, &w.sig, &pad.what);
+        assert_eq!(
+            at,
+            sig_off::BODY + used / 8,
+            "seed {seed}: inside the last, partly used byte"
+        );
     }
+}
+
+/// Where the first `n` compressed values of `body` end, in bits (Alg 18's reading, no checks).
+fn values_end(body: &[u8], n: usize) -> usize {
+    let bit = |p: usize| (body[p / 8] >> (7 - p % 8)) & 1;
+    let mut p = 0;
+    for _ in 0..n {
+        p += 8;
+        while bit(p) == 0 {
+            p += 1;
+        }
+        p += 1;
+    }
+    p
 }
 
 #[test]
@@ -615,7 +692,7 @@ fn cases_bin_prints_the_kit_format() {
         .collect();
     assert_eq!(
         ids,
-        ["norm.0", "norm.1", "norm.2", "key.0", "key.1", "key.2", "key.3"]
+        ["norm.0", "norm.1", "norm.2", "key.0", "key.1", "key.2", "key.3", "key.4"]
     );
     let out = Command::new(CASES)
         .args(["--seed", "1", "--set", "verify", "--classes", "nope"])
@@ -631,9 +708,9 @@ fn cases_bin_prints_the_kit_format() {
     );
 }
 
-/// Slow (about 99 × 3 s): the baseline gives every case of seed 1 its expected value, including the
+/// Slow (about 101 × 3 s): the baseline gives every case of seed 1 its expected value, including the
 /// `length` class's six messages (0, 1, 95, 96, 97 and 4,096 bytes) and an exact `False`, not an
-/// evaluation error, for `encoding.terminator_past_end`. Prints each class's cpu and mem means.
+/// evaluation error, for `encoding.terminator_past_end` and `encoding.value_past_end`. Prints each class's cpu and mem means.
 #[test]
 #[ignore]
 fn baseline_passes_verify() {
@@ -644,11 +721,10 @@ fn baseline_passes_verify() {
     let fc = iface::verify_falcon_cases(1);
     let cases = iface::verify_cases(1);
     assert_eq!(cases.len(), N_CASES);
-    let past_end = fc
-        .iter()
-        .position(|c| c.what == "encoding.terminator_past_end")
-        .unwrap();
-    assert_eq!(cases[past_end].expect, Expect::Bool(false));
+    for what in ["encoding.terminator_past_end", "encoding.value_past_end"] {
+        let past_end = fc.iter().position(|c| c.what == what).unwrap();
+        assert_eq!(cases[past_end].expect, Expect::Bool(false), "{what}");
+    }
     assert!(cases[LENGTH..EDGE]
         .iter()
         .all(|c| c.expect == Expect::Bool(true)));

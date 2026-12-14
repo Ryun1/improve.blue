@@ -2,13 +2,20 @@
 //! `crosscheck/falcon_mutants.py` (a second Falcon-512 verifier, stdlib only,
 //! sharing no code with `falcon_ref.py`, with switches that each take one
 //! shortcut a cheaper verifier might take) fails at least one verify case on
-//! every seed 1..=8, and the unmutated model passes every case.
+//! every seed of [`SEEDS`] (1 to 8, and 23, whose workload[0] has an s2 that
+//! ends on a byte boundary), and the unmutated model passes every case.
 //!
 //! The nine switches of the from-spec module's `Lax` are caught exactly
 //! where the classes were designed to catch them, and nowhere else
 //! ([`LAX_CAUGHT_BY`]): each wrongly answers its own case(s) and, for
 //! `padding` and `header`, the `mutation` twins of the matching region,
 //! every one of them, on every seed.
+//!
+//! Four more switches ([`TRAPPED_BY`]) are each a wrong verifier that the
+//! verify set once missed, and each is caught exactly by the one case added
+//! for it, on every seed: the unused bits of the last, partly used s2 byte
+//! left unread; a value cut inside its sign or low bits read as zeros; only
+//! the key header's low nibble checked; the last key value not range-checked.
 //!
 //! The `skip_if_*` mutants answer True without verifying when some test of
 //! the key, the message or the signature passes. They are caught by the
@@ -32,23 +39,27 @@ const CASES: &str = env!("CARGO_BIN_EXE_cases");
 
 /// Every mutant `falcon_mutants.py` runs (its `MUTANTS`), compared exactly,
 /// sorted.
-const MUTANTS: [&str; 22] = [
+const MUTANTS: [&str; 26] = [
     "bound_lt",
     "bound_plus1",
     "constant_true",
     "eof",
     "eof_error",
+    "eof_low_zero",
     "h2p_lt_61444",
     "h2p_lt_61446",
     "h2p_msg_first_32",
     "h2p_no_nonce",
     "header",
+    "header_low_nibble",
     "key_range",
+    "key_range_but_last",
     "magnitude",
     "neg_zero",
     "norm32",
     "norm_s2_only",
     "padding",
+    "padding_whole_bytes",
     "skip_if_msg0_lt_64",
     "skip_if_msglen_odd",
     "skip_if_nonce0_lt_64",
@@ -81,7 +92,7 @@ fn lax_caught_by(name: &str) -> Vec<String> {
             .map(|i| format!("mutation.{i}"))
     };
     match name {
-        "key_range" => ids(&["key.0"]),
+        "key_range" => ids(&["key.0", "key.4"]),
         "neg_zero" => ids(&["encoding.0"]),
         "padding" => ids(&["encoding.1", "encoding.2", "encoding.3"])
             .into_iter()
@@ -103,7 +114,7 @@ fn lax_caught_by(name: &str) -> Vec<String> {
 /// The nine `Lax` switches, and the cases designed to catch them (the
 /// case-coverage matrix measured when the classes were designed).
 const LAX_CAUGHT_BY: [(&str, &str); 9] = [
-    ("key_range", "key.plus_q"),
+    ("key_range", "key.plus_q, plus_q_last"),
     ("neg_zero", "encoding.neg_zero"),
     (
         "padding",
@@ -116,6 +127,21 @@ const LAX_CAUGHT_BY: [(&str, &str); 9] = [
     ("header", "the header class; header twins"),
     ("eof", "encoding.terminator_past_end"),
 ];
+
+/// The four switches that each take a shortcut the verify set once missed,
+/// and the one case that catches each, exactly, on every seed of [`SEEDS`].
+const TRAPPED_BY: [(&str, &str); 4] = [
+    // workload[0]'s s2 ends on a byte boundary on seed 23, so the case uses
+    // the first workload signature whose s2 does not.
+    ("padding_whole_bytes", "encoding.1"), // encoding.pad_first_bit
+    ("eof_low_zero", "encoding.7"),        // encoding.value_past_end
+    ("header_low_nibble", "header.5"),     // header.pk=0x19
+    ("key_range_but_last", "key.4"),       // key.plus_q_last@511
+];
+
+/// The seeds the suite runs: 1 to 8, and 23 (a seed whose workload[0] has an
+/// s2 ending on a byte boundary).
+const SEEDS: [u64; 9] = [1, 2, 3, 4, 5, 6, 7, 8, 23];
 
 /// (patch in `preflight/broken/`, its mutant, the first case the mutant
 /// gets wrong on seed 1: where `tests/falcon_broken.rs` pins the patch's
@@ -138,16 +164,18 @@ fn crosscheck(file: &str) -> PathBuf {
         .join(file)
 }
 
-/// `cases --seed s --set <set> --raw` for s in 1..=8, written in parallel.
+/// `cases --seed s --set <set> --raw` for each s of [`SEEDS`], written in
+/// parallel.
 fn write_sets(dir: &Path, set: &str, stem: &str) -> Vec<PathBuf> {
-    let files: Vec<PathBuf> = (1..=8)
+    let files: Vec<PathBuf> = SEEDS
+        .iter()
         .map(|s| dir.join(format!("{stem}{s}.json")))
         .collect();
     let children: Vec<_> = files
         .iter()
-        .enumerate()
-        .map(|(i, f)| {
-            let seed = (i + 1).to_string();
+        .zip(SEEDS)
+        .map(|(f, s)| {
+            let seed = s.to_string();
             Command::new(CASES)
                 .args(["--seed", &seed, "--set", set, "--raw"])
                 .stdout(std::fs::File::create(f).unwrap())
@@ -162,10 +190,10 @@ fn write_sets(dir: &Path, set: &str, stem: &str) -> Vec<PathBuf> {
 }
 
 /// Every wrong verifier in `falcon_mutants.py` fails at least one case on
-/// every seed 1..=8 (the `skip_if_*` ones: or skip no workload case of that
-/// seed), apart from the listed survivors, which survive every seed; each
-/// `Lax` switch fails exactly its own cases; and the unmutated model passes
-/// them all. Prints, per mutant, the case that caught it first on each seed.
+/// every seed of [`SEEDS`] (the `skip_if_*` ones: or skip no workload case of
+/// that seed), apart from the listed survivors, which survive every seed;
+/// each `Lax` switch fails exactly its own cases, and each of [`TRAPPED_BY`]
+/// exactly its one case; and the unmutated model passes them all. Prints, per mutant, the case that caught it first on each seed.
 #[test]
 fn every_shortcut_fails_a_case_on_every_seed() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("falcon-mutants");
@@ -203,6 +231,18 @@ fn every_shortcut_fails_a_case_on_every_seed() {
             "{name}, the counterpart of preflight/broken/{patch}.patch, on seed 1"
         );
     }
+    let mut untrapped = Vec::new();
+    for (name, id) in TRAPPED_BY {
+        for (f, s) in files.iter().zip(SEEDS) {
+            let got = &mutants[name][f.to_str().unwrap()];
+            if got != &json!([id]) {
+                untrapped.push(format!(
+                    "{name} on seed {s}: wrong on {got}, not only on {id}"
+                ));
+            }
+        }
+    }
+    assert!(untrapped.is_empty(), "{untrapped:#?}");
     let survivors: Vec<&str> = NOT_CAUGHT.iter().map(|(n, _)| *n).collect();
     for (name, per) in mutants {
         let wrong: Vec<Vec<&str>> = files
@@ -225,10 +265,9 @@ fn every_shortcut_fails_a_case_on_every_seed() {
             let want = lax_caught_by(name);
             for (i, w) in wrong.iter().enumerate() {
                 assert_eq!(
-                    *w,
-                    want,
+                    *w, want,
                     "{name} (caught by {class}) on seed {}: the cases it answers wrongly",
-                    i + 1
+                    SEEDS[i]
                 );
             }
             continue;
@@ -248,14 +287,14 @@ fn every_shortcut_fails_a_case_on_every_seed() {
                     skipped,
                     &json!([]),
                     "{name} survives seed {} but skips workload cases",
-                    i + 1
+                    SEEDS[i]
                 );
             }
         } else {
             assert!(
                 missed.is_empty(),
                 "{name} survives seeds {:?}",
-                missed.iter().map(|i| i + 1).collect::<Vec<_>>()
+                missed.iter().map(|&i| SEEDS[i]).collect::<Vec<_>>()
             );
         }
     }

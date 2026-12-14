@@ -493,7 +493,9 @@ const BASELINE_SHARE: f64 = 0.40;
 
 // The baseline, in CPU seconds (user + sys) on the maker's Mac (Apple Silicon, release build):
 /// `CB_SEED=1 ./verifier/run` under `/usr/bin/time -l`: 178.07 user + 0.72 sys, the 99 cases built
-/// and evaluated (the evaluations alone: 146 s, `measure_the_baseline`).
+/// and evaluated (the evaluations alone: 146 s, `measure_the_baseline`), at a load average near 20.
+/// With the 101 cases of the current set, the release build of `verify` with CB_SEED=1 took 152.22 user
+/// + 0.31 sys at a load average near 5; the larger figure is kept.
 const BASELINE_VERIFY_CPU_S: f64 = 178.8;
 /// One bench workload phase, 32 cases: the larger of the two `measure_the_baseline` runs on the
 /// workload of seed 1000 (65.7 s and 65.0 s; seed 1: 65.2 s and 64.9 s).
@@ -511,7 +513,7 @@ const BASELINE_SLOWEST_CASE_CPU_S: f64 = 2.35;
 fn the_limits_fit_the_job_and_cover_the_baseline() {
     use harness::iface::{self, CLASSES, WORKLOAD_CASES, WRAPPER_CASES};
     let cases: usize = CLASSES.iter().map(|(_, n)| n).sum();
-    assert_eq!(cases, 99);
+    assert_eq!(cases, 101);
     let total = |n: usize| iface::TIME_LIMITS.for_cases(n).total.as_secs_f64();
     let case = iface::TIME_LIMITS.for_cases(cases).case.as_secs_f64();
     // `verify`'s one run; `bench/run`'s three phases, each with its own total: the reference's

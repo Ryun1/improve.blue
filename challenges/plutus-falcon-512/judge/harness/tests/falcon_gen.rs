@@ -8,7 +8,8 @@
 //! does) are made by both verifiers, and the from-spec one accepts each once its `Lax` switch is on.
 //! The Python reference (`crosscheck/falcon_ref.py`, stdlib only) gives the same answers on the
 //! official vectors and on the fresh and flipped signatures. The bytes of seed 1's workload and verify
-//! cases are pinned by their sha256, so that a machine whose signer gives other bytes fails.
+//! cases, and of seed 1000's workload (the targets' workload), are pinned by their sha256, so that a
+//! machine whose signer gives other bytes fails.
 
 use harness::falcon::spec::{self, Lax, Poly, N, Q};
 use harness::falcon::{
@@ -386,12 +387,16 @@ fn reference_code_checks() {
 
 /// sha256 over pk ‖ msg ‖ sig of every case of `iface::workload_falcon_cases(1)`, in order.
 const WORKLOAD_1_SHA256: &str = "cb175dab1a937b761323733e631d147089b6ca4476ce702e83c41ab613c2a2fb";
+/// sha256 over pk ‖ msg ‖ sig of every case of `iface::workload_falcon_cases(1000)`, in order: the
+/// workload the targets are computed from.
+const WORKLOAD_1000_SHA256: &str =
+    "1fd46645e7c2ee826166875d9e8efb0cb8737165f1bd8062664202eeca9cdd00";
 /// sha256 over pk ‖ msg ‖ sig of every case of `iface::verify_falcon_cases(1)`, in order.
-const VERIFY_1_SHA256: &str = "dc861958f06630dcf763ba9a72836fc289727543e1509b8a17e688473a9d82ad";
+const VERIFY_1_SHA256: &str = "3fa87b372aaafc19d086aa551a52e7f307b955b632a770784ef994804a083311";
 
 /// The signer gives the same bytes on every machine (the `no_avx2` path): the workload and the verify
-/// cases of seed 1 hash to constants computed on the maker's laptop (macOS, Apple M2), which the Linux
-/// CI run of this test checks.
+/// cases of seed 1 and the workload of seed 1000 hash to constants computed on the maker's laptop
+/// (macOS, Apple M2), which the Linux CI run of this test checks.
 #[test]
 fn workload_bytes_are_pinned() {
     use harness::iface::{verify_falcon_cases, workload, workload_falcon_cases, FalconCase};
@@ -410,6 +415,11 @@ fn workload_bytes_are_pinned() {
     let cases: Vec<_> = w.iter().map(FalconCase::to_case).collect();
     assert_eq!(cases, workload(1), "workload(1) holds these bytes");
     assert_eq!(digest(&w), WORKLOAD_1_SHA256, "workload(1)");
+    assert_eq!(
+        digest(&workload_falcon_cases(1000)),
+        WORKLOAD_1000_SHA256,
+        "workload(1000)"
+    );
     assert_eq!(
         digest(&verify_falcon_cases(1)),
         VERIFY_1_SHA256,

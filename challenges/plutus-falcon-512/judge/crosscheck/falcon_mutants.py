@@ -17,8 +17,9 @@ Prints one JSON object:
    "mutants": {NAME: {FILE: [ids of every case it gets wrong, in order]}},
    "skipped": {NAME: {WFILE: [ids of workload cases it answers without verifying]}}}
 "skipped" lists the skip_if_* mutants only. A case expecting "false|error" is
-met by False or an error; one expecting False only by False. An exception in
-the model counts as False; `eof_error` answers an error of its own.
+met by False or an error; one expecting False only by False. `eof_error`
+answers an error of its own; any other exception stops the run (a bug in the
+model, never a caught mutant).
 
 The mutants (one switch each; the first nine are the from-spec module's
 `Lax` switches):
@@ -34,6 +35,17 @@ The mutants (one switch each; the first nine are the from-spec module's
                    value (the bits past the end read as its terminator)
   eof_error        running out of bits inside a value is an evaluation error,
                    not False
+  eof_low_zero     running out of bits inside a value's sign or low bits reads
+                   the missing bits as zeros and ends the value
+  padding_whole_bytes
+                   the bits after the last value checked from the next whole
+                   byte only: the unused bits of the last, partly used byte
+                   not read
+  header_low_nibble
+                   only the key header's low nibble checked (pk[0] & 0x0F == 9)
+  key_range_but_last
+                   every key value but the last (index 511) range-checked: a
+                   last value of q or more reduced mod q
   h2p_lt_61446     HashToPoint keeps a 16-bit draw below 61,446 (not 61,445)
   h2p_lt_61444     HashToPoint keeps a 16-bit draw below 61,444
   h2p_msg_first_32 HashToPoint over the nonce and the first 32 message bytes
@@ -67,7 +79,8 @@ SKIP_IF = {
 }
 
 MUTANTS = LAX + [
-    "eof_error", "h2p_lt_61446", "h2p_lt_61444", "h2p_msg_first_32", "h2p_no_nonce",
+    "eof_error", "eof_low_zero", "padding_whole_bytes", "header_low_nibble", "key_range_but_last",
+    "h2p_lt_61446", "h2p_lt_61444", "h2p_msg_first_32", "h2p_no_nonce",
     "norm_s2_only", "squeeze_8_blocks", "squeeze_9_blocks", "constant_true",
 ] + sorted(SKIP_IF)
 
@@ -142,7 +155,12 @@ def ring_mul(h, s2):
 
 def read_key(pk, f):
     """The 512 key values, or None."""
-    if len(pk) != PK_BYTES or (pk[0] != PK_TAG and "header" not in f):
+    if len(pk) != PK_BYTES:
+        return None
+    if "header_low_nibble" in f:
+        if pk[0] & 0x0F != PK_TAG:
+            return None
+    elif pk[0] != PK_TAG and "header" not in f:
         return None
     acc = nbits = 0
     h = []
@@ -153,7 +171,7 @@ def read_key(pk, f):
             x = (acc >> nbits) & 0x3FFF
             acc &= (1 << nbits) - 1
             if x >= Q:
-                if "key_range" not in f:
+                if "key_range" not in f and not ("key_range_but_last" in f and len(h) == N - 1):
                     return None
                 x -= Q
             h.append(x)
@@ -179,13 +197,16 @@ def read_s2(body, f):
     out = []
     for _ in range(N):
         head = [bits.next() for _ in range(8)]
-        if None in head:
+        cut = None in head
+        if cut:
             if "eof_error" in f:
                 raise OutOfBits
-            return None
+            if "eof_low_zero" not in f:
+                return None
+            head = [b or 0 for b in head]
         neg = head[0]
         mag = int("".join(map(str, head[1:])), 2)
-        while True:
+        while not cut:
             b = bits.next()
             if b == 1:
                 break
@@ -202,6 +223,8 @@ def read_s2(body, f):
             return None
         out.append(-mag if neg else mag)
     if "padding" not in f:
+        if "padding_whole_bytes" in f:
+            bits.pos = min(-(-bits.pos // 8) * 8, bits.end)
         while True:
             b = bits.next()
             if b is None:
@@ -276,8 +299,6 @@ def answer(c, f):
         return verify(bytes.fromhex(c["pk"]), bytes.fromhex(c["msg"]), bytes.fromhex(c["sig"]), f)
     except OutOfBits:
         return ERROR
-    except Exception:
-        return False
 
 
 def wrong(c, got):
