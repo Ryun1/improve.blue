@@ -900,6 +900,23 @@ finish "$HOSTILE_RAN cases refused by the rule the table names, nothing landed, 
 # site_files_with <grep -E pattern>: the site's files, other than JSON, that match. JSON files
 # may hold hostile text inside their strings (they must parse); no page may hold it raw.
 site_files_with() { find "$T/site" -type f ! -name '*.json' -exec grep -lE -- "$1" {} + || true; }
+# site_files_holding <grep -E pattern>: every file under site/ that holds the pattern's bytes. A
+# gzip archive is read decompressed, as the files it carries: its compressed bytes are arbitrary,
+# and three of them can spell U+200B by chance (mldsa44-verify/record.tar.gz did, 2026-12-14).
+# An archive gzip cannot read is listed too.
+site_files_holding() {
+  local f n
+  find "$T/site" -type f | while IFS= read -r f; do
+    case $f in
+      *.gz)
+        gzip -t -- "$f" 2>/dev/null || { printf '%s\n' "$f"; continue; }
+        n=$(gzip -dc -- "$f" | LC_ALL=C grep -caE -- "$1" || true)
+        ;;
+      *) n=$(LC_ALL=C grep -caE -- "$1" "$f" || true) ;;
+    esac
+    [ "${n:-0}" = 0 ] || printf '%s\n' "$f"
+  done
+}
 # An onerror= inside a tag (escaped text, "&lt;img src=x onerror=…", is the page doing its job).
 ON_ERROR_ATTR='<[^>]*[[:space:]/"'"'"'][Oo][Nn][Ee][Rr][Rr][Oo][Rr][[:space:]]*='
 JS_HREF='[Hh][Rr][Ee][Ff][[:space:]]*=[[:space:]]*["'"'"']?[[:space:]]*[Jj][Aa][Vv][Aa][Ss][Cc][Rr][Ii][Pp][Tt]:'
@@ -1006,8 +1023,8 @@ MARKUP_SINK='innerHTML|outerHTML|insertAdjacentHTML|document\.write'
 want "no site script writes markup ($MARKUP_SINK) ($(find "$T/site" -type f -name '*.js' -exec grep -lE -- "$MARKUP_SINK" {} + || true))" \
   test -z "$(find "$T/site" -type f -name '*.js' -exec grep -lE -- "$MARKUP_SINK" {} + || true)"
 want "no page has a javascript: href ($(site_files_with "$JS_HREF"))" test -z "$(site_files_with "$JS_HREF")"
-want "no file under site/ holds a raw U+202E or U+200B ($(grep -rlE "$RLO|$ZWSP" "$T/site" 2>/dev/null))" \
-  test -z "$(grep -rlE "$RLO|$ZWSP" "$T/site" 2>/dev/null)"
+want "no file under site/ holds a raw U+202E or U+200B, an archive's files included ($(site_files_holding "$RLO|$ZWSP"))" \
+  test -z "$(site_files_holding "$RLO|$ZWSP")"
 want "no forged workflow command in site.log" log_clean "$T/site.log"
 done_job
 finish "site/ and state.json ($(jq '.pulls | length' "$st" 2>/dev/null) open PRs, the hostile title kept as JSON); no raw markup, javascript: href or U+202E; site.log clean"
