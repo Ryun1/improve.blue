@@ -1,0 +1,22 @@
+[
+  {
+    "name": "vault",
+    "hash": "e0d4fe2fbf9d747e37e07e582854665a48b23b3151928f498647f116",
+    "bytes": 9057
+  },
+  {
+    "name": "account-verify",
+    "hash": "c761728b7bce4e426765cc79693bfeac280e4ee10c7dae1179343373",
+    "bytes": 9079
+  },
+  {
+    "name": "account-spend",
+    "hash": "51c3c119f0bb5f637e37f2ea2aa2185a97beb6541022008e82cc1ec7",
+    "bytes": 149
+  },
+  {
+    "name": "always-true",
+    "hash": "186e32faa80a26810392fda6d559c7ed4721a65ce1c9d4ef3e1c87b4",
+    "bytes": 5
+  }
+]
