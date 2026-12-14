@@ -2243,10 +2243,10 @@ test_rehearsal_setup_from_an_already_pristine_main() {
 }
 
 # check-challenges.sh takes only `--skip-preflight SLUG`, any number of times (CI's challenges
-# job skips aiken-lms, whose cb preflight the rehearsal's R01 runs, and plutus-ml-dsa-44, whose
-# cb preflight runs in the Preflight workflow; every other challenge still runs it), and at most
-# one `--shard I/N` with 1 <= I <= N <= 9. Anything else is a usage error before any rustup or
-# cargo runs.
+# job skips aiken-lms, whose cb preflight the rehearsal's R01 runs, and plutus-ml-dsa-44 and
+# plutus-falcon-512, whose cb preflights run in the Preflight workflow; every other challenge
+# still runs it), and at most one `--shard I/N` with 1 <= I <= N <= 9. Anything else is a usage
+# error before any rustup or cargo runs.
 test_check_challenges_refuses_unknown_arguments() {
   mkdir bin
   for tool in rustup cargo; do
@@ -2291,13 +2291,14 @@ test_check_challenges_skips_preflight_for_the_named_slugs_only() {
   done
   local args slug
   # CI's flags (ci.yml's challenges job) come second.
-  for args in '' '--skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44' \
+  for args in '' \
+    '--skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight plutus-falcon-512' \
     '--skip-preflight aiken-lms' '--skip-preflight another-slug'; do
     : >calls
     # shellcheck disable=SC2086 # the words of $args are the arguments
     PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" $args >out 2>&1
     expect "${args:-no flag}: the judge is built and tested" has calls '^cargo test --locked --release$'
-    for slug in aiken-lms plutus-ml-dsa-44 plutus-slh-dsa; do
+    for slug in aiken-lms plutus-falcon-512 plutus-ml-dsa-44 plutus-slh-dsa; do
       if [[ " $args " == *" --skip-preflight $slug "* ]]; then
         expect "$args: no cb preflight $slug" hasnt calls "^cb preflight $slug"
         expect "$args: says $slug's is skipped" has out "^=== $slug: cb preflight skipped (--skip-preflight)$"
@@ -2318,7 +2319,7 @@ test_check_challenges_shards_cover_every_challenge_once() {
   done
   local all n i slug count
   all=$(cd "$ROOT/challenges" && for d in */; do printf '%s\n' "${d%/}"; done)
-  for n in 1 2 3 4 9; do
+  for n in 1 2 3 4 5 9; do
     : >tested
     : >preflighted
     for i in $(seq 1 "$n"); do

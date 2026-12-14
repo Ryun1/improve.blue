@@ -120,13 +120,14 @@ reference it runs) decides scores. A change:
   run (dispatch it) judges it with the new judge.
 
 Run `scripts/ci/check-challenges.sh` before the pull request (CI's
-challenges job runs it in four legs, `--shard 1/4` to `--shard 4/4`, each
-with `--skip-preflight aiken-lms --skip-preflight
-plutus-ml-dsa-44`: the rehearsal's R01 runs aiken-lms's `cb preflight` in
-the same CI run, and plutus-ml-dsa-44's runs only in the Preflight
-workflow), and dispatch Preflight after the merge. For plutus-ml-dsa-44,
-dispatch Preflight (`gh workflow run preflight.yml -f slug=plutus-ml-dsa-44`) after any
-change to its judge, before relying on it: no pull request runs its
+challenges job runs it in five legs, `--shard 1/5` to `--shard 5/5`, each
+with `--skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44
+--skip-preflight plutus-falcon-512`: the rehearsal's R01 runs aiken-lms's
+`cb preflight` in the same CI run, and plutus-ml-dsa-44's and
+plutus-falcon-512's run only in the Preflight workflow), and dispatch
+Preflight after the merge. For plutus-ml-dsa-44 and plutus-falcon-512,
+dispatch Preflight (`gh workflow run preflight.yml -f slug=<slug>`) after any
+change to the judge, before relying on it: no pull request runs their
 `cb preflight`.
 
 Never change `challenges/<slug>/baseline/`: every landed patch applies to
@@ -205,9 +206,10 @@ x86_64, `gcc-13-aarch64-linux-gnu`, `libc6-dev-arm64-cross` and
 `qemu-user-static` (about 360 MB, 4 to 9 s), on aarch64
 `binutils-x86-64-linux-gnu`, with `sudo apt-get` on a runner; its bench
 ends `unstable`, an infrastructure failure, on some CPU models more than
-others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12). Every
-workflow takes the slug from the pull request or the dispatch. What is
-shared, or still written for one challenge:
+others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12). A fifth,
+plutus-falcon-512 (Falcon-512 in raw UPLC, with plutus-ml-dsa-44's kit), is
+a draft, not yet open. Every workflow takes the slug from the pull request
+or the dispatch. What is shared, or still written for one challenge:
 
 - Accept runs one drain per challenge, side by side: `accept.yml -f
   slug=<slug>`, in concurrency group `accept-<slug>`, so one run at a time
@@ -218,16 +220,18 @@ shared, or still written for one challenge:
   touches only its own `results.jsonl` and is rebuilt on the `main` it
   fetched, so neither is lost. A baseline record (`-f baseline=<slug>`)
   shares that challenge's group.
-- CI's challenges job checks every challenge's judge in four legs side by
-  side (`scripts/ci/check-challenges.sh --shard I/4 --skip-preflight
-  aiken-lms --skip-preflight plutus-ml-dsa-44`, I = 1 to 4). Leg I takes
-  the challenges at positions I-1, I+3, ... of `challenges/*/`, so a new
-  challenge always lands in some leg; with four challenges each leg has
-  one, and the job takes as long as the slowest judge (about 17 minutes on
-  2026-12-11), not all of them in a row. With three legs, mldsa44-verify's
-  arrival put aiken-lms and plutus-slh-dsa in one leg (21 minutes): add a
-  leg to the matrix whenever a new challenge would make a leg check two
-  slow judges. The docs test runs in a job of its own. CI's `arm` job
+- CI's challenges job checks every challenge's judge in five legs side by
+  side (`scripts/ci/check-challenges.sh --shard I/5 --skip-preflight
+  aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight
+  plutus-falcon-512`, I = 1 to 5). Leg I takes the challenges at positions
+  I-1, I+4, ... of `challenges/*/`, so a new challenge always lands in some
+  leg; with five challenges each leg has one, and the job takes as long as
+  the slowest judge (about 17 minutes on 2026-12-11), not all of them in a
+  row. With three legs, mldsa44-verify's arrival put aiken-lms and
+  plutus-slh-dsa in one leg (21 minutes), and with four legs
+  plutus-falcon-512's arrival would have done the same: add a leg to the
+  matrix whenever a new challenge would make a leg check two slow
+  judges. The docs test runs in a job of its own. CI's `arm` job
   (`ubuntu-24.04-arm`, the one job on another image: workflows.test.sh's
   W4 allows it by name) runs `scripts/ci/check-arm.sh mldsa44-verify`:
   setup, build, verify and bench of the baseline on aarch64, without cb
@@ -238,10 +242,11 @@ shared, or still written for one challenge:
   the x86_64 cross objects. Submissions are never run natively on aarch64:
   their aarch64 native path runs under qemu at verify on x86_64, for its
   answers. The challenges job skips aiken-lms's `cb preflight`, which the
-  rehearsal's R01 runs in the same CI run, and plutus-ml-dsa-44's,
-  which takes about 37 minutes on a laptop: it runs only in the Preflight
-  workflow, so dispatch Preflight for plutus-ml-dsa-44 after any change to
-  its judge (a pull request that changes it passes CI without one).
+  rehearsal's R01 runs in the same CI run, and plutus-ml-dsa-44's and
+  plutus-falcon-512's, which take about 37 and 24 minutes on a laptop: they
+  run only in the Preflight workflow, so dispatch Preflight for either after
+  any change to its judge (a pull request that changes it passes CI without
+  one).
   plutus-slh-dsa's preflight runs in the job. Run the script before any
   pull request that touches a judge.
 - Job timeouts are sized for plutus-ml-dsa-44, the slowest judge, from
@@ -262,11 +267,30 @@ shared, or still written for one challenge:
   a runner: 75 minutes. Accept's differential: one differential, 28, plus
   the 30-minute allowance: 105 minutes. After the first Preflight run of
   plutus-ml-dsa-44 on a runner, replace the estimates with its step times.
+  plutus-falcon-512 fits these limits unchanged, from runs on a loaded
+  Apple M2 (2026-12-14, CPU time): `cb preflight plutus-falcon-512` 25.3
+  min (24.0 of wall time; verify 2.5 min, scoring 2.4 min, nine broken
+  patches); `cb score` (verify 179 s, bench 171 s) 5.8 min, about 14 on a
+  runner with the cold build, of Submission's 45, and twice that, 28, of
+  Accept's 75; its leg of the challenges job (judge tests 7.7 min, no
+  preflight) about 20 of 120; one differential about 16 (the judge's 4
+  minutes on those cases, doubled twice), so Accept's differential about
+  46 of 105 and Preflight about 125 of 300.
   `cb score` prints nothing until it is done, so `scripts/ci/score.sh`
   logs a phase timeline on stderr: `score.sh: +<secs>s <processes>` each
   time the set of judge processes running changes (sampled every 5 s), and
   `+<secs>s done`. Read a Submission or Accept score job's log for where its
   minutes go (the judge's build, verify, bench, the record's bench).
+- For plutus-falcon-512, as for plutus-ml-dsa-44, the evaluation budget
+  does not bound real time: the cap is 100× one transaction, and a program
+  can be slow in the evaluator while cheap in steps and memory (an
+  application under many enclosing bindings, a list rebuilt on every
+  cons). The judge's watchdog gives such a program a time-limit verdict
+  (`time limit exceeded at ...` from verify or bench), well inside the
+  jobs' limits: its time limits (`iface::TIME_LIMITS`, verify 1,011 s,
+  bench 408 + 408 + 156 s) fit 0.85 of Submission's 45-minute score job.
+  A score job that reaches its `timeout-minutes` instead is the sign that
+  those limits need looking at.
 - `scripts/dev/rehearse.sh` rehearses aiken-lms only (its slug is fixed in
   the script). `scripts/test/docs.test.sh` checks every challenge's
   `SUBMITTING.md` and `PROMPT.md`, and `RULES.md`, `SCORING.md` and

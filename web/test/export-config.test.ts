@@ -12,8 +12,8 @@ test("missing_file_is_empty", () => {
   assert.deepEqual(loadExportConfig(null), { files: [], notices: [] });
 });
 
-test("accepts_the_four_shipped_files", () => {
-  for (const s of ["aiken-lms", "plutus-ml-dsa-44", "plutus-slh-dsa"])
+test("accepts_the_five_shipped_files", () => {
+  for (const s of ["aiken-lms", "plutus-falcon-512", "plutus-ml-dsa-44", "plutus-slh-dsa"])
     assert.deepEqual(loadExportConfig(real(s)), { files: ["program.flat.hex"], notices: [] });
   assert.deepEqual(loadExportConfig(real("mldsa44-verify")), { files: [], notices: ["NOTICE"] });
 });

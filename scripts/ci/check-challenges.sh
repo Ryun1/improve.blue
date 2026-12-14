@@ -14,8 +14,9 @@
 # than once, and every challenge not named still runs it. CI's challenges job skips aiken-lms,
 # because the rehearsal (scripts/dev/rehearse.sh, R01) runs the same `cb preflight aiken-lms` in
 # the same CI run and asserts more of its result (it rehearses aiken-lms only), and
-# plutus-ml-dsa-44, whose preflight takes about 37 minutes on a laptop: it runs only in the
-# Preflight workflow (MAINTAINING.md, "More than one challenge"). Run it without flags locally.
+# plutus-ml-dsa-44 and plutus-falcon-512, whose preflights take about 37 and 24 minutes on a
+# laptop: they run only in the Preflight workflow (MAINTAINING.md, "More than one challenge").
+# Run it without flags locally.
 #
 # --shard I/N (1 <= I <= N <= 9) checks only the challenges whose position in the sorted list of
 # challenges/*/ (counting from 0) is I-1 modulo N. CI's challenges job runs N legs side by side,
