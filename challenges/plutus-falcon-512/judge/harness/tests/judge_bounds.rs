@@ -6,14 +6,14 @@
 //! program with three Data bytestring arguments (key, message, signature),
 //! and `baseline/program.flat.hex` (the baseline) being a correct reference.
 
-use harness::{bench, bench_watched, Case, Expect, Failure};
+use harness::{bench, bench_watched, checks_per_tx, Case, Expect, Failure};
 use num_bigint::BigInt;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use uplc_kit::costs::mainnet;
+use uplc_kit::costs::{mainnet, ExUnits};
 use uplc_kit::data;
 
 const VERIFY: &str = env!("CARGO_BIN_EXE_verify");
@@ -466,10 +466,40 @@ fn bench_refuses_a_candidate_that_does_not_fit_in_a_transaction_when_the_referen
     // The reference does not fit either: scored, and `fits_tx` says so.
     let v = bench(TOO_BIG.as_bytes(), TOO_BIG.as_bytes(), &w, &c).unwrap();
     assert_eq!(v["metrics"]["fits_tx"], false, "{v}");
+    assert_eq!(v["metrics"]["checks_per_tx"], 0, "{v}");
     assert_eq!(v["metrics"]["fee_ratio"], 1.0, "{v}");
     // A candidate that fits where the reference does not: scored.
     let v = bench(FITS.as_bytes(), TOO_BIG.as_bytes(), &w, &c).unwrap();
     assert_eq!(v["metrics"]["fits_tx"], true, "{v}");
+    assert!(v["metrics"]["checks_per_tx"].as_u64().unwrap() >= 1, "{v}");
+}
+
+/// `checks_per_tx`: how many runs costing the workload's cpu_max and mem_max
+/// one mainnet transaction holds, each limit divided by those units and
+/// rounded down; `fits_tx` is true exactly when it is at least 1.
+#[test]
+fn checks_per_tx_is_the_smaller_quotient_rounded_down() {
+    let c = mainnet().unwrap();
+    let u = |cpu, mem| ExUnits { cpu, mem };
+    // cpu 10e9 / 4e9 = 2.5, mem 16.5e6 / 3e6 = 5.5: two.
+    assert_eq!(checks_per_tx(&c, u(4_000_000_000, 3_000_000)), 2);
+    // Memory past the transaction's limit: none, and it does not fit.
+    assert_eq!(checks_per_tx(&c, u(4_000_000_000, 17_000_000)), 0);
+    assert!(!c.fits_tx(u(4_000_000_000, 17_000_000)));
+    // The limits themselves (inclusive): one; one unit past either: none.
+    assert_eq!(checks_per_tx(&c, u(10_000_000_000, 16_500_000)), 1);
+    assert_eq!(checks_per_tx(&c, u(10_000_000_001, 1)), 0);
+    assert_eq!(checks_per_tx(&c, u(1, 16_500_001)), 0);
+    for (cpu, mem) in [
+        (4_000_000_000, 3_000_000),
+        (4_000_000_000, 17_000_000),
+        (10_000_000_000, 16_500_000),
+        (10_000_000_001, 1),
+        (1, 16_500_001),
+        (11_782_782_682, 46_084_168),
+    ] {
+        assert_eq!(checks_per_tx(&c, u(cpu, mem)) >= 1, c.fits_tx(u(cpu, mem)));
+    }
 }
 
 /// bench's wrapper phase starts only once the score is known: the wrapper's

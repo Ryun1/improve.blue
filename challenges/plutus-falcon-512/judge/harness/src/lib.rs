@@ -388,8 +388,19 @@ fn ratio(a: u128, b: u128) -> f64 {
     a as f64 / b as f64
 }
 
+/// How many runs costing `u` fit in one mainnet transaction: each of the
+/// transaction's limits divided by `u`'s units, rounded down, the smaller of
+/// the two (a unit of 0 sets no bound). At least 1 exactly when
+/// `costs.fits_tx(u)`. Reported, never ranked.
+pub fn checks_per_tx(costs: &Costs, u: ExUnits) -> u64 {
+    let per = |limit: i64, used: i64| if used <= 0 { i64::MAX } else { limit / used };
+    per(costs.max_tx.cpu, u.cpu)
+        .min(per(costs.max_tx.mem, u.mem))
+        .max(0) as u64
+}
+
 /// {"metrics": {"fee_ratio", "exec_fee_ratio", "ref_script_fee_lovelace", "cpu_mean",
-/// "mem_mean", "cpu_max", "mem_max", "script_bytes", "fits_tx"}, "n",
+/// "mem_mean", "cpu_max", "mem_max", "script_bytes", "fits_tx", "checks_per_tx"}, "n",
 /// "reference": {"cpu_mean", "mem_mean", "cpu_max", "mem_max", "script_bytes", "ref_script_fee_lovelace"}}
 ///
 /// fee_ratio = Σ total fee(reference) / Σ total fee(candidate) over the
@@ -399,7 +410,8 @@ fn ratio(a: u128, b: u128) -> f64 {
 /// Err if either program is refused, or any workload case returns a wrong
 /// result or exceeds the cap ("workload[i]: …"), or the candidate does not
 /// fit in one mainnet transaction (`fits_tx` false) when the reference does
-/// ("exceeds-tx-limits: …", [`EXCEEDS_TX_LIMITS`]).
+/// ("exceeds-tx-limits: …", [`EXCEEDS_TX_LIMITS`]). checks_per_tx is
+/// [`checks_per_tx`] of the candidate's cpu_max and mem_max, as fits_tx is.
 pub fn bench(
     candidate_hex: &[u8],
     reference_hex: &[u8],
@@ -508,6 +520,7 @@ pub fn bench_watched(
             "mem_max": c.mem_max,
             "script_bytes": c.script_bytes,
             "fits_tx": costs.fits_tx(ExUnits { cpu: c.cpu_max, mem: c.mem_max }),
+            "checks_per_tx": checks_per_tx(costs, ExUnits { cpu: c.cpu_max, mem: c.mem_max }),
         },
         "n": n,
         "reference": {
