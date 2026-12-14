@@ -1,4 +1,4 @@
--- pq-mint: a minting policy for one ML-DSA-44 key, a Plutus V3 script of
+-- pq-mint: a minting policy for one post-quantum key, a Plutus V3 script of
 -- one argument, the ScriptContext. It holds VERIFY_HASH, the 28-byte hash of
 -- account-verify, and KEY_HASH, the 32-byte blake2b_256 of the key, and
 -- leaves the signature check to account-verify: it mints or burns only in a

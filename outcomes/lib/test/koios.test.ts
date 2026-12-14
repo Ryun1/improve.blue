@@ -223,19 +223,23 @@ test('a call that changes nothing is tried again when the connection fails befor
     }
     submits++;
     throw new TypeError('fetch failed');
-  });
+  }, { pollMs: 5 });
   assert.equal((await tip()).slot, 7);
   assert.equal(tips, 3);
   await assert.rejects(submit('00'), /fetch failed/);
   assert.equal(submits, 1);
 });
 
-test('a call whose connection keeps failing gives the failure after three tries', async () => {
-  let n = 0;
-  useFetch(async () => {
-    n++;
-    throw new TypeError('fetch failed');
-  });
+test('a call whose connection keeps failing gives the failure after three tries, with a pause between them', async () => {
+  const at: number[] = [];
+  useFetch(
+    async () => {
+      at.push(Date.now());
+      throw new TypeError('fetch failed');
+    },
+    { pollMs: 40 },
+  );
   await assert.rejects(tip(), /fetch failed/);
-  assert.equal(n, 3);
+  assert.equal(at.length, 3);
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 35, `pause ${at[i] - at[i - 1]} ms`);
 });

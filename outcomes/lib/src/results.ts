@@ -141,14 +141,14 @@ export function recordPending(rec: StepRecord): void {
   });
 }
 
-/** Marks a pending transaction confirmed, after checking that its fee and declared units on chain are the ones recorded. */
 /**
  * Marks a recorded transaction confirmed, after checking the fee and the
  * declared units the chain has against the record. With `bytes` (the size
  * of the chain's copy): if it differs from the size of the copy that was
  * signed and submitted, `bytes` becomes the chain's and `signedBytes` keeps
- * the signed copy's. That happens when the witness set is re-encoded on the
- * way to the chain: the body, the hash and the signatures are unchanged.
+ * the signed copy's. That has been seen when the chain's copy has a witness
+ * set encoded differently (the hash, and so the body, the same); where on
+ * the way it was re-encoded was not determined.
  */
 export function confirm(txHash: string, slot: number, declared: Evaluated[], fee: bigint, bytes?: number): void {
   update((r) => {

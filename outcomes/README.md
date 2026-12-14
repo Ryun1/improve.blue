@@ -12,7 +12,7 @@ demonstration, run on a test network, with its limits written down.
 | --- | --- |
 | [`plutus-ml-dsa-44/`](plutus-ml-dsa-44/) | The record ML-DSA-44 (post-quantum signature) verifier of plutus-ml-dsa-44, unchanged, inside Plutus V3 contracts on Cardano's preview testnet: two vault spends, three outputs spent with one signature, a token minted under a key's own policy, and nine tampered transactions refused. |
 | [`aiken-lms/`](aiken-lms/) | The record LMS (RFC 8554, hash-based, post-quantum) verifier of aiken-lms, unchanged, inside the challenge's counter lock on Cardano's preview testnet: a lock spent in a chain, one fresh leaf of the one-time key per spend, a second lock whose counter starts ahead of the key, a stateful signer that never signs two messages at one leaf, and five tampered spends refused. |
-| [`plutus-slh-dsa/`](plutus-slh-dsa/) | The record SLH-DSA-SHA2-128s (hash-based, stateless post-quantum signature) verifier of plutus-slh-dsa, unchanged, in the same three Plutus V3 contracts for Cardano's preview testnet: the challenge's vault, one signature for a whole transaction, and a token minted under a key's own policy, each with the cases that must be refused. Its README says whether and how it has run. |
+| [`plutus-slh-dsa/`](plutus-slh-dsa/) | The record SLH-DSA-SHA2-128s (hash-based, stateless post-quantum signature) verifier of plutus-slh-dsa, unchanged, inside Plutus V3 contracts on Cardano's preview testnet (four scripts: the challenge's vault, the two of an address spent with one signature over the whole transaction, and a minting policy): nine transactions, among them two vault spends, three outputs spent with one signature and a token minted under a key's own policy, and nine tampered transactions refused. |
 
 Each entry has its own README, which says how to check and replay it.
 The code the entries share is in [`lib/`](lib/). This directory is one npm
@@ -28,7 +28,7 @@ from this directory rewrites it, and `node lib/src/compare.ts --check`
 says whether it is current.
 
 <!-- compare:begin -->
-Each row is the entry's first vault spend as it ran on preview (`vault:spend-1` for ML-DSA-44, `vault:spend-1` for SLH-DSA-SHA2-128s, `spend:1` for LMS). The key, signature and record sizes come from each entry's scheme module and `verifier/`, the vault's size from its `contracts/build/scripts.json`, the rest from its `results/preview.json`. Memory and steps are the units the transaction declared, with their share of preview's per-transaction limits; a transaction may also be at most 16,384 bytes.
+Each row is the entry's first vault spend as it ran on preview (`vault:spend-1` for ML-DSA-44 and SLH-DSA-SHA2-128s, `spend:1` for LMS). The key, signature and record sizes come from each entry's scheme module and `verifier/`, the vault's size from its `contracts/build/scripts.json`, the rest from its `results/preview.json`. Memory and steps are the units the transaction declared, with their share of preview's per-transaction limits; a transaction may also be at most 16,384 bytes.
 
 | Scheme | Kind | Public key (bytes) | Signature (bytes) | Record, verifier flat (bytes) | Vault script (bytes) | Spend on chain (bytes) | Memory (of 16,500,000) | Steps (of 10,000,000,000) | Fee (tADA) | Transaction |
 | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |

@@ -80,13 +80,38 @@ function confirmedSteps(r: Results): Step[] {
   return r.steps as Step[];
 }
 
+/**
+ * A fee taken apart. With a recorded minimum fee (a vault spend), the
+ * reference scripts' part is the minimum less execution and size, and what
+ * was paid above the minimum is its own part; without one, the reference
+ * scripts' part is the rest of the fee.
+ */
+export function stepFeeParts(s: Step): { exec: bigint; size: bigint; refScripts: bigint; above?: bigint } {
+  const f = feeParts(s);
+  if (s.minFee === undefined) return f;
+  const min = BigInt(s.minFee);
+  return { exec: f.exec, size: f.size, refScripts: min - f.exec - f.size, above: BigInt(s.fee) - min };
+}
+
 function stepsTable(steps: Step[]): string {
   return table(
-    ['Step', 'What it did', 'Leaf', 'Transaction', 'Size (bytes)', 'Fee (tADA)', 'Minimum fee', 'Execution', 'Size', 'Reference scripts'],
-    ['l', 'l', 'r', 'l', 'r', 'r', 'r', 'r', 'r', 'r'],
+    ['Step', 'What it did', 'Leaf', 'Transaction', 'Size (bytes)', 'Fee (tADA)', 'Minimum fee', 'Execution', 'Size', 'Reference scripts', 'Above the minimum'],
+    ['l', 'l', 'r', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
     steps.map((s) => {
-      const f = feeParts(s);
-      return [`\`${s.step}\``, STEP_TEXT[s.step] ?? '', leafText(s.leaf), txLink(s.txHash), int(s.bytes), tada(s.fee), s.minFee === undefined ? '–' : tada(s.minFee), tada(f.exec), tada(f.size), tada(f.refScripts)];
+      const f = stepFeeParts(s);
+      return [
+        `\`${s.step}\``,
+        STEP_TEXT[s.step] ?? '',
+        leafText(s.leaf),
+        txLink(s.txHash),
+        int(s.bytes),
+        tada(s.fee),
+        s.minFee === undefined ? '–' : tada(s.minFee),
+        tada(f.exec),
+        tada(f.size),
+        tada(f.refScripts),
+        f.above === undefined ? '–' : tada(f.above),
+      ];
     }),
   );
 }
@@ -114,7 +139,7 @@ function spendsTable(steps: Step[]): string {
   );
 }
 
-/** Which leaf did what, in leaf order, with the leaves skipped. */
+/** Which leaf did what, in leaf order, as the results file records it; a gap is leaves no recorded transaction or refusal used. */
 function leavesTable(steps: Step[], refusals: LeafRefusal[]): string {
   const uses = new Map<number, string[]>();
   const add = (leaf: number | undefined, what: string): void => {
@@ -127,7 +152,7 @@ function leavesTable(steps: Step[], refusals: LeafRefusal[]): string {
   const rows: string[][] = [];
   let prev = -1;
   for (const q of leaves) {
-    if (q > prev + 1) rows.push([q - 1 === prev + 1 ? String(prev + 1) : `${prev + 1} to ${q - 1}`, 'skipped: never signed with']);
+    if (q > prev + 1) rows.push([q - 1 === prev + 1 ? String(prev + 1) : `${prev + 1} to ${q - 1}`, 'not used by any recorded transaction or refusal']);
     rows.push([String(q), uses.get(q)!.join('; ')]);
     prev = q;
   }
@@ -203,7 +228,7 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord): st
       : [
           `### Transactions (${steps.length}, all confirmed on preview)`,
           '',
-          'The fee is what the chain charged, taken apart: "Execution" is the declared units at 0.0577 lovelace a memory unit and 0.0000721 a step, rounded up; "Size" is 44 lovelace a byte plus 155,381; "Reference scripts" is the rest, which is 15 lovelace a byte of the reference script the transaction uses. "Minimum fee" is the ledger\'s minimum for the signed vault spend as submitted; the fee paid was fixed before signing, from a draft with the longest counter datum, so it can be a few bytes\' worth above it.',
+          'The fee is what the chain charged, taken apart: "Execution" is the declared units at 0.0577 lovelace a memory unit and 0.0000721 a step, rounded up; "Size" is 44 lovelace a byte (of the copy that was signed) plus 155,381; "Reference scripts" is 15 lovelace a byte of the reference script the transaction uses, which for a vault spend is its minimum fee less those two, and for any other step the rest of the fee. "Minimum fee" is the ledger\'s minimum for the signed vault spend as submitted. The fee paid was fixed before signing, from a draft with the longest counter datum, so it can be a few bytes\' worth above that minimum: "Above the minimum" is the difference.',
           '',
           stepsTable(steps),
           '',
@@ -216,7 +241,7 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord): st
           '',
           `### Leaves of the key (${LEAVES.toLocaleString('en')} in all)`,
           '',
-          'Every leaf that signed, and what for, from the results file. Each signed one message.',
+          'Every leaf the results file records, and what for: the leaf of each submitted transaction and of each refusal. Dry runs sign with the LMS key too and record nothing in the results file, so a leaf "not used by any recorded transaction or refusal" may still have been bound by a dry run; the signer\'s state, kept with the seed and not published, holds every leaf it bound.',
           '',
           leavesTable(steps, refusals),
           '',

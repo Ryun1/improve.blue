@@ -171,7 +171,10 @@ export function renderCompare(rows: CompareRow[]): string {
   ];
   for (const [ok, what] of checks) if (!ok) throw new Error(`the text below the table would be wrong: ${what}`);
 
-  const which = COMPARED.map((c) => `\`${c.spend}\` for ${c.scheme}`).join(', ');
+  // Grouped by step name: "`vault:spend-1` for ML-DSA-44 and SLH-DSA-SHA2-128s, `spend:1` for LMS".
+  const bySpend = new Map<string, string[]>();
+  for (const c of COMPARED) bySpend.set(c.spend, [...(bySpend.get(c.spend) ?? []), c.scheme]);
+  const which = [...bySpend].map(([spend, schemes]) => `\`${spend}\` for ${schemes.length === 1 ? schemes[0] : `${schemes.slice(0, -1).join(', ')} and ${schemes.at(-1)}`}`).join(', ');
   const text = [
     `Each row is the entry's first vault spend as it ran on preview (${which}). The key, signature and record sizes come from each entry's scheme module and \`verifier/\`, the vault's size from its \`contracts/build/scripts.json\`, the rest from its \`results/preview.json\`. Memory and steps are the units the transaction declared, with their share of preview's per-transaction limits; a transaction may also be at most ${int(MAX_TX_BYTES)} bytes.`,
     '',

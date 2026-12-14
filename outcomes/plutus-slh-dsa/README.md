@@ -35,8 +35,9 @@ it is 7,856 bytes, against a 32-byte public key.
 Cardano today signs with Ed25519, which a large enough quantum computer
 could break. Plutus has a `sha2_256` builtin but nothing for SLH-DSA, so a
 contract that wants to check such a signature must do the whole
-verification in Plutus: about two thousand hash calls, and the bookkeeping
-around them, inside a transaction's execution budget.
+verification in Plutus: 2,132 SHA-256 calls on average by the challenge's
+count ([`README.md`](../../challenges/plutus-slh-dsa/README.md)), and the
+bookkeeping around them, inside a transaction's execution budget.
 
 ## What the challenge did
 
@@ -52,7 +53,9 @@ Between 6 and 12 December 2026, 6 people sent 8 submissions
 record is [`cardanochest-shared-prefix`](https://github.com/Ryun1/improve.blue/pull/37)
 by cardanochest, which builds on
 [`ryun1-try-20261206`](https://github.com/Ryun1/improve.blue/pull/33) by
-Ryun1. It holds the record with a `fee_ratio` (the baseline's fee divided
+Ryun1, which builds on
+[`thenic95-uplc-simd-bitpack`](https://github.com/Ryun1/improve.blue/pull/31)
+by thenic95. It holds the record with a `fee_ratio` (the baseline's fee divided
 by the entry's) of 22.92; its two scoring runs measured 22.95 and 22.88.
 At that ratio a verification costs about 0.33 ₳, and its rows say
 `fits_tx: true`: the dearest signature of the scoring workload fits one
@@ -190,8 +193,12 @@ cost, and they are not the same thing.
    from one signature to the next ("Headroom" below), and signing is deterministic, so signing the
    same transaction again gives the same signature and cannot help. A final
    signature that did not fit would stop the demo before anything is
-   submitted, and a later run, with a new validity bound and so a new
-   message, would sign again. The small scripts are declared at
+   submitted. For the account and the mint, a later run has a new validity
+   bound, which they sign, so it signs a new message. The vault signs only
+   its input and outputs, so its message would not change: a vault spend
+   that did not fit would need different outputs. None of the 200 vault
+   spends of the headroom study came close: the largest drift there was
+   11.32%, against the 30% margin. The small scripts are declared at
    exactly what they use. The fee also pays for the transaction's size (44
    lovelace a byte plus a fixed 155,381) and for the bytes of the reference
    scripts it uses (15 lovelace a byte).
@@ -210,7 +217,7 @@ in "Results" set these side by side.
 ### On preview
 
 The demo made nine transactions on preview, every one confirmed, for 5.061327 tADA in fees.
-On every script run the local evaluation and Ogmios gave the same units; no signature was made twice.
+On every script run the local evaluation and Ogmios gave the same units; no transaction needed a second signature.
 Nine tampered transactions were refused by both evaluators and never submitted.
 
 - [`vault:spend-1`](https://preview.cardanoscan.io/transaction/b8948d8391b8d6303b470b4866374a3449e4d9fd215aaf65ab21095055fe634c): spent the first locked output: one SLH-DSA verification; 8,440 bytes, fee 0.937741 tADA.
@@ -234,7 +241,7 @@ The fee is what the chain charged, taken apart: "Execution" is the declared unit
 | `account:spend` | spent all three with one SLH-DSA signature | [`504a9eda…53a6`](https://preview.cardanoscan.io/transaction/504a9eda8373f86382db5c8c3be7ffeef2c8cc7897dd67d52423c98f963d53a6) | 8,660 | 0.989264 | 0.412733 | 0.536421 | 0.040110 | 0 |
 | `mint:token` | minted one `SLH-DSA-128s` token under the key's own policy | [`8c92c14f…445a`](https://preview.cardanoscan.io/transaction/8c92c14f4b91866299ccc80f97587a8259b4cb801f928652a475258fceea445a) | 8,832 | 0.977861 | 0.396027 | 0.543989 | 0.037845 | 0 |
 
-Sizes are those of the chain's copies. One transaction is a few bytes smaller on chain than the copy the demo signed and submitted: `publish:register` (signed 2,875 bytes, on chain 2,869). The witness set was re-encoded between the submission endpoint and the chain; the body, the transaction hash and the signatures are the same, and the fee, computed for the larger copy, was still enough.
+Sizes are those of the chain's copies. One transaction differs in size, by a few bytes, from the copy the demo signed and submitted: `publish:register` (signed 2,875 bytes, on chain 2,869). The transaction hash is the same, so the body is the same. In the three cases seen so far, the chain's witness set lacks set tags (CBOR tag 258) that the signed copy had; where on the way it was re-encoded was not determined. The fee, computed for the signed copy, was accepted.
 
 ### Every script run
 

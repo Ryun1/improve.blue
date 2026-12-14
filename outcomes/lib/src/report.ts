@@ -97,12 +97,16 @@ export function writeOrCheck(readme: string, block: string, args: string[]): num
 }
 
 /**
- * A paragraph for a report whose results hold transactions that are smaller
- * on chain than the copy the demo signed ('' when there are none).
+ * A paragraph for a report whose results hold transactions whose copy on
+ * chain differs in size from the copy the demo signed ('' when there are none).
  */
 export function reencodedNote(steps: { step: string; bytes: number; signedBytes?: number }[]): string {
   const changed = steps.filter((s) => s.signedBytes !== undefined && s.signedBytes !== s.bytes);
   if (changed.length === 0) return '';
   const list = changed.map((s) => `\`${s.step}\` (signed ${int(s.signedBytes!)} bytes, on chain ${int(s.bytes)})`).join(', ');
-  return `Sizes are those of the chain's copies. ${changed.length === 1 ? 'One transaction is' : `${changed.length} transactions are`} a few bytes smaller on chain than the copy the demo signed and submitted: ${list}. The witness set was re-encoded between the submission endpoint and the chain; the body, the transaction hash and the signatures are the same, and the fee, computed for the larger copy, was still enough.`;
+  return (
+    `Sizes are those of the chain's copies. ${changed.length === 1 ? 'One transaction differs' : `${changed.length} transactions differ`} in size, by a few bytes, from the copy the demo signed and submitted: ${list}. ` +
+    "The transaction hash is the same, so the body is the same. In the three cases seen so far, the chain's witness set lacks set tags (CBOR tag 258) that the signed copy had; where on the way it was re-encoded was not determined. " +
+    'The fee, computed for the signed copy, was accepted.'
+  );
 }

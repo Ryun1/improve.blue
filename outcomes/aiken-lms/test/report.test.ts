@@ -8,7 +8,7 @@ import { BEGIN, END, replaceBlock } from '../../lib/src/report.ts';
 import { parseResults, type Results } from '../../lib/src/results.ts';
 import { ENTRY } from '../src/entry.ts';
 import type { Headroom } from '../src/headroom.ts';
-import { loadInputs, readChallengeRecord, renderResults } from '../src/report.ts';
+import { loadInputs, readChallengeRecord, renderResults, stepFeeParts } from '../src/report.ts';
 
 const HASH = (k: number): string => k.toString(16).padStart(2, '0').repeat(32);
 const VAULT = { name: 'vault', purpose: 'spend#0', declared: { mem: 949_823, cpu: 542_537_181 }, local: { mem: 830_000, cpu: 450_000_000 }, ogmios: { mem: 830_000, cpu: 450_000_000 } };
@@ -49,7 +49,7 @@ const fixture: Results = parseResults(
 const headroom = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
 const rec = readChallengeRecord();
 
-test('a fixture results file renders the transactions with their leaves, the spends, the leaves used and skipped, and the refusals', () => {
+test('a fixture results file renders the transactions with their leaves, the spends, the leaves recorded and the gaps between them, and the refusals', () => {
   const out = renderResults(fixture, headroom, rec);
   assert.ok(out.startsWith(BEGIN) && out.endsWith(END));
   assert.ok(out.includes('### Transactions (3, all confirmed on preview)'));
@@ -57,13 +57,31 @@ test('a fixture results file renders the transactions with their leaves, the spe
   assert.ok(out.includes('| `lock` | locked 10 tADA at the vault as lock A, counter 0 | – |'));
   assert.ok(out.includes('| `spend:1` | 0 | equal | 830,000 | 450,000,000 | 949,823 | 542,537,181 | +14.44% / +20.56% |'));
   assert.ok(out.includes('| 0 | `spend:1` (submitted); refusal `flipped-bit` |'));
-  assert.ok(out.includes('| 1 to 3 | skipped: never signed with |'));
+  assert.ok(out.includes('| 1 to 3 | not used by any recorded transaction or refusal |'));
   assert.ok(out.includes('| 4 | refusal `leaf-behind-counter` |'));
-  assert.ok(out.includes('| 5 to 11 | skipped: never signed with |'));
+  assert.ok(out.includes('| 5 to 11 | not used by any recorded transaction or refusal |'));
   assert.ok(out.includes('| 12 | `ahead:spend` (submitted) |'));
   assert.ok(out.includes('| `leaf-behind-counter` | a fresh leaf, below lock B\'s counter | 4 | error | 3010: spend#0 failed |'));
   assert.ok(out.includes('| Chain: `spend:1`, units declared and fee paid | 949,823 | 542,537,181 |'));
   assert.ok(!out.includes('Not yet run on preview'));
+});
+
+test('a vault spend\'s reference-script fee is taken from its minimum fee, 15 lovelace a byte of the 1,403-byte script on chain, and the fee paid above the minimum is shown apart', () => {
+  const { r } = loadInputs();
+  const vault = r.scripts.find((s) => s.name === 'vault')!;
+  // On chain the reference script is its flat bytes in a CBOR byte string, whose header for 256 to 65,535 bytes is 3 bytes (Koios's plutus_contracts size: 1,403).
+  const onChain = vault.bytes + 3;
+  assert.equal(onChain, 1403);
+  const spends = r.steps.filter((s) => (s as { minFee?: string }).minFee !== undefined);
+  assert.equal(spends.length, 5);
+  for (const s of spends) {
+    const f = stepFeeParts(s as Parameters<typeof stepFeeParts>[0]);
+    assert.equal(f.refScripts, 15n * BigInt(onChain), s.step);
+    assert.equal(f.exec + f.size + f.refScripts + f.above!, BigInt(s.fee), s.step);
+    assert.ok(f.above! >= 0n && f.above! <= 44n * 4n, s.step);
+  }
+  const out = renderResults(r, headroom, rec);
+  assert.ok(out.includes('| 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021045 | 0.000088 |'), out);
 });
 
 test('an empty or missing results file renders "not yet run on preview" and the headroom, and fails nothing', () => {

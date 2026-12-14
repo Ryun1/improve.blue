@@ -57,9 +57,12 @@ is [`src/signer.ts`](src/signer.ts), and it keeps, beside the key's seed
 first leaf not yet used, and for every leaf used, the message it is bound
 to. Its rules, each pinned by a test in [`test/signer.test.ts`](test/signer.test.ts):
 
-1. The state is written to disk and flushed before a signature is
-   returned. A crash between the two leaves the leaf bound to its message,
-   never free.
+1. The state is written to a temporary file, flushed, renamed over the old
+   one, and the directory flushed, before a signature is returned. The
+   flushes are Node's `fsync`, which on macOS Node makes an `F_FULLFSYNC`,
+   so the drive's write cache is emptied too. The signer's state in memory
+   changes only once that write has returned. A crash between the write and
+   the signature leaves the leaf bound to its message, never free.
 2. Asked to sign the message the last leaf is bound to, it returns that
    same signature again (signing is deterministic: the randomizer of each
    signature is derived from the seed and the leaf, as RFC 8554 Appendix A
@@ -77,7 +80,10 @@ to. Its rules, each pinned by a test in [`test/signer.test.ts`](test/signer.test
    signature carries its leaf.
 6. One process at a time: while a run uses the signer it holds a lock file,
    `lms.lock`, in the keys directory, so two runs cannot both sign at the
-   same next leaf. A lock left by a process that has ended is taken over.
+   same next leaf. A lock left by a process that has ended is taken over:
+   it is renamed aside first, and taken over only if what was renamed is
+   still that ended process's lock, so two runs that find the same stale
+   lock cannot both take it.
 
 The LMS code, [`src/lms.ts`](src/lms.ts), is checked against both test
 cases of RFC 8554 Appendix F (one of whose trees uses exactly this
@@ -278,20 +284,20 @@ used.
 
 ### Transactions (8, all confirmed on preview)
 
-The fee is what the chain charged, taken apart: "Execution" is the declared units at 0.0577 lovelace a memory unit and 0.0000721 a step, rounded up; "Size" is 44 lovelace a byte plus 155,381; "Reference scripts" is the rest, which is 15 lovelace a byte of the reference script the transaction uses. "Minimum fee" is the ledger's minimum for the signed vault spend as submitted; the fee paid was fixed before signing, from a draft with the longest counter datum, so it can be a few bytes' worth above it.
+The fee is what the chain charged, taken apart: "Execution" is the declared units at 0.0577 lovelace a memory unit and 0.0000721 a step, rounded up; "Size" is 44 lovelace a byte (of the copy that was signed) plus 155,381; "Reference scripts" is 15 lovelace a byte of the reference script the transaction uses, which for a vault spend is its minimum fee less those two, and for any other step the rest of the fee. "Minimum fee" is the ledger's minimum for the signed vault spend as submitted. The fee paid was fixed before signing, from a draft with the longest counter datum, so it can be a few bytes' worth above that minimum: "Above the minimum" is the difference.
 
-| Step | What it did | Leaf | Transaction | Size (bytes) | Fee (tADA) | Minimum fee | Execution | Size | Reference scripts |
-| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `publish` | published the vault as a reference script | – | [`2788de25…d214`](https://preview.cardanoscan.io/transaction/2788de258f78101e66da7a7354a0b11690dc7ef67321b00e89a6c05ec4a3d214) | 1,659 | 0.228377 | – | 0.000000 | 0.228377 | 0.000000 |
-| `lock` | locked 10 tADA at the vault as lock A, counter 0 | – | [`2ea7040f…1f53`](https://preview.cardanoscan.io/transaction/2ea7040f12757bdcd952829214990ed480fa4f7d95789dfadff23b684c2c1f53) | 319 | 0.169417 | – | 0.000000 | 0.169417 | 0.000000 |
-| `spend:1` | spent lock A: 1 tADA to the operator, the rest continues | 0 | [`679a5786…2eae`](https://preview.cardanoscan.io/transaction/679a578645dc71eb3037e4ccf8e9033c7365e10f83e8ce363c7e55e8fa092eae) | 3,042 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021133 |
-| `spend:2` | spent lock A again, from the output spend:1 made | 2 | [`deab77ec…2e47`](https://preview.cardanoscan.io/transaction/deab77eca679aba853bc0a6302235cbf12820008a285aebb3e8dbed36eac2e47) | 3,042 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021133 |
-| `spend:3` | spent lock A a third time | 3 | [`408d46ad…3522`](https://preview.cardanoscan.io/transaction/408d46adfdc383f98728d7dbd8ddfa7b11e7cf858995751eef9030c725a83522) | 3,039 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021133 |
-| `ahead:lock` | locked 5 tADA as lock B, its counter 8 past the signer's next leaf | – | [`046fd4e0…3931`](https://preview.cardanoscan.io/transaction/046fd4e0a2081ad386ca5cd7b0c2a1cf4a0a3923790b9117e5332ce918893931) | 319 | 0.169417 | – | 0.000000 | 0.169417 | 0.000000 |
-| `ahead:spend` | spent lock B at its counter's leaf, after the skip, to the operator | 12 | [`e8a55917…f026`](https://preview.cardanoscan.io/transaction/e8a55917cccbc4006618f51ccdecec6214a21aaa5f802581d3a3a3657368f026) | 3,002 | 0.402656 | 0.402568 | 0.093922 | 0.287601 | 0.021133 |
-| `close` | spent lock A's last output to the operator | 13 | [`5c63e2e8…41ca`](https://preview.cardanoscan.io/transaction/5c63e2e8521e60dbd12b9299fcf90db6f4d637a587b59599ff220631320b41ca) | 3,005 | 0.402656 | 0.402568 | 0.093922 | 0.287601 | 0.021133 |
+| Step | What it did | Leaf | Transaction | Size (bytes) | Fee (tADA) | Minimum fee | Execution | Size | Reference scripts | Above the minimum |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `publish` | published the vault as a reference script | – | [`2788de25…d214`](https://preview.cardanoscan.io/transaction/2788de258f78101e66da7a7354a0b11690dc7ef67321b00e89a6c05ec4a3d214) | 1,659 | 0.228377 | – | 0.000000 | 0.228377 | 0.000000 | – |
+| `lock` | locked 10 tADA at the vault as lock A, counter 0 | – | [`2ea7040f…1f53`](https://preview.cardanoscan.io/transaction/2ea7040f12757bdcd952829214990ed480fa4f7d95789dfadff23b684c2c1f53) | 319 | 0.169417 | – | 0.000000 | 0.169417 | 0.000000 | – |
+| `spend:1` | spent lock A: 1 tADA to the operator, the rest continues | 0 | [`679a5786…2eae`](https://preview.cardanoscan.io/transaction/679a578645dc71eb3037e4ccf8e9033c7365e10f83e8ce363c7e55e8fa092eae) | 3,042 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021045 | 0.000088 |
+| `spend:2` | spent lock A again, from the output spend:1 made | 2 | [`deab77ec…2e47`](https://preview.cardanoscan.io/transaction/deab77eca679aba853bc0a6302235cbf12820008a285aebb3e8dbed36eac2e47) | 3,042 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021045 | 0.000088 |
+| `spend:3` | spent lock A a third time | 3 | [`408d46ad…3522`](https://preview.cardanoscan.io/transaction/408d46adfdc383f98728d7dbd8ddfa7b11e7cf858995751eef9030c725a83522) | 3,039 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021045 | 0.000088 |
+| `ahead:lock` | locked 5 tADA as lock B, its counter 8 past the signer's next leaf | – | [`046fd4e0…3931`](https://preview.cardanoscan.io/transaction/046fd4e0a2081ad386ca5cd7b0c2a1cf4a0a3923790b9117e5332ce918893931) | 319 | 0.169417 | – | 0.000000 | 0.169417 | 0.000000 | – |
+| `ahead:spend` | spent lock B at its counter's leaf, after the skip, to the operator | 12 | [`e8a55917…f026`](https://preview.cardanoscan.io/transaction/e8a55917cccbc4006618f51ccdecec6214a21aaa5f802581d3a3a3657368f026) | 3,002 | 0.402656 | 0.402568 | 0.093922 | 0.287601 | 0.021045 | 0.000088 |
+| `close` | spent lock A's last output to the operator | 13 | [`5c63e2e8…41ca`](https://preview.cardanoscan.io/transaction/5c63e2e8521e60dbd12b9299fcf90db6f4d637a587b59599ff220631320b41ca) | 3,005 | 0.402656 | 0.402568 | 0.093922 | 0.287601 | 0.021045 | 0.000088 |
 
-Sizes are those of the chain's copies. 2 transactions are a few bytes smaller on chain than the copy the demo signed and submitted: `spend:3` (signed 3,042 bytes, on chain 3,039), `ahead:spend` (signed 3,005 bytes, on chain 3,002). The witness set was re-encoded between the submission endpoint and the chain; the body, the transaction hash and the signatures are the same, and the fee, computed for the larger copy, was still enough.
+Sizes are those of the chain's copies. 2 transactions differ in size, by a few bytes, from the copy the demo signed and submitted: `spend:3` (signed 3,042 bytes, on chain 3,039), `ahead:spend` (signed 3,005 bytes, on chain 3,002). The transaction hash is the same, so the body is the same. In the three cases seen so far, the chain's witness set lacks set tags (CBOR tag 258) that the signed copy had; where on the way it was re-encoded was not determined. The fee, computed for the signed copy, was accepted.
 
 ### Every vault spend
 
@@ -307,7 +313,7 @@ Sizes are those of the chain's copies. 2 transactions are a few bytes smaller on
 
 ### Leaves of the key (1,024 in all)
 
-Every leaf that signed, and what for, from the results file. Each signed one message.
+Every leaf the results file records, and what for: the leaf of each submitted transaction and of each refusal. Dry runs sign with the LMS key too and record nothing in the results file, so a leaf "not used by any recorded transaction or refusal" may still have been bound by a dry run; the signer's state, kept with the seed and not published, holds every leaf it bound.
 
 | Leaf | Signed for |
 | ---: | --- |
@@ -316,7 +322,7 @@ Every leaf that signed, and what for, from the results file. Each signed one mes
 | 2 | `spend:2` (submitted) |
 | 3 | `spend:3` (submitted) |
 | 4 | refusal `leaf-behind-counter` |
-| 5 to 11 | skipped: never signed with |
+| 5 to 11 | not used by any recorded transaction or refusal |
 | 12 | `ahead:spend` (submitted) |
 | 13 | `close` (submitted) |
 
@@ -398,7 +404,8 @@ distribution; the samples are in
   that runs scripts must offer collateral, and collateral must be an output
   locked by a key, not by a script. So each transaction here is also signed
   by the operator's ordinary Ed25519 key. The operator also paid for the
-  transactions that run no script (collateral, publishing, the two locks);
+  transactions that run no script (publishing and the two locks; the
+  collateral output was made before this run);
   the vault spends paid their fees out of the locks. The LMS signature
   decides who may spend the locks; it does not make the transaction free of
   Ed25519.
@@ -413,7 +420,8 @@ distribution; the samples are in
   refuses to start without its state, and refuses a state older than the
   results file, but a backup restored over a newer state with no results
   recorded since would not be caught. Keep it with the seed, and never
-  roll it back.
+  roll it back. `node demo.ts status` prints the signer's next leaf (public:
+  every signature carries its leaf), so it can be noted after each run.
 
 ## Check it yourself
 

@@ -105,7 +105,7 @@ function summary(r: Results, steps: StepRecord[]): string {
   const lines = [
     `The demo made ${count(steps.length)} transaction${steps.length === 1 ? '' : 's'} on preview, every one confirmed, for ${tada(fees)} tADA in fees.`,
     `On ${runs.every((x) => sameUnits(x.local, x.ogmios)) ? 'every' : 'not every'} script run the local evaluation and Ogmios gave the same units; ` +
-      `${steps.every((s) => s.resigns === 0) ? 'no signature was made twice' : 'some signature was made more than once'}.`,
+      `${steps.every((s) => s.resigns === 0) ? 'no transaction needed a second signature' : 'some transaction needed a second signature'}.`,
     `${count(r.refusals.length)[0].toUpperCase()}${count(r.refusals.length).slice(1)} tampered transaction${r.refusals.length === 1 ? ' was' : 's were'} refused` +
       `${r.refusals.every((f) => f.local === 'error' && f.ogmios.startsWith('Ogmios 3010')) ? ' by both evaluators' : ''} and never submitted.`,
     '',

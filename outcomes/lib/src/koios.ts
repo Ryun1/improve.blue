@@ -20,6 +20,8 @@ export const PREVIEW_SYSTEM_START = 1666656000;
 
 let fetcher: typeof fetch = (input, init) => fetch(input, init);
 let pollMs = 5000;
+/** The pause between tries of a call whose connection failed (at most the polling interval). */
+const RETRY_MS = 1000;
 let params: Promise<string> | undefined;
 
 /** Replaces fetch (undefined restores the real one) and the polling interval; clears the cached parameters. */
@@ -41,8 +43,9 @@ async function request(path: string, init: { body?: unknown; raw?: Uint8Array; r
     req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(init.body) };
   // A connection the server closed while the process was busy (signing can
   // hold it for seconds) fails the next call before any answer. Calls that
-  // change nothing are tried again; a submission is not, since it may have
-  // arrived.
+  // change nothing are tried again, after a pause (a second, or the polling
+  // interval if that is shorter, as in tests); a submission is not, since it
+  // may have arrived.
   const tries = path === '/submittx' ? 1 : 3;
   let res: Response | undefined;
   let text = '';
@@ -53,6 +56,7 @@ async function request(path: string, init: { body?: unknown; raw?: Uint8Array; r
       res = r;
     } catch (e) {
       if (attempt >= tries) throw e;
+      await new Promise((r) => setTimeout(r, Math.min(RETRY_MS, pollMs)));
     }
   }
   let json: any;

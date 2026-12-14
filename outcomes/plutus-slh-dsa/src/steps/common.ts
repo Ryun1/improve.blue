@@ -25,8 +25,8 @@ export type Env = BaseEnv & {
 /**
  * How settle treats this entry's transactions. The units of one SLH-DSA
  * verification change with the signature (the number of hash calls
- * varies: by up to 18% from a first draft to its final one in a study of
- * 200 keys at a 20% margin, and see the drift in results/headroom.json),
+ * varies: by up to 14.13% from a first draft to its final one, the largest
+ * drift in results/headroom.json, 200 keys for each kind of transaction),
  * and the signature changes with the fee, so the
  * verifier scripts are declared at the first draft's units plus 30%. Signing
  * is deterministic, so signing the same transaction again gives the same
