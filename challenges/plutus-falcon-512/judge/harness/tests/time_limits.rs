@@ -416,7 +416,7 @@ fn measure_the_baseline() {
         let mut worst = (0.0f64, 0usize, "");
         for (i, case) in cases.iter().enumerate() {
             let (started, cpu0) = (Instant::now(), cpu_secs());
-            let e = evaluate_cases(&base, None, &[case.args.clone()], &c, cap)
+            let e = evaluate_cases(&base, None, std::slice::from_ref(&case.args), &c, cap)
                 .unwrap()
                 .remove(0);
             let (took, cpu) = (started.elapsed(), cpu_secs() - cpu0);

@@ -492,11 +492,14 @@ fn twins_cover_the_regions() {
     }
 }
 
+/// A case's (pk, msg, sig), to find repeats.
+type Inputs<'a> = (&'a Vec<u8>, &'a Vec<u8>, &'a Vec<u8>);
+
 #[test]
 fn cases_are_pairwise_distinct() {
     for seed in 1..=3u64 {
         let cs = cases_of(seed);
-        let mut seen: HashMap<(&Vec<u8>, &Vec<u8>, &Vec<u8>), &str> = HashMap::new();
+        let mut seen: HashMap<Inputs, &str> = HashMap::new();
         for c in cs.iter() {
             if let Some(w) = seen.insert((&c.pk, &c.msg, &c.sig), &c.what) {
                 panic!("seed {seed}: {} repeats {w}", c.what);

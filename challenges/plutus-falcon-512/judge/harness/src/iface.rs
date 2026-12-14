@@ -111,6 +111,7 @@ use uplc_kit::watchdog::TimeLimits;
 ///   definitions are such bindings;
 /// - a loop consing onto a list (copied on every cons, n^2 time): 19.6 s at
 ///   a tenth of the cap.
+///
 /// The baseline itself: a valid case takes 2.03 s for 23% of the memory
 /// cap, 8.85 s scaled to the cap; its slowest per unit, the `encoding` cases
 /// refused while s2 is decoded, scale to 17.12 s (`encoding.mag_neg2048`).

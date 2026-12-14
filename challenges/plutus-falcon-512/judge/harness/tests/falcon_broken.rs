@@ -259,7 +259,7 @@ fn the_pinned_cases_are_the_designed_ones() {
 }
 
 #[test]
-#[ignore = "slow: about 35 valid cases per patch; run with --release -- --ignored"]
+#[ignore = "slow: about 35 cases per patch; run with --release -- --ignored"]
 fn verify_refuses_every_broken_program_where_the_classes_say() {
     let costs = mainnet().unwrap();
     let cases = iface::verify_cases(1);
