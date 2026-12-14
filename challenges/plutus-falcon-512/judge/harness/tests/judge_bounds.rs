@@ -72,7 +72,13 @@ fn real_judge(d: &Path) {
 /// one line holding one object, and unless the script left no temporary
 /// file behind.
 fn run(d: &Path, script: &str) -> (i32, Value) {
+    run_env(d, script, &[])
+}
+
+/// [`run`] with more environment variables.
+fn run_env(d: &Path, script: &str, env: &[(&str, &str)]) -> (i32, Value) {
     let o = Command::new(d.join(script))
+        .envs(env.iter().copied())
         .env("CB_SEED", "1")
         .env("TMPDIR", d.join("tmp"))
         .current_dir(d)
@@ -259,6 +265,41 @@ fn program_hex(d: &Path, name: &str, body: &str) -> String {
         String::from_utf8_lossy(&o.stdout)
     );
     std::fs::read_to_string(out).unwrap()
+}
+
+/// A candidate slower than the time limits gets the watchdog's verdict
+/// through the scripts, the candidate's failure (exit 1), not a crash or an
+/// infra error: verify names the verify case, bench the workload case (the
+/// reference, a program that returns True, passes first). The limits are
+/// shrunk to a 300 ms case through `UPLC_KIT_TEST_LIMITS_MS`, which only a
+/// debug build reads (`watchdog::limits_for_this_build`): a release build
+/// skips this test. `a_looping_wrapper_cases_trips_before_the_first_wrapper_case`
+/// pins bench's every trip message.
+#[test]
+fn a_candidate_past_the_time_limit_gets_a_time_limit_verdict() {
+    if !cfg!(debug_assertions) {
+        eprintln!("skipped: a release build ignores UPLC_KIT_TEST_LIMITS_MS");
+        return;
+    }
+    let _serial = serial();
+    let d = challenge("time-limit");
+    real_judge(&d);
+    let omega = program_hex(&d, "omega", "(lam c [(lam x [x x]) (lam x [x x])])");
+    let truth = program_hex(&d, "truth", "(lam c (con bool True))");
+    std::fs::write(d.join("candidate/program.flat.hex"), omega).unwrap();
+    std::fs::write(d.join("reference/program.flat.hex"), truth).unwrap();
+    let limits = [("UPLC_KIT_TEST_LIMITS_MS", "300,600000")];
+    assert_eq!(
+        run_env(&d, "verifier/run", &limits),
+        (
+            1,
+            json!({"ok": false, "detail": "time limit exceeded at official[0]"})
+        )
+    );
+    assert_eq!(
+        run_env(&d, "bench/run", &limits),
+        (1, json!({"error": "time limit exceeded at workload[0]"}))
+    );
 }
 
 /// A constructor doubled `k` times: about 240 bytes of flat for k = 30, a

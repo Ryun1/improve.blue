@@ -1,7 +1,9 @@
-//! How long the slowest legitimate case takes: loops that run until the
-//! evaluation cap stops them, each doing a different kind of cheap work. The
-//! harness's wall-clock limits (`uplc_kit::watchdog`) are chosen from these
-//! and from the baseline's own cases (`measure_the_baseline`). Both report
+//! The harness's wall-clock limits (`uplc_kit::watchdog`, `iface::TIME_LIMITS`)
+//! against the job they run in and the baseline's measured times
+//! (`the_limits_fit_the_job_and_cover_the_baseline`), and the measurements
+//! behind them: the baseline case by case (`measure_the_baseline`), and loops
+//! that run until the evaluation cap stops them, each doing a different kind
+//! of work, which show that the budget does not bound real time. Both report
 //! CPU time (user + sys of this process) as well as wall time: the machine
 //! they were measured on is shared, and its wall time follows its load.
 //! Run in release, by hand, one test at a time:
@@ -474,35 +476,88 @@ fn measure_the_baseline() {
     }
 }
 
-/// The slowest honest case at the evaluation cap on the maker's Mac (Apple Silicon, release build),
-/// in milliseconds of CPU time: the largest of the baseline's cases scaled to the cap by the resource
-/// it would exhaust first, 17.12 s (`encoding.mag_neg2048`, refused while s2 is decoded; 17.87 s in an
-/// earlier run), rounded up. A valid case scaled to the memory cap takes 8.85 s. Of the loops above,
-/// the builtins (the bitwise and conversion ones included) take at most 1.9 s at the cap; slower are
-/// `unListData` of a 512-element Data list (13.5 s) and applications under deep environments, which
-/// uplc copies on every application (12.1 s under 300 bindings, 52 to 67 s under 1,000): a program
-/// with a much deeper environment than the baseline's is not bounded by this, only by the per-case
-/// limit (see `iface::TIME_LIMITS`).
-const T_CAP_MS: u64 = 18_000;
+// What the limits are sized for: the baseline on a runner, with a margin, inside `cb`'s limit on a
+// run and the Submission score job. Not a bound on every correct program at the cap: the budget does
+// not bound real time (the loops above, and the comment on `iface::TIME_LIMITS`).
 
-/// The limits leave verify and each bench phase at least 2.5 times the laptop time of a run in which
-/// every case sits at the cap (a 2-vCPU runner is taken to be 2 times slower, the rest is slack), and
-/// one case at least 3 times a case's time at the cap.
+/// `cb` stops any verify or score run after this long (counted as infra).
+const CB_RUN_LIMIT_S: f64 = 3_600.0;
+/// The Submission score job's timeout (`.github/workflows/submission.yml`, `timeout-minutes: 45`),
+/// which also holds the build; verify and bench together get at most 85% of it.
+const SUBMISSION_JOB_S: f64 = 2_700.0;
+const JOB_SHARE: f64 = 0.85;
+/// A 2-vCPU GitHub runner, taken as this many times slower than the maker's Mac.
+const RUNNER_SLOWDOWN: f64 = 2.0;
+/// The baseline on a runner uses at most this share of each total.
+const BASELINE_SHARE: f64 = 0.40;
+
+// The baseline, in CPU seconds (user + sys) on the maker's Mac (Apple Silicon, release build):
+/// `CB_SEED=1 ./verifier/run` under `/usr/bin/time -l`: 178.07 user + 0.72 sys, the 99 cases built
+/// and evaluated (the evaluations alone: 146 s, `measure_the_baseline`).
+const BASELINE_VERIFY_CPU_S: f64 = 178.8;
+/// One bench workload phase, 32 cases: the larger of the two `measure_the_baseline` runs on the
+/// workload of seed 1000 (65.7 s and 65.0 s; seed 1: 65.2 s and 64.9 s).
+const BASELINE_BENCH_PHASE_CPU_S: f64 = 65.7;
+/// The wrapper phase, 4 wrapped cases: `falcon_wrapper::baseline_in_wrapper`'s 8 wrapped evaluations
+/// took 24.4 s of wall time under load, 3.05 s each (a bound on their CPU time).
+const BASELINE_WRAPPER_PHASE_CPU_S: f64 = 4.0 * 3.05;
+/// The baseline's slowest single case at its true cost: 2.35 s (`mutation`, verify seed 1;
+/// `length.len=4096` 2.26 s and 2.27 s), `measure_the_baseline`.
+const BASELINE_SLOWEST_CASE_CPU_S: f64 = 2.35;
+
+/// The limits fit inside `cb`'s limit and the Submission score job, leave the baseline on a runner a
+/// margin in every run and phase, and give its slowest case at least three times its runner time.
 #[test]
-fn the_limits_cover_a_run_of_cap_cases() {
-    use harness::iface::{self, CLASSES, WORKLOAD_CASES};
-    use std::time::Duration;
-    let t_cap = Duration::from_millis(T_CAP_MS);
+fn the_limits_fit_the_job_and_cover_the_baseline() {
+    use harness::iface::{self, CLASSES, WORKLOAD_CASES, WRAPPER_CASES};
     let cases: usize = CLASSES.iter().map(|(_, n)| n).sum();
     assert_eq!(cases, 99);
-    for (what, n) in [("verify", cases), ("a bench phase", WORKLOAD_CASES)] {
-        let l = iface::TIME_LIMITS.for_cases(n);
+    let total = |n: usize| iface::TIME_LIMITS.for_cases(n).total.as_secs_f64();
+    let case = iface::TIME_LIMITS.for_cases(cases).case.as_secs_f64();
+    // `verify`'s one run; `bench/run`'s three phases, each with its own total: the reference's
+    // workload, the candidate's workload, then the wrapper's cases.
+    let verify = total(cases);
+    let bench_phases = [
+        (
+            "the reference's workload",
+            total(WORKLOAD_CASES),
+            BASELINE_BENCH_PHASE_CPU_S,
+        ),
+        (
+            "the candidate's workload",
+            total(WORKLOAD_CASES),
+            BASELINE_BENCH_PHASE_CPU_S,
+        ),
+        (
+            "the wrapper's cases",
+            total(WRAPPER_CASES),
+            BASELINE_WRAPPER_PHASE_CPU_S,
+        ),
+    ];
+    let bench: f64 = bench_phases.iter().map(|(_, t, _)| t).sum();
+    // (a) Inside `cb`'s limit on a run, and verify plus bench inside 85% of the job.
+    assert!(verify <= CB_RUN_LIMIT_S, "verify's total {verify} s");
+    assert!(bench <= CB_RUN_LIMIT_S, "bench's totals {bench} s");
+    assert!(
+        verify + bench <= JOB_SHARE * SUBMISSION_JOB_S,
+        "verify {verify} s + bench {bench} s > {} s",
+        JOB_SHARE * SUBMISSION_JOB_S
+    );
+    // (b) The baseline on a runner uses at most 40% of each total.
+    for (what, limit, cpu) in
+        std::iter::once(("verify", verify, BASELINE_VERIFY_CPU_S)).chain(bench_phases)
+    {
+        let used = RUNNER_SLOWDOWN * cpu;
         assert!(
-            t_cap.mul_f64(2.5 * n as f64) <= l.total,
-            "{what}: {n} cases at the cap take {:?} here, the limit is {:?}",
-            t_cap * n as u32,
-            l.total
+            used <= BASELINE_SHARE * limit,
+            "{what}: the baseline takes about {used} s on a runner, {:.0}% of {limit} s",
+            100.0 * used / limit
         );
-        assert!(3 * t_cap <= l.case, "{what}: a case's limit {:?}", l.case);
     }
+    // (c) A case's limit is at least 3 x the baseline's slowest case on a runner.
+    let slowest = RUNNER_SLOWDOWN * BASELINE_SLOWEST_CASE_CPU_S;
+    assert!(
+        3.0 * slowest <= case,
+        "a case's limit {case} s, the slowest case {slowest} s"
+    );
 }

@@ -76,76 +76,58 @@ use uplc_kit::data;
 use uplc_kit::watchdog::TimeLimits;
 
 /// The wall-clock limits of `verify` and `bench`: 90 s per case, and in
-/// total 120 s + 44 s per case (`uplc_kit::watchdog`), for `verify`'s run
+/// total 120 s + 9 s per case (`uplc_kit::watchdog`), for `verify`'s run
 /// and for each of `bench`'s phases (reference, candidate, then the
-/// wrapper's).
+/// wrapper's). plutus-ml-dsa-44's values.
 ///
-/// For plutus-falcon-512: verify (99 cases) has 120 + 99 x 44 = 4,476 s,
-/// each bench scoring phase (32 cases) 120 + 32 x 44 = 1,528 s, and the
-/// wrapper's phase (4 cases) 296 s: 3,352 s for bench. Verify's total is
-/// over `cb`'s 3,600 s per run, and both are over the 45-minute Submission
-/// score job (2,700 s, the build included): a candidate slow enough to need
-/// them is cut off by `cb` or the job, as infra, before the judge's own
-/// message (below).
+/// **What they are sized for.** The baseline with a margin, inside `cb`'s
+/// 3,600 s per run and the 45-minute Submission score job (2,700 s, the
+/// build included). Verify (99 cases) has 120 + 99 x 9 = 1,011 s; `bench/run`
+/// runs three phases, the reference's workload and the candidate's (32
+/// cases, 408 s each) and the wrapper's (4 cases, 156 s): 972 s. Together
+/// 1,983 s, 73% of the job. The baseline, measured in CPU seconds (user +
+/// sys) on the maker's Mac (Apple Silicon, release build) and taken as 2 x
+/// slower on a 2-vCPU runner: verify 2 x 178.8 s = 358 s (35% of 1,011 s), a
+/// workload phase 2 x 65.7 s = 131 s (32% of 408 s), the wrapper's about 2 x
+/// 12 s (16% of 156 s); its slowest case 2.35 s, 4.7 s on a runner, against
+/// 90 s a case. `tests/time_limits.rs`
+/// (`the_limits_fit_the_job_and_cover_the_baseline`) checks all of this.
 ///
-/// Measured on the maker's Mac (Apple Silicon, release build), in CPU
-/// seconds (user + sys; the machine is shared, and its wall time follows
-/// its load), by `tests/time_limits.rs` (`measure_the_baseline`,
-/// `measure_loops_that_run_to_the_cap`). The evaluation cap is 100 x a
-/// transaction's (1e12 steps, 1.65e9 memory).
+/// **The budget does not bound real time.** The evaluation cap is 100 x a
+/// transaction's (1e12 steps, 1.65e9 memory), and the time a program takes
+/// per unit of it varies about 60-fold (`tests/time_limits.rs`, CPU seconds
+/// to the cap on the Mac):
+/// - loops over the builtins, the bitwise and conversion ones included
+///   (`xorByteString`, `rotateByteString`, `integerToByteString`,
+///   `byteStringToInteger`, `sliceByteString`, ...), integer division on
+///   NTT-sized and 1,600-bit integers, and walks over a 512-element list:
+///   0.2 to 1.9 s;
+/// - `unListData` of a 512-element Data list, which converts the whole list
+///   and is charged as constant: 13.5 s;
+/// - an application under k enclosing bindings, because the evaluator copies
+///   the environment on every application (`Rc::make_mut` on a shared
+///   `Rc<Vec<Value>>`) and charges one step: 2.5 s under 30, 5.1 s under
+///   100, 12.1 s under 300, 52 to 67 s under 1,000. An Aiken program's
+///   definitions are such bindings;
+/// - a loop consing onto a list (copied on every cons, n^2 time): 19.6 s at
+///   a tenth of the cap.
+/// The baseline itself: a valid case takes 2.03 s for 23% of the memory
+/// cap, 8.85 s scaled to the cap; its slowest per unit, the `encoding` cases
+/// refused while s2 is decoded, scale to 17.12 s (`encoding.mag_neg2048`).
 ///
-/// The baseline: a valid case takes t = 2.03 s (the 33 valid verify cases
-/// of seed 1 and the workload cases of seeds 1 and 1000). Per case, the
-/// largest over the 99 verify cases of seed 1 is 1.554e11 steps (15.5% of
-/// the cap) and 4.655e8 memory (28.2%), both `length.len=4096`; over the
-/// workloads it is 1.305e11 steps (13.0%) and 3.975e8 memory (24.1%), the
-/// mean 3.79e8 (23%). Memory binds, so a valid case scaled to the cap takes
-/// 2.03 x 1.65 / 0.3793 = 8.85 s. Not every part of the program is as fast
-/// per unit: the `encoding` cases, refused while s2 is decoded, take 1.1 to
-/// 1.3 s for 6 to 7.4% of the memory cap, and the largest of any case's
-/// time scaled to the cap by the resource it would exhaust first is 17.12 s
-/// (`encoding.mag_neg2048`; 17.87 s in a run on an earlier version of the
-/// cases). A correct program that spends its budget the way the baseline
-/// decodes takes that long at the cap: t_cap = 18 s (`tests/time_limits.rs`
-/// pins it).
-///
-/// Loops that run to the cap: the cheap builtins, the bitwise and
-/// conversion builtins on a 200-byte keccak state and on the 666- and
-/// 897-byte signature and key (`xorByteString`, `andByteString`,
-/// `complementByteString`, `rotateByteString`, `shiftByteString`,
-/// `integerToByteString`, `byteStringToInteger`, `replicateByte`,
-/// `sliceByteString` and others), `quotientInteger`, `remainderInteger` and
-/// `modInteger` on NTT-sized and 1,600-bit integers, and walks over a
-/// 512-element list all take 0.2 to 1.9 s. Two kinds are slower, because
-/// uplc does work the cost model charges as constant:
-/// - `unListData` of a 512-element Data list, which converts the whole
-///   list: 13.5 s at the cap;
-/// - an application inside k enclosing bindings, where uplc copies the
-///   environment (`Rc::make_mut`) on every application: omega takes 1.0 s
-///   at the cap with none, 2.5 s under 30, 5.1 s under 100, 12.1 s under
-///   300 and about 52 to 67 s under 1,000. An Aiken program's definitions
-///   are such bindings, which is why the baseline is slower per unit than
-///   any builtin loop, and a program with more of them is slower still.
-/// So t_cap bounds programs like the baseline, not every program: a correct
-/// candidate with a much deeper environment can take longer than 18 s a
-/// case at the cap, and only the per-case limit stops it. A loop consing
-/// onto a list (uplc copies the list on every cons, so n conses take n^2
-/// time: 19.6 s at a tenth of the cap) is the same.
-///
-/// The rule (plutus-ml-dsa-44's): the total is at least 2.5 x (cases x
-/// t_cap) on this Mac, a 2-vCPU GitHub runner being taken as 2 x slower with
-/// the rest as slack: verify 2.5 x 99 x 18 = 4,455 s <= 4,476 s, a bench
-/// phase 2.5 x 32 x 18 = 1,440 s <= 1,528 s, and the per-case limit is at
-/// least 3 x t_cap = 54 s and is 90 s. On a runner a run of 99 cases at the
-/// cap the slow way takes about 2 x 99 x 18 = 3,564 s, 32 about 1,152 s.
-///
-/// What cuts a run off first is then `cb` and the job, not these limits. On
-/// a runner taken as 2 x slower, the 45-minute Submission job (verify, then
-/// bench's 2 x 32 + 4 evaluations, plus the build) runs out when every case
-/// uses about 85 to 90% of the cap the way the baseline's valid cases spend
-/// it (2 x 167 x 8.85 s x 0.9 = 2,660 s), or about 45% of it the way the
-/// baseline decodes. The baseline itself uses 23 to 28% and is far from
-/// either.
+/// **So a correct program much slower in real time than the baseline is
+/// cut off by the watchdog** and refused with a time-limit verdict (`time
+/// limit exceeded at <class>[i]` from verify, `time limit exceeded at
+/// workload[i]` from bench), never a job timeout. In round numbers that is
+/// a program about 3 x slower than the baseline over a whole run (1,011 s
+/// against the baseline's 358 s on a runner for verify, 408 s against 131 s
+/// for a workload phase), or 20 x slower on one case (90 s against 4.7 s).
+/// A program spending its budget the baseline's way runs out of time at
+/// about 55 to 60% of the cap on every case (8.85 s at the cap on the Mac,
+/// 17.7 s on a runner: 1,011 s / (99 x 17.7 s) = 58%); one spending it the
+/// way the baseline decodes, at about 30%. A program that reaches the cap
+/// is refused as out of budget at its first such case: verify and bench
+/// stop at a candidate's first wrong result.
 ///
 /// Runs of the baseline (`/usr/bin/time -l`): `verifier/run` with CB_SEED=1
 /// took 178.8 s of CPU (200.1 s of wall time), of which about 146 s is the
@@ -155,7 +137,7 @@ use uplc_kit::watchdog::TimeLimits;
 pub const TIME_LIMITS: TimeLimits = TimeLimits {
     case: Duration::from_secs(90),
     base: Duration::from_secs(120),
-    per_case: Duration::from_secs(44),
+    per_case: Duration::from_secs(9),
 };
 
 /// The contract in one sentence (see the module doc), for messages and the
