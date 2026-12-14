@@ -286,10 +286,12 @@ The fee is what the chain charged, taken apart: "Execution" is the declared unit
 | `lock` | locked 10 tADA at the vault as lock A, counter 0 | – | [`2ea7040f…1f53`](https://preview.cardanoscan.io/transaction/2ea7040f12757bdcd952829214990ed480fa4f7d95789dfadff23b684c2c1f53) | 319 | 0.169417 | – | 0.000000 | 0.169417 | 0.000000 |
 | `spend:1` | spent lock A: 1 tADA to the operator, the rest continues | 0 | [`679a5786…2eae`](https://preview.cardanoscan.io/transaction/679a578645dc71eb3037e4ccf8e9033c7365e10f83e8ce363c7e55e8fa092eae) | 3,042 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021133 |
 | `spend:2` | spent lock A again, from the output spend:1 made | 2 | [`deab77ec…2e47`](https://preview.cardanoscan.io/transaction/deab77eca679aba853bc0a6302235cbf12820008a285aebb3e8dbed36eac2e47) | 3,042 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021133 |
-| `spend:3` | spent lock A a third time | 3 | [`408d46ad…3522`](https://preview.cardanoscan.io/transaction/408d46adfdc383f98728d7dbd8ddfa7b11e7cf858995751eef9030c725a83522) | 3,042 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021133 |
+| `spend:3` | spent lock A a third time | 3 | [`408d46ad…3522`](https://preview.cardanoscan.io/transaction/408d46adfdc383f98728d7dbd8ddfa7b11e7cf858995751eef9030c725a83522) | 3,039 | 0.404284 | 0.404196 | 0.093922 | 0.289229 | 0.021133 |
 | `ahead:lock` | locked 5 tADA as lock B, its counter 8 past the signer's next leaf | – | [`046fd4e0…3931`](https://preview.cardanoscan.io/transaction/046fd4e0a2081ad386ca5cd7b0c2a1cf4a0a3923790b9117e5332ce918893931) | 319 | 0.169417 | – | 0.000000 | 0.169417 | 0.000000 |
-| `ahead:spend` | spent lock B at its counter's leaf, after the skip, to the operator | 12 | [`e8a55917…f026`](https://preview.cardanoscan.io/transaction/e8a55917cccbc4006618f51ccdecec6214a21aaa5f802581d3a3a3657368f026) | 3,005 | 0.402656 | 0.402568 | 0.093922 | 0.287601 | 0.021133 |
+| `ahead:spend` | spent lock B at its counter's leaf, after the skip, to the operator | 12 | [`e8a55917…f026`](https://preview.cardanoscan.io/transaction/e8a55917cccbc4006618f51ccdecec6214a21aaa5f802581d3a3a3657368f026) | 3,002 | 0.402656 | 0.402568 | 0.093922 | 0.287601 | 0.021133 |
 | `close` | spent lock A's last output to the operator | 13 | [`5c63e2e8…41ca`](https://preview.cardanoscan.io/transaction/5c63e2e8521e60dbd12b9299fcf90db6f4d637a587b59599ff220631320b41ca) | 3,005 | 0.402656 | 0.402568 | 0.093922 | 0.287601 | 0.021133 |
+
+Sizes are those of the chain's copies. 2 transactions are a few bytes smaller on chain than the copy the demo signed and submitted: `spend:3` (signed 3,042 bytes, on chain 3,039), `ahead:spend` (signed 3,005 bytes, on chain 3,002). The witness set was re-encoded between the submission endpoint and the chain; the body, the transaction hash and the signatures are the same, and the fee, computed for the larger copy, was still enough.
 
 ### Every vault spend
 

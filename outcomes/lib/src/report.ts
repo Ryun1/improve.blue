@@ -22,10 +22,10 @@ export function sizeFee(bytes: number): bigint {
   return FEE_PER_BYTE * BigInt(bytes) + FEE_FIXED;
 }
 
-/** A fee taken apart: execution (declared units), size, and the rest, which is the reference scripts' fee. */
+/** A fee taken apart: execution (declared units), size (of the copy that was signed, which is the one the fee was computed for), and the rest, which is the reference scripts' fee. */
 export function feeParts(s: StepRecord): { exec: bigint; size: bigint; refScripts: bigint } {
   const exec = execFee(s.scripts.map((x) => x.declared));
-  const size = sizeFee(s.bytes);
+  const size = sizeFee(s.signedBytes ?? s.bytes);
   return { exec, size, refScripts: BigInt(s.fee) - exec - size };
 }
 
@@ -94,4 +94,15 @@ export function writeOrCheck(readme: string, block: string, args: string[]): num
   if (next !== doc) writeFileSync(readme, next);
   console.log(next === doc ? 'README.md unchanged' : 'README.md updated');
   return 0;
+}
+
+/**
+ * A paragraph for a report whose results hold transactions that are smaller
+ * on chain than the copy the demo signed ('' when there are none).
+ */
+export function reencodedNote(steps: { step: string; bytes: number; signedBytes?: number }[]): string {
+  const changed = steps.filter((s) => s.signedBytes !== undefined && s.signedBytes !== s.bytes);
+  if (changed.length === 0) return '';
+  const list = changed.map((s) => `\`${s.step}\` (signed ${int(s.signedBytes!)} bytes, on chain ${int(s.bytes)})`).join(', ');
+  return `Sizes are those of the chain's copies. ${changed.length === 1 ? 'One transaction is' : `${changed.length} transactions are`} a few bytes smaller on chain than the copy the demo signed and submitted: ${list}. The witness set was re-encoded between the submission endpoint and the chain; the body, the transaction hash and the signatures are the same, and the fee, computed for the larger copy, was still enough.`;
 }

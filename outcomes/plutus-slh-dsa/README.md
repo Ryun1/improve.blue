@@ -224,7 +224,7 @@ The fee is what the chain charged, taken apart: "Execution" is the declared unit
 
 | Step | What it did | Transaction | Size (bytes) | Fee (tADA) | Execution | Size | Reference scripts | Re-signs |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `publish:register` | registered account-verify's stake credential (its certifying branch ran) | [`c700d5ec…9e75`](https://preview.cardanoscan.io/transaction/c700d5eca463bd6c008875e9264d23d1c000909eaa3a77a0b0761be9607b9e75) | 2,875 | 0.290432 | 0.008551 | 0.281881 | 0.000000 | 0 |
+| `publish:register` | registered account-verify's stake credential (its certifying branch ran) | [`c700d5ec…9e75`](https://preview.cardanoscan.io/transaction/c700d5eca463bd6c008875e9264d23d1c000909eaa3a77a0b0761be9607b9e75) | 2,869 | 0.290432 | 0.008551 | 0.281881 | 0.000000 | 0 |
 | `publish:vault-ref` | published the vault as a reference script | [`ebab6785…832c`](https://preview.cardanoscan.io/transaction/ebab6785658b1e98a189880c966b2556be6c2304d161ea374467a1f24645832c) | 2,757 | 0.276689 | 0.000000 | 0.276689 | 0.000000 | 0 |
 | `publish:account-refs` | published account-verify and account-spend as reference scripts | [`9d32ff6a…d2e3`](https://preview.cardanoscan.io/transaction/9d32ff6adead968857fec2f382c415a980b2b6aff3892fbfbcd8fa806317d2e3) | 2,978 | 0.286413 | 0.000000 | 0.286413 | 0.000000 | 0 |
 | `vault:lock` | locked 10 tADA twice at the vault, datum the SLH-DSA public key | [`6518c963…c84e`](https://preview.cardanoscan.io/transaction/6518c9636b996fe024e2a47b6617018c9ddaf442dfbb93796d9de0fd0fcbc84e) | 366 | 0.171485 | 0.000000 | 0.171485 | 0.000000 | 0 |
@@ -233,6 +233,8 @@ The fee is what the chain charged, taken apart: "Execution" is the declared unit
 | `vault:spend-2` | spent the second locked output with its own signature | [`d4bed574…5976`](https://preview.cardanoscan.io/transaction/d4bed574899e143b4b760fd911c6a47f385276309dfce420c520ec48254a5976) | 8,440 | 0.956437 | 0.392181 | 0.526741 | 0.037515 | 0 |
 | `account:spend` | spent all three with one SLH-DSA signature | [`504a9eda…53a6`](https://preview.cardanoscan.io/transaction/504a9eda8373f86382db5c8c3be7ffeef2c8cc7897dd67d52423c98f963d53a6) | 8,660 | 0.989264 | 0.412733 | 0.536421 | 0.040110 | 0 |
 | `mint:token` | minted one `SLH-DSA-128s` token under the key's own policy | [`8c92c14f…445a`](https://preview.cardanoscan.io/transaction/8c92c14f4b91866299ccc80f97587a8259b4cb801f928652a475258fceea445a) | 8,832 | 0.977861 | 0.396027 | 0.543989 | 0.037845 | 0 |
+
+Sizes are those of the chain's copies. One transaction is a few bytes smaller on chain than the copy the demo signed and submitted: `publish:register` (signed 2,875 bytes, on chain 2,869). The witness set was re-encoded between the submission endpoint and the chain; the body, the transaction hash and the signatures are the same, and the fee, computed for the larger copy, was still enough.
 
 ### Every script run
 

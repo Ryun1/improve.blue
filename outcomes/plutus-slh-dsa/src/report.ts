@@ -14,22 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from '../../lib/src/entry.ts';
 import { fromHex } from '../../lib/src/hex.ts';
 import type { Units } from '../../lib/src/judge.ts';
-import {
-  BEGIN,
-  END,
-  addressLink,
-  execFee,
-  feeParts,
-  int,
-  ogmiosBrief,
-  pct,
-  short,
-  table,
-  tada,
-  tadaOf,
-  txLink,
-  writeOrCheck,
-} from '../../lib/src/report.ts';
+import { addressLink, BEGIN, END, execFee, feeParts, int, ogmiosBrief, pct, reencodedNote, short, table, tada, tadaOf, txLink, writeOrCheck } from '../../lib/src/report.ts';
 import { explorerLink, parseResults, type Results, type ScriptEntry, type StepRecord } from '../../lib/src/results.ts';
 import { rewardAddress, scriptAddress } from '../../lib/src/wallet.ts';
 import { ENTRY } from './entry.ts';
@@ -289,6 +274,7 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord, bui
           'The fee is what the chain charged, taken apart: "Execution" is the declared units at 0.0577 lovelace a memory unit and 0.0000721 a step, rounded up; "Size" is 44 lovelace a byte plus 155,381; "Reference scripts" is the rest, which is 15 lovelace a byte of the reference scripts the transaction uses.',
           '',
           stepsTable(steps),
+          ...(reencodedNote(steps) === '' ? [] : ['', reencodedNote(steps)]),
         ].join('\n')
       : none('each transaction, its size and its fee taken apart are listed here'),
     '',

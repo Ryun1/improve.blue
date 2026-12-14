@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from '../../lib/src/entry.ts';
 import { fromHex } from '../../lib/src/hex.ts';
 import type { Units } from '../../lib/src/judge.ts';
-import { BEGIN, END, addressLink, execFee, feeParts, int, ogmiosBrief, pct, short, table, tada, tadaOf, txLink, writeOrCheck } from '../../lib/src/report.ts';
+import { BEGIN, END, addressLink, execFee, feeParts, int, ogmiosBrief, pct, reencodedNote, short, table, tada, tadaOf, txLink, writeOrCheck } from '../../lib/src/report.ts';
 import { explorerLink, parseResults, type Results, type StepRecord } from '../../lib/src/results.ts';
 import { scriptAddress } from '../../lib/src/wallet.ts';
 import { ENTRY } from './entry.ts';
@@ -207,6 +207,7 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord): st
           '',
           stepsTable(steps),
           '',
+          ...(reencodedNote(steps) === '' ? [] : [reencodedNote(steps), '']),
           '### Every vault spend',
           '',
           `"Used" is what evaluation of the exact submitted transaction reported: the judge's evaluator on the demo's model of the script context ("local") and the ledger's evaluator through Ogmios. "Declared" is what the transaction carries and pays for: the bound in \`results/headroom.json\`, the same for every spend, fixed before the fee and the signature.`,

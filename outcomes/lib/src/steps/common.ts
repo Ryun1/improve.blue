@@ -123,7 +123,7 @@ export async function begin<E extends Env>(env: E, step: string, refreshHeader?:
     const onChain = await env.chain.txOnChain(rec.txHash);
     if (onChain !== null) {
       if (!env.submit) throw new Stop(`${rec.step} (${rec.txHash}) is on chain at slot ${onChain.slot} but recorded as pending: run with --submit to record it`, 1);
-      confirm(rec.txHash, onChain.slot, onChain.declared, onChain.fee);
+      confirm(rec.txHash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
       env.log(`${rec.step}: the pending ${rec.txHash} is on chain at slot ${onChain.slot}; recorded as confirmed`);
     } else if (slot > rec.validToSlot + CLEAR_AFTER_SLOTS) {
       if (!env.submit) throw new Stop(`${rec.step} (${rec.txHash}) never reached the chain and has expired: run with --submit to clear its record`, 1);
@@ -202,7 +202,7 @@ export async function runTx(env: Env, step: string, makeDraft: () => Promise<Dra
   if (hash !== s.txId) throw new Error(`${step}: Koios returned hash ${hash} for transaction ${s.txId}`);
   env.log(`${step}: submitted ${hash}; waiting for it on chain`);
   const onChain = await env.chain.awaitTx(hash);
-  confirm(hash, onChain.slot, onChain.declared, onChain.fee);
+  confirm(hash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
   env.log(`${step}: confirmed at slot ${onChain.slot}, ${onChain.bytes} bytes: ${explorerLink(hash)}`);
   const spent = s.plan.inputs.filter((i) => i.utxo.address === env.operator).map((i) => refText(i.utxo));
   if (spent.length > 0) await env.chain.awaitSpent(env.operator, spent);

@@ -108,3 +108,18 @@ test('setHeader refuses to rewrite a header of another operator or another ML-DS
   assert.throws(() => setHeader(header('addr_test1wrsdfl30h7whgl3hupl9s2z5vedy3v3mx9ge9r6fserlz9sn945yz', a)), /record of another run \(operator addr_test1vq037q/);
   assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS!, 'utf8'), before);
 });
+
+test("confirm records the size of the chain's copy, and keeps the signed size only when they differ", () => {
+  recordPending(record());
+  const signed = load().steps[0].bytes;
+  const units = [{ purpose: 'spend' as const, index: 0, units: { mem: 15_979_500, cpu: 9_055_050_000 } }];
+  confirm(HASH, 4242, units, 2_100_000n, signed);
+  assert.equal(load().steps[0].bytes, signed);
+  assert.equal(load().steps[0].signedBytes, undefined);
+  confirm(HASH, 4242, units, 2_100_000n, signed - 3);
+  assert.equal(load().steps[0].bytes, signed - 3);
+  assert.equal(load().steps[0].signedBytes, signed);
+  confirm(HASH, 4242, units, 2_100_000n, signed - 3);
+  assert.equal(load().steps[0].bytes, signed - 3);
+  assert.equal(load().steps[0].signedBytes, signed);
+});

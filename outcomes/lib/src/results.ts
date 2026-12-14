@@ -23,7 +23,8 @@ export type StepRecord = {
   slot?: number;
   validToSlot: number; // a pending record absent from the chain after this slot never will be on it
   fee: string;
-  bytes: number; // signed, as the ledger counts it
+  bytes: number; // signed, as the ledger counts it; the chain's copy once confirmed
+  signedBytes?: number; // only when the chain's copy differs in size from the one that was signed
   scripts: Settled['scripts'];
   resigns: number;
   marginBips: number;
@@ -141,7 +142,15 @@ export function recordPending(rec: StepRecord): void {
 }
 
 /** Marks a pending transaction confirmed, after checking that its fee and declared units on chain are the ones recorded. */
-export function confirm(txHash: string, slot: number, declared: Evaluated[], fee: bigint): void {
+/**
+ * Marks a recorded transaction confirmed, after checking the fee and the
+ * declared units the chain has against the record. With `bytes` (the size
+ * of the chain's copy): if it differs from the size of the copy that was
+ * signed and submitted, `bytes` becomes the chain's and `signedBytes` keeps
+ * the signed copy's. That happens when the witness set is re-encoded on the
+ * way to the chain: the body, the hash and the signatures are unchanged.
+ */
+export function confirm(txHash: string, slot: number, declared: Evaluated[], fee: bigint, bytes?: number): void {
   update((r) => {
     const rec = r.steps.find((s) => s.txHash === txHash);
     if (rec === undefined) throw new Error(`no record of transaction ${txHash}`);
@@ -152,6 +161,10 @@ export function confirm(txHash: string, slot: number, declared: Evaluated[], fee
       throw new Error(`${rec.step} (${txHash}) declares [${onChain.join('; ')}] on chain, but [${recorded.join('; ')}] was recorded`);
     rec.status = 'confirmed';
     rec.slot = slot;
+    if (bytes !== undefined && bytes !== (rec.signedBytes ?? rec.bytes)) {
+      rec.signedBytes = rec.signedBytes ?? rec.bytes;
+      rec.bytes = bytes;
+    }
   });
 }
 

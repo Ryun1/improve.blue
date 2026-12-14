@@ -225,7 +225,7 @@ export async function submitSpend(env: Env, step: string, s: SettledSpend, next:
   if (hash !== s.txId) throw new Error(`${step}: Koios returned hash ${hash} for transaction ${s.txId}`);
   env.log(`${step}: submitted ${hash}; waiting for it on chain`);
   const onChain = await env.chain.awaitTx(hash);
-  confirm(hash, onChain.slot, onChain.declared, onChain.fee);
+  confirm(hash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
   env.log(`${step}: confirmed at slot ${onChain.slot}, ${onChain.bytes} bytes: ${explorerLink(hash)}`);
   const lock = s.plan.inputs[0].utxo;
   await env.chain.awaitSpent(lock.address, [refText(lock)]);

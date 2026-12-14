@@ -154,7 +154,7 @@
       "status": "confirmed",
       "validToSlot": 130603658,
       "fee": "404284",
-      "bytes": 3042,
+      "bytes": 3039,
       "scripts": [
         {
           "name": "vault",
@@ -179,7 +179,8 @@
       "leaf": 3,
       "message": "a9ce44f2f36295abca1a820cc171cb093aa62ccd2d5bd664fa37d0b859aea407",
       "minFee": "404196",
-      "slot": 130600104
+      "slot": 130600104,
+      "signedBytes": 3042
     },
     {
       "step": "ahead:lock",
@@ -200,7 +201,7 @@
       "status": "confirmed",
       "validToSlot": 130603704,
       "fee": "402656",
-      "bytes": 3005,
+      "bytes": 3002,
       "scripts": [
         {
           "name": "vault",
@@ -225,7 +226,8 @@
       "leaf": 12,
       "message": "f72935f63a90c30a9783e2438a5bf4454d9704f4005af0b105fc7425fbb6913a",
       "minFee": "402568",
-      "slot": 130600180
+      "slot": 130600180,
+      "signedBytes": 3005
     },
     {
       "step": "close",
