@@ -1,25 +1,30 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { builtScripts } from '../src/compose.ts';
+import { buildMint, builtScripts } from '../src/compose.ts';
 import { B } from '../src/data.ts';
 import { fromHex, toHex } from '../src/hex.ts';
-import type { OnChain, Utxo } from '../src/koios.ts';
+import { useFetch, type Evaluated, type OnChain, type Utxo } from '../src/koios.ts';
 import { blake2b256, keygen } from '../src/mldsa.ts';
 import { explorerLink, load, recordPending, confirm, type StepRecord } from '../src/results.ts';
 import { built } from '../src/script.ts';
-import type { Draft, LocalRun, Settled } from '../src/settle.ts';
+import { localUnits, settle, type Draft, type LocalRun, type Settled } from '../src/settle.ts';
+import { buildUnsigned, minFee, minLovelace, type Plan } from '../src/tx.ts';
 import { Stop, type Env } from '../src/steps/common.ts';
 import { account } from '../src/steps/account.ts';
+import { mint } from '../src/steps/mint.ts';
 import { setup } from '../src/steps/setup.ts';
 import { smoke } from '../src/steps/smoke.ts';
 import { vault } from '../src/steps/vault.ts';
 import { addressFromBech32, scriptAddress } from '../src/wallet.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'steps-test-'));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+after(() => {
+  rmSync(scratch, { recursive: true, force: true });
+  useFetch(undefined);
+});
 let n = 0;
 beforeEach(() => {
   process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preview.json');
@@ -247,4 +252,88 @@ test('the vault refusals are recorded when both refuse, and the spend comes next
       ['vault', 'other-output-signature', 'error'],
     ],
   );
+});
+
+// ---- offline, with the real settle, cardano-cli and the judge -------------
+// Only Ogmios is faked: it refuses every refusal and, for a transaction being
+// settled, gives back the units the local evaluation found. This checks that
+// each step's transactions succeed locally within their declared units and
+// that each refusal fails locally, before any of it can be tried on chain.
+
+const PARAMS = readFileSync(join(import.meta.dirname, 'fixtures/preview-protocol-params.json'), 'utf8');
+
+function realEnv(utxos: Record<string, Utxo[]>): { env: Env; refusals: string[]; settled: Settled[] } {
+  useFetch(async (input) => {
+    if (new URL(String(input)).pathname.endsWith('/cli_protocol_params')) return new Response(PARAMS);
+    throw new Error(`offline, but asked for ${input}`);
+  });
+  const { env, logs } = fakeEnv({ submit: false, utxos });
+  let last: LocalRun[] = [];
+  const recordingLocal = (plan: Plan, txId?: Uint8Array): LocalRun[] => (last = localUnits(plan, txId));
+  const settled: Settled[] = [];
+  env.build = buildUnsigned;
+  env.localUnits = localUnits;
+  env.minLovelace = minLovelace;
+  env.mintFor = buildMint;
+  env.settle = async (draft) => {
+    const s = await settle(draft, {
+      deps: {
+        build: buildUnsigned,
+        minFee,
+        localUnits: recordingLocal,
+        evaluate: async () => ({
+          ok: true,
+          scripts: last.map((r) => {
+            const [purpose, index] = r.purpose.split('#');
+            return { purpose: purpose as Evaluated['purpose'], index: Number(index), units: r.units };
+          }),
+        }),
+      },
+    });
+    settled.push(s);
+    return s;
+  };
+  return { env, refusals: logs, settled };
+}
+
+const settledShape = (s: Settled) => s.scripts.map((r) => [r.name, r.purpose, r.local.mem <= r.declared.mem && r.local.cpu <= r.declared.cpu]);
+
+test('offline: the vault spend settles with the real judge, and its four refusals fail locally', async () => {
+  const { env, refusals, settled } = realEnv(afterLock());
+  await assert.rejects(vault(env), (e: Error) => e instanceof Stop && e.exitCode === 0 && /vault:spend-1 settled/.test(e.message));
+  assert.equal(refusals.filter((l) => /^refusal vault\/.*: local error/.test(l)).length, 4);
+  assert.deepEqual(settledShape(settled[0]), [['vault', 'spend#0', true]]);
+});
+
+test('offline: the account spend settles with one signature for three inputs, and its four refusals fail locally', async () => {
+  const ref = (k: number, b: { hash: Uint8Array }) => utxo(TX(k), 0, 40_000_000n, { refScript: b.hash });
+  recordPending(record('account:fund', TX(0x30)));
+  confirm(TX(0x30), 5, [], 200_000n);
+  const address = scriptAddress(SCRIPTS.accountSpend.hash);
+  const funded = [0, 1, 2].map((i) => utxo(TX(0x30), i, 5_000_000n, { datum: B(KEY.keyHash) }, address));
+  const { env, refusals, settled } = realEnv({ [OPERATOR]: [COLLATERAL, FUNDING, ref(3, SCRIPTS.accountVerify), ref(4, SCRIPTS.accountSpend)], [address]: funded });
+  await assert.rejects(account(env), (e: Error) => e instanceof Stop && e.exitCode === 0 && /account:spend settled/.test(e.message));
+  assert.deepEqual(
+    refusals.filter((l) => l.startsWith('refusal ')).map((l) => l.split(':')[0]),
+    ['refusal account-verify/flipped-bit', 'refusal account-spend/other-key', 'refusal account-verify/output-changed', 'refusal account-spend/no-withdrawal'],
+  );
+  assert.deepEqual(settledShape(settled[0]), [
+    ['account-spend', 'spend#0', true],
+    ['account-spend', 'spend#1', true],
+    ['account-spend', 'spend#2', true],
+    ['account-verify', 'withdraw#0', true],
+  ]);
+});
+
+test('offline: the mint settles under pq-mint for the demo key, and a policy for another key fails locally', async () => {
+  const verifyRef = utxo(TX(3), 0, 40_000_000n, { refScript: SCRIPTS.accountVerify.hash });
+  const { env, refusals, settled } = realEnv({ [OPERATOR]: [COLLATERAL, FUNDING, verifyRef] });
+  await assert.rejects(mint(env), (e: Error) => e instanceof Stop && e.exitCode === 0 && /mint:token settled/.test(e.message));
+  assert.ok(refusals.some((l) => /^refusal pq-mint\/other-key-hash: local error/.test(l)));
+  assert.deepEqual(settledShape(settled[0]), [
+    ['pq-mint', 'mint#0', true],
+    ['account-verify', 'withdraw#0', true],
+  ]);
+  const out = settled[0].plan.outputs[0];
+  assert.equal(new TextDecoder().decode(out.value.assets[0].name), 'ML-DSA-44');
 });
