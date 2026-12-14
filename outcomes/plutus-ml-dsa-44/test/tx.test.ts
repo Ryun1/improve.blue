@@ -258,3 +258,9 @@ test('redeemers go to cardano-cli as the CBOR serialiseData gives', async () => 
   assert.deepEqual(v.redeemers.map((r: any) => r.redeemer.data), ['I 1', 'Constr 0 [B "\\SOH"]', 'I 3']);
   assert.equal(toHex(serialiseData(C(0, B(fromHex('01'))))), 'd8799f4101ff');
 });
+
+test('buildUnsigned rejects an output that names a reference script only by its hash', async () => {
+  const plan = payment();
+  plan.outputs[0] = { ...plan.outputs[0], refScript: VERIFIER.hash };
+  await assert.rejects(buildUnsigned(plan), /refScriptFlatHex/);
+});

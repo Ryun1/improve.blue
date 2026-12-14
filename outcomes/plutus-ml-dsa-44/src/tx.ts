@@ -98,9 +98,13 @@ export function toModel(plan: Plan, txId: Uint8Array = new Uint8Array(32)): TxMo
   };
 }
 
-/** cardano-cli's VALUE syntax: lovelace, then "+ qty policy.name" per asset. */
+/** cardano-cli's VALUE syntax: "qty policy.name" per asset, joined by " + ". */
+function assetsArg(assets: Asset[]): string[] {
+  return assets.map((a) => `${a.qty} ${toHex(a.policy)}${a.name.length > 0 ? '.' + toHex(a.name) : ''}`);
+}
+
 function valueArg(lovelace: bigint, assets: Asset[]): string {
-  return [String(lovelace), ...assets.map((a) => `${a.qty} ${toHex(a.policy)}${a.name.length > 0 ? '.' + toHex(a.name) : ''}`)].join(' + ');
+  return [String(lovelace), ...assetsArg(assets)].join(' + ');
 }
 
 const unitsArg = (u: Units): string => `(${u.cpu},${u.mem})`;
@@ -154,6 +158,7 @@ function buildArgs(plan: Plan, dir: string, params: string, outFile: string): st
   }
   if (plan.collateral) args.push('--tx-in-collateral', refKey(plan.collateral.ref));
   for (const o of plan.outputs) {
+    if (o.refScript !== undefined) throw new Error('an output publishes a reference script through refScriptFlatHex, not refScript');
     args.push('--tx-out', `${addressToBech32(o.address)}+${valueArg(o.value.lovelace, o.value.assets)}`);
     if (o.datum !== undefined) args.push('--tx-out-inline-datum-cbor-file', cborFile(o.datum));
     if (o.refScriptFlatHex !== undefined) args.push('--tx-out-reference-script-file', file(JSON.stringify(textEnvelope(o.refScriptFlatHex))));
@@ -161,7 +166,7 @@ function buildArgs(plan: Plan, dir: string, params: string, outFile: string): st
   if (plan.mint) {
     const m = plan.mint;
     const policy = m.use.script.hash;
-    args.push('--mint', valueArg(0n, m.assets.map((a) => ({ policy, ...a }))).replace(/^0 \+ /, ''));
+    args.push('--mint', assetsArg(m.assets.map((a) => ({ policy, ...a }))).join(' + '));
     args.push(...witness('mint', '--mint-tx-in-reference', 'mint', m.use, m.redeemer, m.units, false));
     if (m.use.ref) args.push('--policy-id', toHex(policy));
   }
