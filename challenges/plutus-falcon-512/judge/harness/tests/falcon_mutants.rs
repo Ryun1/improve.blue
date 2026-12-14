@@ -16,6 +16,10 @@
 //! workload has no such case they may survive: each, on every seed, is
 //! either caught or skips no workload case of that seed.
 //!
+//! Each patch of `preflight/broken/` has its counterpart here
+//! ([`BROKEN_COUNTERPARTS`]), which on seed 1 is first wrong at the case
+//! where verify refuses the patch (`tests/falcon_broken.rs`).
+//!
 //! [`NOT_CAUGHT`] lists the wrong verifiers no class catches, and why. It is
 //! checked: each must survive every seed, so a class that starts catching
 //! one fails this test until the list is updated.
@@ -65,7 +69,8 @@ const NOT_CAUGHT: [(&str, &str); 1] = [(
 )];
 
 /// The case ids each `Lax` switch of the from-spec module wrongly answers on
-/// every seed, exactly: its own class's case(s) (RESULTS-A's matrix), and for
+/// every seed, exactly: its own class's case(s) (as in the case-coverage
+/// matrix measured when the classes were designed), and for
 /// `padding` and `header` the `mutation` twins of that region (twin i flips
 /// region i mod 4: header, nonce, body, padding).
 fn lax_caught_by(name: &str) -> Vec<String> {
@@ -95,7 +100,8 @@ fn lax_caught_by(name: &str) -> Vec<String> {
     }
 }
 
-/// The nine `Lax` switches, and the classes RESULTS-A names for them.
+/// The nine `Lax` switches, and the cases designed to catch them (the
+/// case-coverage matrix measured when the classes were designed).
 const LAX_CAUGHT_BY: [(&str, &str); 9] = [
     ("key_range", "key.plus_q"),
     ("neg_zero", "encoding.neg_zero"),
@@ -109,6 +115,21 @@ const LAX_CAUGHT_BY: [(&str, &str); 9] = [
     ("bound_lt", "edge.norm_exact"),
     ("header", "the header class; header twins"),
     ("eof", "encoding.terminator_past_end"),
+];
+
+/// (patch in `preflight/broken/`, its mutant, the first case the mutant
+/// gets wrong on seed 1: where `tests/falcon_broken.rs` pins the patch's
+/// refusal).
+const BROKEN_COUNTERPARTS: [(&str, &str, &str); 9] = [
+    ("no-key-range", "key_range", "key.0"),
+    ("lax-neg-zero", "neg_zero", "encoding.0"),
+    ("lax-padding", "padding", "encoding.1"),
+    ("no-magnitude-cap", "magnitude", "encoding.4"),
+    ("off-by-one", "bound_plus1", "norm.0"),
+    ("partial", "norm_s2_only", "official.2"),
+    ("header-ignored", "header", "header.0"),
+    ("eof-error", "eof_error", "encoding.6"),
+    ("constant", "constant_true", "official.2"),
 ];
 
 fn crosscheck(file: &str) -> PathBuf {
@@ -174,6 +195,14 @@ fn every_shortcut_fails_a_case_on_every_seed() {
     let mut want = MUTANTS.to_vec();
     want.sort_unstable();
     assert_eq!(names, want, "the mutant list changed");
+    let seed1 = files[0].to_str().unwrap();
+    for (patch, name, first) in BROKEN_COUNTERPARTS {
+        assert_eq!(
+            mutants[name][seed1][0],
+            json!(first),
+            "{name}, the counterpart of preflight/broken/{patch}.patch, on seed 1"
+        );
+    }
     let survivors: Vec<&str> = NOT_CAUGHT.iter().map(|(n, _)| *n).collect();
     for (name, per) in mutants {
         let wrong: Vec<Vec<&str>> = files

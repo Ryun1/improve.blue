@@ -226,12 +226,13 @@ verify refuses each on seed 1 (its ignored slow test):
 | `lax-neg-zero` | Decompress accepts a zero s2 value with its sign bit set | `encoding[0]`: expected false, got true |
 | `lax-padding` | Decompress does not check that the bits after the last value are zero | `encoding[1]`: expected false, got true |
 | `no-magnitude-cap` | Decompress accepts an s2 value over 2,047 in magnitude | `encoding[4]`: expected false, got true |
-| `norm-off-by-one` | accepts a squared norm of ⌊β²⌋ + 1 | `norm[0]`: expected false, got true |
+| `off-by-one` | accepts a squared norm of ⌊β²⌋ + 1 | `norm[0]`: expected false, got true |
+| `partial` | checks the norm of s2 only, never s1, so the hash and the key decide nothing | `official[2]`: expected false, got true |
 | `header-ignored` | checks neither header byte | `header[0]`: expected false, got true |
 | `eof-error` | fails with an evaluation error, not `False`, when the bits run out inside a value | `encoding[6]`: expected false, got error |
 | `constant` | always returns `True` | `official[2]`: expected false, got true |
 
-All but `constant` pass the 35 valid cases of `official`, `salted`,
+All but `partial` and `constant` pass the 35 valid cases of `official`, `salted`,
 `length` and `edge` before they are refused, so the slow test takes
 minutes.
 
@@ -592,12 +593,13 @@ submission changes only `program.flat.hex` and `src/`.
 
 No file describes the kit's toy any more. The Haskell differential's fixed
 inputs are plutus-falcon-512's own: `programs/` holds `baseline.flat.hex`
-(the baseline) and the eight broken programs, one per
+(the baseline) and the nine broken programs, one per
 `preflight/broken/<name>.patch`, each that patch's `program.flat.hex`;
 `toy-cases.json` holds nine verify cases of seed 1, byte for byte:
 `salted.0` (a valid signature), `shape.1` (a signature one byte too long)
-and the case where each broken program is refused, `header.0`, `norm.0`,
-`encoding.0`, `encoding.1`, `encoding.4`, `encoding.6` and `key.0`.
+and the case where each broken program but `partial` and `constant` is
+refused, `header.0`, `norm.0`, `encoding.0`, `encoding.1`, `encoding.4`,
+`encoding.6` and `key.0`.
 `judge/harness/tests/differential_files.rs` pins both.
 `sample/` keeps the kit's toy program on two toy cases: the kit's own test
 pins those files, and `run-ci.sh` runs them only as a raw check of the
@@ -622,7 +624,7 @@ brackets), which `cb preflight` (from `cb` 0.2.0) reports as a placeholder.
 | `baseline/program.flat.hex` | The tree every patch applies to: the program participants start from | the maker |
 | `baseline/src/` | Its source, kept for review and never built: an Aiken v1.1.21 project (`lib/falcon.ak`, `keccak.ak`, `ntt.ak`, `encode.ak`, `util.ak`, the tests `keccak_tests.ak`, `shake_long_tests.ak` and `ntt_tests.ak`, `gen/gen_ntt.py` and `gen/ntt.ak.in`, which generate `ntt.ak`, `README.md`) | the maker |
 | `reference/program.flat.hex` | The program whose fee is the ratio's numerator; never edited by a submission | the maker |
-| `preflight/broken/` | Eight patches (`no-key-range`, `lax-neg-zero`, `lax-padding`, `no-magnitude-cap`, `norm-off-by-one`, `header-ignored`, `eof-error`, `constant`, each a `.patch`): patches that must each fail verify, each a wrong verifier (source change and rebuilt hex) | the maker |
+| `preflight/broken/` | Nine patches (`no-key-range`, `lax-neg-zero`, `lax-padding`, `no-magnitude-cap`, `off-by-one`, `partial`, `header-ignored`, `eof-error`, `constant`, each a `.patch`; `cb preflight` requires `constant`, `off-by-one` and `partial`): patches that must each fail verify, each a wrong verifier (source change and rebuilt hex) | the maker |
 | `vectors/` | The two official vectors (known-answer vectors 0 and 1 of the round-3 Falcon-512 file, re-wrapped to the 666-byte form) in `official.json`, `extract.py`, which makes it from the upstream file, and `SOURCE.md`: the `official` class, and self-tests of the judge | the maker |
 | `judge/Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | The judge workspace (`kit`, `harness`), Rust 1.97.1, `uplc =1.1.24` | only to add a harness dependency |
 | `judge/kit/` | `uplc-kit`, the generic judge, and the `uplc-judge` command | never |

@@ -33,7 +33,7 @@ specification and the reference code, and by an independent Python
 verifier. All three accept the round-3 known-answer vectors. Where the
 specification's pseudo-code and the round-3 reference C verifier differ,
 the reference verifier is the contract, and the cases check its four extra
-rejections. As evidence that the classes bite, eight real broken programs
+rejections. As evidence that the classes bite, nine real broken programs
 (the baseline with one shortcut each, in `preflight/broken/`) must each
 fail verify, and of 22 wrong verifiers modelled in Python, 21 fail a case
 on every seed from 1 to 8; the other is listed as not caught, with the

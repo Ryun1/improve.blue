@@ -3,22 +3,24 @@
 //! run-ci.sh and the kit's tests read them:
 //! - `differential/programs/`: `baseline.flat.hex` (= baseline/program.flat.hex)
 //!   and one program per `preflight/broken/<name>.patch`, that patch's
-//!   program.flat.hex (eight: constant, eof-error, header-ignored,
-//!   lax-neg-zero, lax-padding, no-key-range, no-magnitude-cap,
-//!   norm-off-by-one).
+//!   program.flat.hex (nine: constant, eof-error, header-ignored,
+//!   lax-neg-zero, lax-padding, no-key-range, no-magnitude-cap, off-by-one,
+//!   partial).
 //! - `differential/toy-cases.json`: nine cases of `cases --seed 1 --set
 //!   verify`, byte for byte: salted.0 (a valid signature), shape.1 (a
 //!   signature one byte longer, 667 B), and the case where each broken
 //!   program is refused (tests/falcon_broken.rs): header.0
 //!   (`header.sig=0x29`, header-ignored), norm.0 (`norm.exact_plus1`,
-//!   norm-off-by-one), encoding.0 (`encoding.neg_zero`, lax-neg-zero),
+//!   off-by-one), encoding.0 (`encoding.neg_zero`, lax-neg-zero),
 //!   encoding.1 (`encoding.pad_first_bit`, lax-padding), encoding.4
 //!   (`encoding.mag_pos2048`, no-magnitude-cap), encoding.6
 //!   (`encoding.terminator_past_end`, where eof-error fails with an
 //!   evaluation error) and key.0 (`key.plus_q`, no-key-range); constant
-//!   returns True on all of them. The refused cases stop early or run the
-//!   whole verification once, so the nine cost about what plutus-ml-dsa-44's
-//!   five counterparts would (three full verifications per program).
+//!   returns True on all of them, and partial (refused at official.2, not
+//!   among them) differs from the baseline on norm.0, where it returns
+//!   True. The refused cases stop early or run the whole verification once,
+//!   so the nine cost about what plutus-ml-dsa-44's five counterparts would
+//!   (three full verifications per program).
 //! - `differential/sample/base-case-{a,e}.uplc` stay the kit's toy BASE on its
 //!   toy cases a and e: the kit's own test (kit/tests/run_ci_dry_run.rs) pins
 //!   them, and run-ci.sh section 2 runs them only as a raw check of the

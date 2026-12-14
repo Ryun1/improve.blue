@@ -1,4 +1,4 @@
-//! The eight broken programs in `preflight/broken/` are wrong, and verify
+//! The nine broken programs in `preflight/broken/` are wrong, and verify
 //! says where: each patch's `program.flat.hex` hunks are applied to the
 //! baseline here, and verify's `detail` is pinned for seed 1. Each is the
 //! baseline with one shortcut, in the source the patch also carries:
@@ -10,8 +10,11 @@
 //!   `encoding[1]`, the first padding case (`encoding.pad_first_bit`).
 //! - `no-magnitude-cap` accepts an s2 value over 2,047: `encoding[4]`
 //!   (`encoding.mag_pos2048`).
-//! - `norm-off-by-one` accepts a squared norm of ⌊β²⌋ + 1: `norm[0]`
+//! - `off-by-one` accepts a squared norm of ⌊β²⌋ + 1: `norm[0]`
 //!   (`norm.exact_plus1`).
+//! - `partial` checks the norm of s2 only, never s1, so the hash and the
+//!   key decide nothing: the first case expecting False whose s2 is short
+//!   and well formed, `official[2]` (`official.kat0.msg_flip`).
 //! - `header-ignored` checks neither header byte: `header[0]`, the first
 //!   `header` case (`header.sig=0x29`).
 //! - `eof-error` fails with an evaluation error, where the baseline returns
@@ -20,13 +23,16 @@
 //! - `constant` returns True: the first case expecting False, `official[2]`
 //!   (`official.kat0.msg_flip`).
 //!
+//! `constant.patch`, `off-by-one.patch` and `partial.patch` are the three
+//! names `cb preflight` requires.
+//!
 //! `crosscheck/falcon_mutants.py` models the same shortcuts (`key_range`,
-//! `neg_zero`, `padding`, `magnitude`, `bound_plus1`, `header`,
-//! `eof_error`, `constant_true`) and stops first at the same cases on seed
-//! 1.
+//! `neg_zero`, `padding`, `magnitude`, `bound_plus1`, `norm_s2_only`,
+//! `header`, `eof_error`, `constant_true`) and stops first at the same
+//! cases on seed 1 (`tests/falcon_mutants.rs` checks it).
 //!
 //! The verify run is slow (each valid case takes seconds, and all but
-//! `constant` run the 35 valid cases of `official`, `salted`, `length` and
+//! `partial` and `constant` run the 35 valid cases of `official`, `salted`, `length` and
 //! `edge` before they are refused), so it is ignored by default:
 //! `cargo test --release -p harness --test falcon_broken -- --ignored`.
 
@@ -36,7 +42,7 @@ use uplc_kit::costs::mainnet;
 const BASE: &str = include_str!("../../../baseline/program.flat.hex");
 
 /// (name, patch, the file its source change is in, verify's detail on seed 1)
-const BROKEN: [(&str, &str, &str, &str); 8] = [
+const BROKEN: [(&str, &str, &str, &str); 9] = [
     (
         "no-key-range",
         include_str!("../../../preflight/broken/no-key-range.patch"),
@@ -62,10 +68,16 @@ const BROKEN: [(&str, &str, &str, &str); 8] = [
         "encoding[4]: expected false, got true",
     ),
     (
-        "norm-off-by-one",
-        include_str!("../../../preflight/broken/norm-off-by-one.patch"),
+        "off-by-one",
+        include_str!("../../../preflight/broken/off-by-one.patch"),
         "src/lib/falcon.ak",
         "norm[0]: expected false, got true",
+    ),
+    (
+        "partial",
+        include_str!("../../../preflight/broken/partial.patch"),
+        "src/lib/falcon.ak",
+        "official[2]: expected false, got true",
     ),
     (
         "header-ignored",
@@ -88,12 +100,13 @@ const BROKEN: [(&str, &str, &str, &str); 8] = [
 ];
 
 /// Where each pinned case sits in seed 1's verify set, by its `what`.
-const PINNED: [(&str, &str); 8] = [
+const PINNED: [(&str, &str); 9] = [
     ("key[0]", "key.plus_q@"),
     ("encoding[0]", "encoding.neg_zero@"),
     ("encoding[1]", "encoding.pad_first_bit@"),
     ("encoding[4]", "encoding.mag_pos2048"),
     ("norm[0]", "norm.exact_plus1="),
+    ("official[2]", "official.kat0.msg_flip"),
     ("header[0]", "header.sig=0x29"),
     ("encoding[6]", "encoding.terminator_past_end"),
     ("official[2]", "official.kat0.msg_flip"),
@@ -205,6 +218,24 @@ fn every_broken_patch_carries_its_program_and_source_change() {
             base,
             "{name}: {src} did not change"
         );
+    }
+}
+
+/// The list is `preflight/broken/`'s patches, and holds the three `cb
+/// preflight` requires.
+#[test]
+fn the_list_is_the_directory_and_has_the_required_three() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../preflight/broken");
+    let mut got: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    got.sort();
+    let mut want: Vec<String> = BROKEN.iter().map(|b| format!("{}.patch", b.0)).collect();
+    want.sort();
+    assert_eq!(got, want);
+    for name in ["constant", "off-by-one", "partial"] {
+        assert!(BROKEN.iter().any(|b| b.0 == name), "{name}");
     }
 }
 
