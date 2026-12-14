@@ -1,0 +1,6 @@
+name = "cardano-pq/keccak"
+version = "0.1.0"
+compiler = "v1.1.21"
+plutus = "v3"
+license = "Apache-2.0"
+description = "Keccak-f[1600], SHA-3 and SHAKE for Plutus V3, written for low execution cost"

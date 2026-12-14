@@ -1,0 +1,6 @@
+name = "cardano-pq/keccak-bench"
+version = "0.0.0"
+compiler = "v1.1.21"
+plutus = "v3"
+license = "Apache-2.0"
+description = "Benchmarks of lib/keccak.ak against the plutus-ml-dsa-44 baseline Keccak"

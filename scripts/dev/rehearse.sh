@@ -495,13 +495,40 @@ drain() {
   fi
 }
 
-# next <log>: Accept's next job.
+# next <log>: Accept's next job, with no SLUG: the fan-out. NNEXT counts the calls.
+NNEXT=0
 next() {
+  NNEXT=$((NNEXT + 1))
   runner next
   run_job "$1" env REPO=rehearsal/improve.blue "$CI/accept-next.sh"
   done_job
 }
-dispatches() { grep -c '^gh workflow run accept.yml ' "$STUB_DIR/gh.log" 2>/dev/null || true; }
+# dispatches: how many times aiken-lms's drain was dispatched. Only aiken-lms is made pristine
+# here; the other challenges are as main has them, and one of them may hold a landed patch
+# awaiting its verdict, whose drain the fan-out dispatches too (R09 checks those by name).
+dispatches() { grep -c "^gh workflow run accept.yml .* -f slug=$SLUG\$" "$STUB_DIR/gh.log" 2>/dev/null || true; }
+# other_dispatches: every other dispatch of accept.yml, a line each: the slug of the drain, or
+# the whole call where it names none.
+other_dispatches() {
+  sed -n '/^gh workflow run accept\.yml/{
+s/^.* -f slug=\(.*\)$/\1/
+p
+}' "$STUB_DIR/gh.log" 2>/dev/null | grep -vx -- "$SLUG" || true
+}
+# stray_dispatches <checkout of main>: what is wrong among them, a line each. The other
+# challenges do not change here, so every fan-out ($NNEXT so far) dispatches the drain of each
+# one with a patch pending on main (cb pending) once, and no other.
+stray_dispatches() {
+  local k s n
+  other_dispatches | sort | uniq -c | while read -r k s; do
+    n=$(cd "$1" && cb pending "$s" 2>/dev/null | jq '.pending | length' 2>/dev/null) || n=''
+    if [ -z "$n" ] || [ "$n" = 0 ]; then
+      printf '%s: nothing pending\n' "$s"
+    elif [ "$k" != "$NNEXT" ]; then
+      printf '%s: dispatched %s times in %s fan-outs\n' "$s" "$k" "$NNEXT"
+    fi
+  done
+}
 
 # ------------------------------------------------------------------ setup
 
@@ -748,8 +775,14 @@ finish "rejected at stage pr, recorded with [skip actions], not landed, PR left 
 begin R09 "accept-next.sh once with a pending patch (after R03), once with nothing pending (after R04/R05)"
 want "the first call dispatched (count after it: $R09_FIRST)" test "$R09_FIRST" = 1
 want "the second did not (count after it: $R09_SECOND)" test "$R09_SECOND" = 1
-want "gh.log has exactly one 'workflow run accept.yml' line" test "$(dispatches)" = 1
-finish "one dispatch, from the first call"
+want "gh.log has exactly one 'workflow run accept.yml' line for $SLUG" test "$(dispatches)" = 1
+# A drain dispatched for another challenge is right only if main holds a pending patch of it,
+# and then once in each fan-out.
+runner r09-others
+R09_STRAY=$(stray_dispatches "$JOB" | tr '\n' ';')
+want "every other dispatch of accept.yml is the drain of a challenge with a patch pending on main, once a fan-out (got: $R09_STRAY)" test -z "$R09_STRAY"
+done_job
+finish "one dispatch of $SLUG's drain, from the first call; other challenges with a patch pending on main, dispatched in both: $(other_dispatches | sort -u | wc -l | tr -d ' ')"
 
 # ------------------------------------------------------------------ R20
 

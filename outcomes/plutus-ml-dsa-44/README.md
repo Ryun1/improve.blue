@@ -1,0 +1,467 @@
+# A post-quantum signature checked on Cardano
+
+On 14 December 2026, [this transaction](https://preview.cardanoscan.io/transaction/76a5d86b4273744856a5215b85be2187d869b8fc9854e20d260a14a86429f303)
+spent three outputs on Cardano's preview testnet with one ML-DSA-44
+signature. A Plutus V3 script checked the signature on chain, using the
+cheapest ML-DSA-44 verifier written for the
+[plutus-ml-dsa-44 challenge](https://improve.blue/plutus-ml-dsa-44/index.html)
+on improve.blue, byte for byte as it won.
+
+> **Warning.** Nothing here is audited. These contracts are demonstrations
+> that ran on a test network with test ada (tADA). They are not safe for
+> real funds: do not deploy them on mainnet or build a product on them.
+> What each one checks, and what it does not, is listed under
+> "The contracts" below.
+
+## Where to look
+
+- [`account:spend`](https://preview.cardanoscan.io/transaction/76a5d86b4273744856a5215b85be2187d869b8fc9854e20d260a14a86429f303):
+  three outputs at an "ML-DSA address" spent in one transaction, with one
+  signature over the whole transaction.
+- [`vault:spend-1`](https://preview.cardanoscan.io/transaction/16e41074f47d0759a59ba34d0ce66e02d475d539326c1c96df277e5319cdec46)
+  and [`vault:spend-2`](https://preview.cardanoscan.io/transaction/1ba521a97020c50877d537222ddac16ffd0d38d8ca11620a5581a5d5313cbb7b):
+  the challenge's own example contract, a vault that pays out to a valid
+  signature, used for real. Each spend is one ML-DSA-44 verification in one
+  transaction, and each cost about 1.99 tADA in fees.
+- [`mint:token`](https://preview.cardanoscan.io/transaction/be1df07d62434275d061d39ee643a1371d94ec01d65666f82b593c0c5d3b3dcf):
+  one token named `ML-DSA-44`, minted under a policy that only this one
+  ML-DSA key can use.
+- Nine tampered transactions (a flipped bit, another key, a changed
+  output, a signature replayed on another output, and others), each refused
+  by the judge's evaluator and by the chain's own evaluator. None of them
+  was submitted.
+
+In all, the demo made ten transactions on preview, every one confirmed.
+Every table under "Results" is generated from the recorded evidence in
+[`results/`](results/) by [`src/report.ts`](src/report.ts).
+
+## ML-DSA-44, and why it matters here
+
+ML-DSA is the lattice-based, post-quantum signature scheme that NIST
+standardised as FIPS 204; ML-DSA-44 is its smallest parameter set. Cardano
+today signs with Ed25519, which a large enough quantum computer could
+break. ML-DSA is designed to resist that.
+
+Plutus has no builtin for ML-DSA, so a contract that wants to check such a
+signature must do the whole verification in Plutus itself: unpack a
+1,312-byte public key and a 2,420-byte signature, hash with SHAKE, and do
+polynomial arithmetic, all inside a transaction's execution budget. That
+budget is what made it hard.
+
+## What the challenge did
+
+The plutus-ml-dsa-44 challenge asked for the cheapest ML-DSA-44 verifier in
+Plutus V3, priced at mainnet fees by a judge. Its baseline verifier costs
+about 114 ₳ per verification (114,225,659
+lovelace on the judge's seed-1000 workload, in
+[`SCORING.md`](../../challenges/plutus-ml-dsa-44/SCORING.md)).
+
+Between 10 and 13 December 2026, 11 people sent 29 submissions
+([`results.jsonl`](../../challenges/plutus-ml-dsa-44/results.jsonl)). The
+record is [`maxalexweber1-try13-20261213`](https://github.com/Ryun1/improve.blue/pull/122)
+by maxalexweber1, which builds on
+[`colll78-v7-20261212`](https://github.com/Ryun1/improve.blue/pull/116) by
+colll78. It holds the record with a `fee_ratio` (the baseline's fee divided
+by the entry's) of 63.86; its two scoring runs measured 64.22 and 63.49.
+At that ratio a verification costs about 1.79 ₳.
+
+The record's rows in `results.jsonl` say `fits_tx: false`. That flag is
+about the scoring workload, whose messages run up to 1,024 bytes; the
+dearest of those does not fit one transaction. A contract does not sign a
+long message: it signs a 32-byte hash of what it protects, and that fits
+one transaction, with little to spare ("Headroom" below).
+
+The verifier used here is the record's program unchanged, 8,931 bytes of
+flat. [`verifier/PROVENANCE.md`](verifier/PROVENANCE.md) says where it
+came from, and [`verifier/check.sh`](verifier/check.sh) rebuilds it from
+the challenge's baseline and the record's patch and compares every byte.
+
+## What happened on preview
+
+1. **Smoke test.** A zero withdrawal from an always-true script checked
+   the tooling end to end before anything large was published.
+2. **Publish.** The two large contracts were put on chain once as
+   reference scripts, so that later transactions can point at them instead
+   of carrying 9 KB each, and the stake credential of `account-verify` was
+   registered (a script must be registered before anything can withdraw
+   from it).
+3. **Vault.** One transaction locked 10 tADA twice at the vault, each
+   output naming the ML-DSA public key in its datum. Two transactions then
+   spent them, one each, each with its own signature.
+4. **Account.** Three 5 tADA outputs were paid to the ML-DSA address, and
+   one transaction spent all three with one signature.
+5. **Mint.** One `ML-DSA-44` token was minted under the key's own policy.
+6. **Refusals.** For each contract, transactions that must fail were built
+   against the real outputs and evaluated, locally and by the chain's
+   evaluator, and never submitted. All nine were refused by both.
+
+Before each transaction that runs a script was paid for, it was evaluated
+twice: locally, by the challenge judge's own evaluator on a model of the
+script context that the demo derives from its transaction, and on the
+chain's side, by Ogmios (the ledger's evaluator, reached through Koios's
+public preview API). The other four (`publish:vault-ref`,
+`publish:account-refs`, `vault:lock` and `account:fund`) run no script, so
+there was nothing to evaluate. On every script of every transaction the
+two gave exactly the same units. No signature needed re-signing. Fees for the ten transactions came to about
+10.5 tADA.
+
+Before this recorded run, three preparation transactions were made by hand
+with `cardano-cli` and are not in the results file: a
+[split of the faucet funds](https://preview.cardanoscan.io/transaction/78b683a44f19b1984f436a4deebf50aba1d61fa81a9e207bf8abbe9e131e120a),
+and the [registration](https://preview.cardanoscan.io/transaction/f1aa4eb4d9d61112c1b1a60645df6ff19447c6782081c8ed1f1de5a5101e8d97)
+and a [zero withdrawal](https://preview.cardanoscan.io/transaction/7e2e410272fded00866d1ee19e459f6d87ee9cb9acd250c7680f12bc51eec5ee)
+of an always-true script, to check that a registered script credential
+can withdraw zero on preview.
+
+## The contracts
+
+> **Warning, again.** These are demonstrations, not audited and not a
+> recommended design. They ran on a testnet only. Read what they do not
+> check before drawing any conclusion from them.
+
+Each contract is a short wrapper written by hand in UPLC text
+([`../lib/contracts/`](../lib/contracts/), shared with the other
+entries), applied to the record's program and encoded
+as one flat Plutus V3 script by [`contracts/build.ts`](contracts/build.ts);
+the built scripts are in [`contracts/build/`](contracts/build/).
+
+**Vault** (9,057 bytes). The challenge's own example contract,
+[`judge/wrapper/wrapper.uplc`](../../challenges/plutus-ml-dsa-44/judge/wrapper/wrapper.uplc),
+unchanged, applied to the record. An output locked here holds the public
+key as its datum. To spend it, the redeemer carries a signature over the
+hash of the spent output's reference and all the transaction's outputs.
+It is exactly what the challenge's `fidelity_wrapper_fee` prices, which is
+why it is here: its chain cost can be set beside the judge's number.
+
+- Checks: the signature is valid for the datum's key, over this input's
+  reference and every output. So a signature cannot move the funds
+  anywhere else, or be used for another locked output.
+- Does not check: the other inputs, the validity range or the value.
+
+Each locked output needs its own full verification, and only one fits in a
+transaction, so a vault spends one output per transaction.
+
+**An ML-DSA address**: three small pieces around one verification, so that
+one signature authorises a whole transaction.
+
+- **`account-verify`** (9,079 bytes), a withdrawal script. A transaction
+  withdraws zero ada from its stake credential, and that runs it. Its
+  redeemer holds a public key and a signature, and it accepts only if the
+  signature is valid for the hash of every field of the transaction that a
+  script can see, except three: the redeemers (one of which holds the
+  signature), the datums, and the transaction id. Because the spent
+  inputs are in what is signed, a signature cannot be used twice: once
+  spent, its inputs are gone.
+  - It accepts **any** key's valid signature. Binding to one key is done
+    by the next two scripts. Anyone can make a zero withdrawal from it with
+    their own key; if its reward account ever held rewards (it should never
+    be delegated), anyone could take them.
+  - For registration it accepts a stake registration and refuses every
+    other certificate, deregistration included. So the 2 tADA deposit paid
+    to register it can never be recovered.
+- **`account-spend`** (149 bytes), the payment script of the ML-DSA
+  address. An output there holds the blake2b-256 hash of a public key as its
+  datum. It does no cryptography: it accepts only if the transaction's
+  redeemers include one for withdrawing from `account-verify` whose public
+  key hashes to the datum. It relies on the ledger: a redeemer for a
+  withdrawal can only be there if the withdrawal is, and then the ledger has
+  run `account-verify` with it, and the transaction is valid only if that
+  run succeeded. It does not read the withdrawals field itself.
+- **`pq-mint`** (164 bytes), a minting policy with `account-verify`'s hash
+  and one key hash built in. It accepts on the same condition, so only that
+  key can mint under it. It does not restrict token names, quantities or
+  burning: the key holder's signature, which covers the mint field, is the
+  only control.
+
+The hand-written wrappers check the tag of the script's purpose (spending,
+minting, rewarding or certifying), and `account-spend` checks that the
+datum is present. None checks the constructor tags of the `ScriptContext`
+or the `TxInfo`, or how many fields they have beyond the ones it reads;
+`account-spend` and `pq-mint` read only the first item of the redeemer they
+look for. The ledger always supplies a well-formed context, so this
+matters only if that assumption fails.
+
+An output at the ML-DSA address whose datum is not a 32-byte byte string
+can never be spent: it is locked for good. Nobody can take it, but nobody
+can get it back either.
+
+## Three kinds of number
+
+A reader comparing this page with the challenge will meet three kinds of
+cost, and they are not the same thing.
+
+1. **What the judge predicts.** The challenge's judge runs the record
+   inside the vault on mock transactions (`wrapper-cases`) and prices it.
+   Its `fidelity_wrapper_fee` is the execution fee plus the fee for the
+   verifier's and the wrapper's bytes as reference scripts; it leaves out
+   the fee for the size of the transaction.
+2. **What evaluation of the exact transaction used.** The units the
+   scripts used, evaluated on the very transaction that was submitted:
+   locally (the judge's evaluator, on the demo's model of the script
+   context) and by Ogmios. They were equal on every script, which is the
+   evidence that the model of the context is the ledger's.
+3. **What the transaction declared and paid.** A transaction records only
+   the units it *declares*, never the units used, and its fee is charged on
+   the declared units. The demo declares the two verifier scripts' units
+   with a 0.5% margin. The fee has to be fixed before the final signature
+   is made, because the signature covers the fee; and the cost of a
+   verification changes a little with each signature. So the units are
+   measured on a first draft, 0.5% is added, and the final signature is
+   then checked to fit inside what was declared (if it did not, it would be
+   signed again; that never happened here). The final signature costs a
+   little more or less than the first draft's, so what was declared exceeds
+   what was used by somewhat more or less than 0.5%; the table "Every
+   script run" shows by how much. The small scripts are declared
+   at exactly what they use. The fee also pays for the transaction's size
+   (44 lovelace a byte plus a fixed 155,381) and for the bytes of the
+   reference scripts it uses (15 lovelace a byte).
+
+For the vault, the judge's execution fee and the execution fee of the
+units used on chain agree to within a few thousandths of a tADA. The whole
+fee of a vault spend is larger, about 1.99 tADA, because it also pays for
+the transaction's size (the 2,420-byte signature is in it; the public key
+is not, as it sits in the datum of the output being spent) and for the
+9 KB vault script it uses by reference. The table "The vault, three ways"
+sets these side by side.
+
+## Results
+
+<!-- results:begin -->
+<!-- Generated by `node src/report.ts` from results/preview.json, results/headroom.json and the challenge's results.jsonl. Do not edit by hand. -->
+
+### Transactions (10, all confirmed on preview)
+
+The fee is what the chain charged, taken apart: "Execution" is the declared units at 0.0577 lovelace a memory unit and 0.0000721 a step, rounded up; "Size" is 44 lovelace a byte plus 155,381; "Reference scripts" is the rest, which is 15 lovelace a byte of the reference scripts the transaction uses (`test/report.test.ts` checks that it is exactly that).
+
+| Step | What it did | Transaction | Size (bytes) | Fee (tADA) | Execution | Size | Reference scripts | Re-signs |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `smoke:withdraw` | a zero withdrawal from the always-true script, to test the tooling | [`445a95fe…8ff9`](https://preview.cardanoscan.io/transaction/445a95fe386878ea46cbd66d47c3a399c8854105222236cd943cbd1e11418ff9) | 342 | 0.170463 | 0.000034 | 0.170429 | 0.000000 | 0 |
+| `publish:register` | registered account-verify's stake credential (its certifying branch ran) | [`0d8db758…6903`](https://preview.cardanoscan.io/transaction/0d8db758d87e528fe3582733f4673e0395fb1b62f59b17bc5817f89a9f496903) | 9,434 | 0.608483 | 0.038006 | 0.570477 | 0.000000 | 0 |
+| `publish:vault-ref` | published the vault as a reference script | [`f8d18c08…881c`](https://preview.cardanoscan.io/transaction/f8d18c087d79f5a8c4b59020dc97c01518e2c7f4296ce65e1865bbaedc17881c) | 9,316 | 0.565285 | 0.000000 | 0.565285 | 0.000000 | 0 |
+| `publish:account-refs` | published account-verify and account-spend as reference scripts | [`c2f2a68c…1c0c`](https://preview.cardanoscan.io/transaction/c2f2a68cc820a308d538d116d10c14a74f1bfb67d97e6bd9ac70ddf345c21c0c) | 9,537 | 0.575009 | 0.000000 | 0.575009 | 0.000000 | 0 |
+| `vault:lock` | locked 10 tADA twice at the vault, datum the ML-DSA public key | [`37c26d10…9b76`](https://preview.cardanoscan.io/transaction/37c26d1052980b025902a8807178fe7cb0b9fe6dd68467a46d6531919c549b76) | 3,012 | 0.287909 | 0.000000 | 0.287909 | 0.000000 | 0 |
+| `vault:spend-1` | spent the first locked output: one ML-DSA-44 verification | [`16e41074…ec46`](https://preview.cardanoscan.io/transaction/16e41074f47d0759a59ba34d0ce66e02d475d539326c1c96df277e5319cdec46) | 2,838 | 1.990972 | 1.574819 | 0.280253 | 0.135900 | 0 |
+| `vault:spend-2` | spent the second locked output with its own signature | [`1ba521a9…bb7b`](https://preview.cardanoscan.io/transaction/1ba521a97020c50877d537222ddac16ffd0d38d8ca11620a5581a5d5313cbb7b) | 2,838 | 1.988033 | 1.571880 | 0.280253 | 0.135900 | 0 |
+| `account:fund` | paid three 5 tADA outputs to the ML-DSA address | [`d3cd90fe…6f5f`](https://preview.cardanoscan.io/transaction/d3cd90fee870d7d35acbef03d3717f361849600cd17c28677d118d2153cf6f5f) | 446 | 0.175005 | 0.000000 | 0.175005 | 0.000000 | 0 |
+| `account:spend` | spent all three with one ML-DSA-44 signature | [`76a5d86b…f303`](https://preview.cardanoscan.io/transaction/76a5d86b4273744856a5215b85be2187d869b8fc9854e20d260a14a86429f303) | 4,380 | 2.072147 | 1.585551 | 0.348101 | 0.138495 | 0 |
+| `mint:token` | minted one `ML-DSA-44` token under the key's own policy | [`be1df07d…3dcf`](https://preview.cardanoscan.io/transaction/be1df07d62434275d061d39ee643a1371d94ec01d65666f82b593c0c5d3b3dcf) | 4,546 | 2.072883 | 1.581248 | 0.355405 | 0.136230 | 0 |
+
+### Every script run
+
+"Used" is what evaluation of the exact submitted transaction reported: the judge's evaluator on the demo's model of the script context ("local") and the ledger's evaluator through Ogmios. "Declared" is what the transaction carries and pays for.
+
+| Step | Script (purpose) | Local vs Ogmios | Used memory | Used steps | Declared memory | Declared steps | Declared over used (memory / steps) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `smoke:withdraw` | always-true (withdraw#0) | equal | 500 | 64,100 | 500 | 64,100 | 0 / 0 |
+| `publish:register` | account-verify (publish#0) | equal | 435,098 | 176,302,141 | 437,274 | 177,183,652 | +0.50% / +0.50% |
+| `vault:spend-1` | vault (spend#0) | equal | 15,916,585 | 9,029,189,895 | 15,971,253 | 9,060,713,997 | +0.34% / +0.35% |
+| `vault:spend-2` | vault (spend#0) | equal | 15,889,369 | 9,019,718,501 | 15,941,802 | 9,043,511,646 | +0.33% / +0.26% |
+| `account:spend` | account-spend (spend#0) | equal | 17,769 | 10,046,808 | 17,769 | 10,046,808 | 0 / 0 |
+| `account:spend` | account-spend (spend#1) | equal | 17,769 | 10,046,808 | 17,769 | 10,046,808 | 0 / 0 |
+| `account:spend` | account-spend (spend#2) | equal | 17,769 | 10,046,808 | 17,769 | 10,046,808 | 0 / 0 |
+| `account:spend` | account-verify (withdraw#0) | equal | 15,890,246 | 9,123,112,792 | 15,949,805 | 9,153,927,098 | +0.37% / +0.34% |
+| `mint:token` | pq-mint (mint#0) | equal | 11,503 | 6,231,738 | 11,503 | 6,231,738 | 0 / 0 |
+| `mint:token` | account-verify (withdraw#0) | equal | 15,874,529 | 9,076,627,909 | 15,974,293 | 9,132,011,671 | +0.63% / +0.61% |
+
+### The vault, three ways
+
+| Source | Memory | Steps | Execution fee (tADA) | Whole fee (tADA) |
+| --- | ---: | ---: | ---: | ---: |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w0 | 15,897,460 | 9,008,086,269 | 1.566766 | – |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w1 | 15,911,552 | 9,012,475,909 | 1.567896 | – |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w2 | 15,932,237 | 9,028,717,793 | 1.570261 | – |
+| Judge: the record in the challenge's wrapper, `wrapper-cases` seed 1, case w3 | 15,931,465 | 9,028,415,289 | 1.570194 | – |
+| Judge: `fidelity_wrapper_fee` of `maxalexweber1-try13-20261213`, scoring run 1 (mean) | – | – | 1.567574 | 1.703564 (no size fee) |
+| Judge: `fidelity_wrapper_fee` of `maxalexweber1-try13-20261213`, scoring run 2 (mean) | – | – | 1.567453 | 1.703443 (no size fee) |
+| Chain: `vault:spend-1`, units used (local = Ogmios: yes) | 15,916,585 | 9,029,189,895 | 1.569392 | – |
+| Chain: `vault:spend-1`, units declared and fee paid | 15,971,253 | 9,060,713,997 | 1.574819 | 1.990972 |
+| Chain: `vault:spend-2`, units used (local = Ogmios: yes) | 15,889,369 | 9,019,718,501 | 1.567139 | – |
+| Chain: `vault:spend-2`, units declared and fee paid | 15,941,802 | 9,043,511,646 | 1.571880 | 1.988033 |
+
+### Refused, never submitted (9)
+
+Each case was built as a real transaction against outputs on chain, evaluated by the judge's evaluator and by Ogmios, and refused by both. Ogmios error 3010 means a script failed.
+
+| Contract | Case | What was changed | Local evaluation | Ogmios |
+| --- | --- | --- | --- | --- |
+| vault | `flipped-bit` | one bit of the signature flipped | error | 3010: spend#0 failed |
+| vault | `other-key` | another key's valid signature | error | 3010: spend#0 failed |
+| vault | `output-changed` | one lovelace moved from the signed output to the fee | error | 3010: spend#0 failed |
+| vault | `other-output-signature` | the first output's signature used on the second | error | 3010: spend#0 failed |
+| account-verify | `flipped-bit` | one bit of the signature flipped | error | 3010: withdraw#0 failed |
+| account-spend | `other-key` | another key's valid signature; account-verify accepts it, account-spend refuses its key hash | error | 3010: spend#0, spend#1, … failed |
+| account-verify | `output-changed` | one lovelace moved from the signed output to the fee | error | 3010: withdraw#0 failed |
+| account-spend | `no-withdrawal` | the withdrawal that carries the signature left out | error | 3010: spend#0, spend#1, … failed |
+| pq-mint | `other-key-hash` | a policy made for another key, signed by the demo key | error | 3010: mint#0 failed |
+
+### Scripts
+
+| Script | Hash | Size (bytes) | Reference-script output |
+| --- | --- | ---: | --- |
+| vault | `e0d4fe2fbf9d747e37e07e582854665a48b23b3151928f498647f116` | 9,057 | [`f8d18c08…881c#0`](https://preview.cardanoscan.io/transaction/f8d18c087d79f5a8c4b59020dc97c01518e2c7f4296ce65e1865bbaedc17881c) |
+| account-verify | `c761728b7bce4e426765cc79693bfeac280e4ee10c7dae1179343373` | 9,079 | [`c2f2a68c…1c0c#0`](https://preview.cardanoscan.io/transaction/c2f2a68cc820a308d538d116d10c14a74f1bfb67d97e6bd9ac70ddf345c21c0c) |
+| account-spend | `51c3c119f0bb5f637e37f2ea2aa2185a97beb6541022008e82cc1ec7` | 149 | [`c2f2a68c…1c0c#1`](https://preview.cardanoscan.io/transaction/c2f2a68cc820a308d538d116d10c14a74f1bfb67d97e6bd9ac70ddf345c21c0c) |
+| always-true | `186e32faa80a26810392fda6d559c7ed4721a65ce1c9d4ef3e1c87b4` | 5 | carried in the transaction |
+| pq-mint | `ecdf5b6230cea150c6249733a544f5bd4234cce99051b6a1566e55e8` | 164 | carried in the transaction |
+
+### Keys and addresses
+
+|  |  |
+| --- | --- |
+| Operator (Ed25519 key: collateral, funding) | [`addr_test1vq037q…znlrj6`](https://preview.cardanoscan.io/address/addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6) |
+| ML-DSA-44 public key | 1,312 bytes, blake2b-256 `de58ab8145ec796b9e674577f490a1cbf0fef76318cb78f27273f4b3c721a4de` (the key itself is in `results/preview.json`) |
+| Vault address | [`addr_test1wrsdfl…n945yz`](https://preview.cardanoscan.io/address/addr_test1wrsdfl30h7whgl3hupl9s2z5vedy3v3mx9ge9r6fserlz9sn945yz) |
+| ML-DSA address (account-spend; the datum names the key) | [`addr_test1wpgu8s…3rtftg`](https://preview.cardanoscan.io/address/addr_test1wpgu8sge7za47cm7xlew524zrpdf004k2sgzyqywstxpa3c3rtftg) |
+| account-verify's stake address | `stake_test17rrkzu5t008yusn8vhx8j6fml6kzsrjwuyx8mts30y6rxuc6ewsxf`, registered in [`0d8db758…6903`](https://preview.cardanoscan.io/transaction/0d8db758d87e528fe3582733f4673e0395fb1b62f59b17bc5817f89a9f496903) |
+| Token policy (pq-mint for this key) | `ecdf5b6230cea150c6249733a544f5bd4234cce99051b6a1566e55e8`, token minted in [`be1df07d…3dcf`](https://preview.cardanoscan.io/transaction/be1df07d62434275d061d39ee643a1371d94ec01d65666f82b593c0c5d3b3dcf) |
+
+### Headroom: 1,000 keys and signatures
+
+Over the limits: 0 of 1,000 vault transactions and 0 of 1,000 account transactions. Worst vault sample: key 867; worst account sample: key 295.
+
+| Transaction | Units | Min | Median | 99th percentile | Max | Limit | Smallest spare |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| vault | memory | 15,818,787 | 15,882,104 | 15,951,506 | 15,978,842 | 16,500,000 | 521,158 (3.16%) |
+| vault | steps | 8,977,761,768 | 9,009,969,127 | 9,040,348,925 | 9,050,661,100 | 10,000,000,000 | 949,338,900 (9.49%) |
+| account (account-verify and three account-spend) | memory | 15,869,144 | 15,935,936 | 16,001,941 | 16,028,966 | 16,500,000 | 471,034 (2.85%) |
+| account (account-verify and three account-spend) | steps | 9,109,507,294 | 9,137,868,031 | 9,169,267,949 | 9,181,563,381 | 10,000,000,000 | 818,436,619 (8.18%) |
+<!-- results:end -->
+
+## Headroom
+
+A transaction may use at most 16,500,000 memory units and 10,000,000,000
+steps. One verification uses most of that, so the question is whether it
+fits for every key and signature, not just the ones on chain.
+[`src/headroom.ts`](src/headroom.ts) answers it locally with the judge's
+evaluator: 1,000 fresh keys, each signing a vault transaction and an
+account transaction of the demo's shape. None of the 1,000 went over the
+limits; the dearest account transaction left 2.85% of the memory limit
+spare, and the dearest vault transaction 3.16%. Memory is the limit that
+binds. The table at the end of "Results" has the distribution; the samples
+are in [`results/headroom.json`](results/headroom.json).
+
+The margin is real but thin. It also means that only one verification fits
+in a transaction, which is why the ML-DSA address puts one verification in
+a withdrawal and lets any number of cheap spending scripts lean on it.
+
+## What this demo could not do
+
+- **Every transaction still carries one Ed25519 signature.** A transaction
+  that runs scripts must offer collateral, and collateral must be an output
+  locked by a key, not by a script. So each transaction here is also signed
+  by the operator's ordinary Ed25519 key. The operator also paid for
+  everything that was not a script spend (publishing, locking, funding and
+  the mint's fee); the vault and account spends paid their fees out of the
+  funds they unlocked. The ML-DSA signature decides who may spend the
+  script outputs; it does not make the transaction free of Ed25519.
+- **The signature cannot cover the transaction id.** The id is the hash
+  of the transaction body, and the body includes a hash of the redeemers.
+  The signature sits in a redeemer, so a signature over the id would have
+  to be known before it was made. The contracts sign a hash of
+  transaction fields instead: the vault, the spent reference and the
+  outputs; the account, every field a script can see except the redeemers,
+  the datums and the id.
+- **It is not cheap.** A transaction with one verification paid about 2
+  tADA here, where an ordinary transfer, such as `account:fund`, paid
+  0.175005 tADA.
+
+## Check it yourself
+
+From this directory, with the tools of "Replay" below installed:
+
+- `node --test "test/*.test.ts"` runs this entry's tests, including every
+  refusal case on built contexts and the check that these tables match the
+  results files; `npm test` in `outcomes/` runs them together with the
+  tests of the shared library, [`../lib/`](../lib/).
+- `node src/report.ts --check` says whether the tables are current.
+- `./verifier/check.sh` proves the verifier is the record, byte for byte.
+- `node src/headroom.ts --n 1000 --out /tmp/headroom.json` reruns the
+  headroom study (a few minutes on several cores), and
+  `cmp /tmp/headroom.json results/headroom.json` shows it is the same file
+  byte for byte.
+- `node probe/context.ts` builds one transaction that is never signed or
+  submitted, and asks Ogmios to run a probe script that accepts only if
+  the context the ledger gives it is the one the demo's model predicts. It
+  spends nothing, but reads the operator's address, so it needs the keys
+  directory below.
+
+The transactions themselves are on preview: follow the links.
+
+## Replay
+
+The demo is a dry run unless told otherwise: `node demo.ts <step>` builds
+the next transaction of the step, signs its ML-DSA message, evaluates it
+locally and through Ogmios, prints it and stops, without signing with the
+operator's key, submitting or recording anything. The only file it writes
+is the ML-DSA key's seed, made on first use (see below). `node demo.ts
+<step> --submit` signs, submits and records it.
+
+You need:
+
+- Node 24, `cardano-cli` 11.0.0.0 and `aiken` 1.1.21 on your `PATH`;
+- the judge's binaries: run `challenges/plutus-ml-dsa-44/setup.sh` from the
+  repository root (it builds them with Rust);
+- `npm ci --ignore-scripts` in `outcomes/`, the parent directory (one
+  package for every entry and the shared library);
+- a keys directory, `~/.config/improve-blue/preview-demo/` (or set
+  `PQ_DEMO_KEYS`), holding `operator.skey`, `operator.vkey` and
+  `operator.addr` for a preview (`addr_test…`) address funded from the
+  preview faucet, about 200 tADA. The ML-DSA key's seed, `mldsa.seed`, is
+  made there on first use. Keep this directory out of git.
+- a new results file: set `PQ_DEMO_RESULTS` to a path outside the
+  repository. The committed `results/preview.json` is the record of the run
+  above. With other keys, the demo refuses to use it and says so before
+  building anything.
+
+Then, from this directory:
+
+```sh
+export PQ_DEMO_RESULTS=$HOME/preview-demo-results.json
+node demo.ts status
+node demo.ts setup --submit
+node demo.ts all
+node demo.ts all --submit
+```
+
+`setup` gives the operator a 10 tADA output to use as collateral, if it has
+none; every other step stops and says so until it exists. `all` runs
+`setup`, `smoke`, `publish`, `vault`, `account` and `mint` in order and
+skips what the results file lists as confirmed; a step that was interrupted
+picks up where it stopped.
+
+With another operator key, a replay differs from the run above in three
+ways. The stake credentials of `account-verify` and of the always-true
+script are already registered on preview, whoever registered them, so both
+registrations are skipped. The reference scripts are looked for only at
+the operator's own address, so `publish` puts new copies there, which
+locks about 40 tADA in each of the two large ones (they stay the
+operator's). And a new ML-DSA key gives a new `pq-mint` policy.
+
+The always-true script accepts anything, deregistration included, so
+anyone can deregister its stake credential and take the 2 tADA deposit.
+That is harmless on a testnet; if it has happened, `smoke` registers it
+again.
+
+## Files
+
+| Path | What it is |
+| --- | --- |
+| [`verifier/`](verifier/) | the record's program, where it came from, and a check that it is unchanged |
+| [`contracts/`](contracts/) | the build script, and the built scripts with their hashes (the wrappers' UPLC text is in [`../lib/contracts/`](../lib/contracts/)) |
+| [`demo.ts`](demo.ts), [`src/steps/`](src/steps/) | the demo and its steps |
+| [`src/`](src/) | ML-DSA-44 signing, the entry's description for the library, headroom and this report |
+| [`../lib/`](../lib/) | shared with the other entries: the transaction model, script context, settling, chain access (Koios), results, and their tests |
+| [`probe/`](probe/) | the free check of the script-context model against the ledger |
+| [`results/preview.json`](results/preview.json) | the run on preview: transactions, units, fees, refusals, scripts, the public key, the judge's numbers |
+| [`results/headroom.json`](results/headroom.json) | the headroom study |
+| [`test/`](test/) | the tests |
+
+## Credits and licence
+
+The verifier is maxalexweber1's
+[`maxalexweber1-try13-20261213`](https://github.com/Ryun1/improve.blue/pull/122),
+which builds on colll78's
+[`colll78-v7-20261212`](https://github.com/Ryun1/improve.blue/pull/116),
+which builds on the challenge's baseline; the vault is the challenge
+judge's example wrapper. Everything here, the verifier included, is under
+the Apache-2.0 licence of the repository ([`LICENSE`](../../LICENSE)).

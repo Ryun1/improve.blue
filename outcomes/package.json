@@ -1,0 +1,17 @@
+{
+  "name": "outcomes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"*/test/*.test.ts\"",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1"
+  }
+}

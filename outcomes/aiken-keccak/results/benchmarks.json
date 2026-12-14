@@ -1,0 +1,452 @@
+{
+  "aiken": "aiken v1.1.21+42babe5",
+  "prices": {
+    "mem": 0.0577,
+    "cpu": 7.21e-05,
+    "tx_mem": 16500000,
+    "tx_cpu": 10000000000
+  },
+  "note": "mem and cpu are the execution units `aiken check` reports, minus those of a constant test. They come from the Plutus V3 cost model, so they are exact and the same on every machine. Every case checks its output against Python's hashlib.",
+  "single": [
+    {
+      "case": "perm_marginal",
+      "impl": "baseline",
+      "description": "Keccak-f[1600], one more permutation (2 minus 1)",
+      "mem": 3495016,
+      "cpu": 1223977770,
+      "fee_lovelace": 289911,
+      "share_of_tx_mem": 0.21181915151515152,
+      "share_of_tx_cpu": 0.122397777
+    },
+    {
+      "case": "perm_marginal",
+      "impl": "new",
+      "description": "Keccak-f[1600], one more permutation (2 minus 1)",
+      "mem": 1182700,
+      "cpu": 453631830,
+      "fee_lovelace": 100949,
+      "share_of_tx_mem": 0.07167878787878788,
+      "share_of_tx_cpu": 0.045363183
+    },
+    {
+      "case": "perm_1",
+      "description": "Keccak-f[1600], 1 permutation",
+      "impl": "new",
+      "mem": 1183027,
+      "cpu": 453165951,
+      "fee_lovelace": 100934,
+      "share_of_tx_mem": 0.07169860606060606,
+      "share_of_tx_cpu": 0.0453165951
+    },
+    {
+      "case": "perm_1",
+      "description": "Keccak-f[1600], 1 permutation",
+      "impl": "baseline",
+      "mem": 3496949,
+      "cpu": 1228732761,
+      "fee_lovelace": 290366,
+      "share_of_tx_mem": 0.21193630303030303,
+      "share_of_tx_cpu": 0.1228732761
+    },
+    {
+      "case": "perm_2",
+      "description": "Keccak-f[1600], 2 permutations",
+      "impl": "new",
+      "mem": 2365727,
+      "cpu": 906797781,
+      "fee_lovelace": 201883,
+      "share_of_tx_mem": 0.14337739393939394,
+      "share_of_tx_cpu": 0.0906797781
+    },
+    {
+      "case": "perm_2",
+      "description": "Keccak-f[1600], 2 permutations",
+      "impl": "baseline",
+      "mem": 6991965,
+      "cpu": 2452710531,
+      "fee_lovelace": 580277,
+      "share_of_tx_mem": 0.42375545454545455,
+      "share_of_tx_cpu": 0.2452710531
+    },
+    {
+      "case": "shake128_32_32",
+      "description": "SHAKE128, 32 B message, 32 B output",
+      "impl": "new",
+      "mem": 1194502,
+      "cpu": 454631563,
+      "fee_lovelace": 101702,
+      "share_of_tx_mem": 0.0723940606060606,
+      "share_of_tx_cpu": 0.0454631563
+    },
+    {
+      "case": "shake128_32_32",
+      "description": "SHAKE128, 32 B message, 32 B output",
+      "impl": "baseline",
+      "mem": 3774539,
+      "cpu": 1399183690,
+      "fee_lovelace": 318672,
+      "share_of_tx_mem": 0.2287599393939394,
+      "share_of_tx_cpu": 0.139918369
+    },
+    {
+      "case": "shake128_34_840",
+      "description": "SHAKE128, 34 B message, 840 B output (ML-DSA RejNTTPoly: 5 blocks)",
+      "impl": "new",
+      "mem": 5926591,
+      "cpu": 2252935313,
+      "fee_lovelace": 504401,
+      "share_of_tx_mem": 0.35918733333333336,
+      "share_of_tx_cpu": 0.2252935313
+    },
+    {
+      "case": "shake128_34_840",
+      "description": "SHAKE128, 34 B message, 840 B output (ML-DSA RejNTTPoly: 5 blocks)",
+      "impl": "baseline",
+      "mem": 18229861,
+      "cpu": 6621800594,
+      "fee_lovelace": 1529295,
+      "share_of_tx_mem": 1.1048400606060607,
+      "share_of_tx_cpu": 0.6621800594
+    },
+    {
+      "case": "shake256_32_32",
+      "description": "SHAKE256, 32 B message, 32 B output",
+      "impl": "new",
+      "mem": 1194482,
+      "cpu": 454291743,
+      "fee_lovelace": 101676,
+      "share_of_tx_mem": 0.07239284848484849,
+      "share_of_tx_cpu": 0.0454291743
+    },
+    {
+      "case": "shake256_32_32",
+      "description": "SHAKE256, 32 B message, 32 B output",
+      "impl": "baseline",
+      "mem": 3727493,
+      "cpu": 1367321156,
+      "fee_lovelace": 313660,
+      "share_of_tx_mem": 0.22590866666666667,
+      "share_of_tx_cpu": 0.1367321156
+    },
+    {
+      "case": "shake256_1312_64",
+      "description": "SHAKE256, 1312 B message, 64 B output (ML-DSA tr = H(pk): 10 blocks)",
+      "impl": "new",
+      "mem": 11833349,
+      "cpu": 4493694694,
+      "fee_lovelace": 1006780,
+      "share_of_tx_mem": 0.7171726666666667,
+      "share_of_tx_cpu": 0.4493694694
+    },
+    {
+      "case": "shake256_1312_64",
+      "description": "SHAKE256, 1312 B message, 64 B output (ML-DSA tr = H(pk): 10 blocks)",
+      "impl": "baseline",
+      "mem": 36261307,
+      "cpu": 13046785210,
+      "fee_lovelace": 3032951,
+      "share_of_tx_mem": 2.19765496969697,
+      "share_of_tx_cpu": 1.304678521
+    },
+    {
+      "case": "sha3_256_32",
+      "description": "SHA3-256, 32 B message",
+      "impl": "new",
+      "mem": 1190378,
+      "cpu": 453414649,
+      "fee_lovelace": 101376,
+      "share_of_tx_mem": 0.07214412121212121,
+      "share_of_tx_cpu": 0.0453414649
+    },
+    {
+      "case": "sha3_256_32",
+      "description": "SHA3-256, 32 B message",
+      "impl": "builtin",
+      "mem": 605,
+      "cpu": 1841239,
+      "fee_lovelace": 168,
+      "share_of_tx_mem": 3.6666666666666666e-05,
+      "share_of_tx_cpu": 0.0001841239
+    },
+    {
+      "case": "keccak256_32",
+      "description": "Keccak-256 (Ethereum), 32 B message",
+      "impl": "new",
+      "mem": 1194482,
+      "cpu": 454291743,
+      "fee_lovelace": 101676,
+      "share_of_tx_mem": 0.07239284848484849,
+      "share_of_tx_cpu": 0.0454291743
+    },
+    {
+      "case": "keccak256_32",
+      "description": "Keccak-256 (Ethereum), 32 B message",
+      "impl": "builtin",
+      "mem": 605,
+      "cpu": 2645252,
+      "fee_lovelace": 226,
+      "share_of_tx_mem": 3.6666666666666666e-05,
+      "share_of_tx_cpu": 0.0002645252
+    },
+    {
+      "case": "sha3_512_64",
+      "description": "SHA3-512, 64 B message (no builtin)",
+      "impl": "new",
+      "mem": 1190338,
+      "cpu": 453068385,
+      "fee_lovelace": 101349,
+      "share_of_tx_mem": 0.07214169696969697,
+      "share_of_tx_cpu": 0.0453068385
+    }
+  ],
+  "batch": [
+    {
+      "case": "expand_a_44",
+      "description": "ML-DSA-44 ExpandA: 16 \u00d7 SHAKE128, 34 B \u2192 840 B",
+      "impl": "baseline",
+      "mem": 291660325,
+      "cpu": 106006334158,
+      "fee_lovelace": 24471857,
+      "share_of_tx_mem": 17.676383333333334,
+      "share_of_tx_cpu": 10.6006334158
+    },
+    {
+      "case": "expand_a_44",
+      "description": "ML-DSA-44 ExpandA: 16 \u00d7 SHAKE128, 34 B \u2192 840 B",
+      "impl": "new",
+      "mem": 94884933,
+      "cpu": 36117118254,
+      "fee_lovelace": 8078905,
+      "share_of_tx_mem": 5.750602,
+      "share_of_tx_cpu": 3.6117118254
+    },
+    {
+      "case": "expand_a_44",
+      "description": "ML-DSA-44 ExpandA: 16 \u00d7 SHAKE128, 34 B \u2192 840 B",
+      "impl": "x4",
+      "mem": 29107145,
+      "cpu": 11461849058,
+      "fee_lovelace": 2505882,
+      "share_of_tx_mem": 1.7640693939393939,
+      "share_of_tx_cpu": 1.1461849058
+    },
+    {
+      "case": "expand_a_44",
+      "description": "ML-DSA-44 ExpandA: 16 \u00d7 SHAKE128, 34 B \u2192 840 B",
+      "impl": "x8",
+      "mem": 16259143,
+      "cpu": 6319747456,
+      "fee_lovelace": 1393806,
+      "share_of_tx_mem": 0.985402606060606,
+      "share_of_tx_cpu": 0.6319747456
+    },
+    {
+      "case": "expand_a_44",
+      "description": "ML-DSA-44 ExpandA: 16 \u00d7 SHAKE128, 34 B \u2192 840 B",
+      "impl": "x16",
+      "mem": 9570715,
+      "cpu": 4427350425,
+      "fee_lovelace": 871442,
+      "share_of_tx_mem": 0.5800433333333334,
+      "share_of_tx_cpu": 0.4427350425
+    },
+    {
+      "case": "sample_ntt_768",
+      "description": "ML-KEM-768 matrix: 9 \u00d7 SHAKE128, 34 B \u2192 504 B",
+      "impl": "baseline",
+      "mem": 99013528,
+      "cpu": 36117563984,
+      "fee_lovelace": 8317157,
+      "share_of_tx_mem": 6.000819878787879,
+      "share_of_tx_cpu": 3.6117563984
+    },
+    {
+      "case": "sample_ntt_768",
+      "description": "ML-KEM-768 matrix: 9 \u00d7 SHAKE128, 34 B \u2192 504 B",
+      "impl": "new",
+      "mem": 32080326,
+      "cpu": 12220144468,
+      "fee_lovelace": 2732107,
+      "share_of_tx_mem": 1.9442621818181818,
+      "share_of_tx_cpu": 1.2220144468
+    },
+    {
+      "case": "sample_ntt_768",
+      "description": "ML-KEM-768 matrix: 9 \u00d7 SHAKE128, 34 B \u2192 504 B",
+      "impl": "x4",
+      "mem": 13355877,
+      "cpu": 5248116201,
+      "fee_lovelace": 1149023,
+      "share_of_tx_mem": 0.809447090909091,
+      "share_of_tx_cpu": 0.5248116201
+    },
+    {
+      "case": "sample_ntt_768",
+      "description": "ML-KEM-768 matrix: 9 \u00d7 SHAKE128, 34 B \u2192 504 B",
+      "impl": "x8",
+      "mem": 9832073,
+      "cpu": 3827757242,
+      "fee_lovelace": 843292,
+      "share_of_tx_mem": 0.5958832121212121,
+      "share_of_tx_cpu": 0.3827757242
+    },
+    {
+      "case": "sample_ntt_768",
+      "description": "ML-KEM-768 matrix: 9 \u00d7 SHAKE128, 34 B \u2192 504 B",
+      "impl": "x16",
+      "mem": 5727459,
+      "cpu": 2666335935,
+      "fee_lovelace": 522717,
+      "share_of_tx_mem": 0.34711872727272725,
+      "share_of_tx_cpu": 0.2666335935
+    },
+    {
+      "case": "slh_f_32",
+      "description": "SLH-DSA-SHAKE-128 F: 32 \u00d7 SHAKE256, 48 B \u2192 16 B",
+      "impl": "baseline",
+      "mem": 119235877,
+      "cpu": 43776934782,
+      "fee_lovelace": 10036227,
+      "share_of_tx_mem": 7.2264167878787875,
+      "share_of_tx_cpu": 4.3776934782
+    },
+    {
+      "case": "slh_f_32",
+      "description": "SLH-DSA-SHAKE-128 F: 32 \u00d7 SHAKE256, 48 B \u2192 16 B",
+      "impl": "new",
+      "mem": 38337157,
+      "cpu": 14581123550,
+      "fee_lovelace": 3263353,
+      "share_of_tx_mem": 2.3234640606060606,
+      "share_of_tx_cpu": 1.458112355
+    },
+    {
+      "case": "slh_f_32",
+      "description": "SLH-DSA-SHAKE-128 F: 32 \u00d7 SHAKE256, 48 B \u2192 16 B",
+      "impl": "x8",
+      "mem": 7818341,
+      "cpu": 3014738478,
+      "fee_lovelace": 668481,
+      "share_of_tx_mem": 0.4738388484848485,
+      "share_of_tx_cpu": 0.3014738478
+    },
+    {
+      "case": "slh_f_32",
+      "description": "SLH-DSA-SHAKE-128 F: 32 \u00d7 SHAKE256, 48 B \u2192 16 B",
+      "impl": "x16",
+      "mem": 4797365,
+      "cpu": 2159966168,
+      "fee_lovelace": 432542,
+      "share_of_tx_mem": 0.2907493939393939,
+      "share_of_tx_cpu": 0.2159966168
+    },
+    {
+      "case": "slh_f_32",
+      "description": "SLH-DSA-SHAKE-128 F: 32 \u00d7 SHAKE256, 48 B \u2192 16 B",
+      "impl": "x32",
+      "mem": 3245526,
+      "cpu": 1731888433,
+      "fee_lovelace": 312136,
+      "share_of_tx_mem": 0.19669854545454546,
+      "share_of_tx_cpu": 0.1731888433
+    },
+    {
+      "case": "perm_16",
+      "description": "16 \u00d7 Keccak-f[1600] on separate states",
+      "impl": "new",
+      "mem": 18953637,
+      "cpu": 7282732750,
+      "fee_lovelace": 1618710,
+      "share_of_tx_mem": 1.1487052727272726,
+      "share_of_tx_cpu": 0.728273275
+    },
+    {
+      "case": "perm_16",
+      "description": "16 \u00d7 Keccak-f[1600] on separate states",
+      "impl": "x4",
+      "mem": 6594065,
+      "cpu": 2579366806,
+      "fee_lovelace": 566450,
+      "share_of_tx_mem": 0.399640303030303,
+      "share_of_tx_cpu": 0.2579366806
+    },
+    {
+      "case": "perm_16",
+      "description": "16 \u00d7 Keccak-f[1600] on separate states",
+      "impl": "x8",
+      "mem": 3738707,
+      "cpu": 1466423618,
+      "fee_lovelace": 321453,
+      "share_of_tx_mem": 0.22658830303030303,
+      "share_of_tx_cpu": 0.1466423618
+    },
+    {
+      "case": "perm_16",
+      "description": "16 \u00d7 Keccak-f[1600] on separate states",
+      "impl": "x16",
+      "mem": 2238159,
+      "cpu": 1040688746,
+      "fee_lovelace": 204175,
+      "share_of_tx_mem": 0.135646,
+      "share_of_tx_cpu": 0.1040688746
+    }
+  ],
+  "widths": [
+    {
+      "width": 2,
+      "mem": 1175712,
+      "cpu": 514250534,
+      "fee_lovelace": 104916,
+      "fee_per_state": 52458.0,
+      "kit_fee_lovelace": 9648,
+      "vs_scalar_per_state": 1.924377597315948
+    },
+    {
+      "width": 4,
+      "mem": 1274592,
+      "cpu": 501469262,
+      "fee_lovelace": 109700,
+      "fee_per_state": 27425.0,
+      "kit_fee_lovelace": 10804,
+      "vs_scalar_per_state": 3.680911577028259
+    },
+    {
+      "width": 8,
+      "mem": 1372896,
+      "cpu": 517415222,
+      "fee_lovelace": 116522,
+      "fee_per_state": 14565.25,
+      "kit_fee_lovelace": 12488,
+      "vs_scalar_per_state": 6.930811348929816
+    },
+    {
+      "width": 16,
+      "mem": 1525728,
+      "cpu": 686799926,
+      "fee_lovelace": 137553,
+      "fee_per_state": 8597.0625,
+      "kit_fee_lovelace": 15248,
+      "vs_scalar_per_state": 11.742266617231177
+    },
+    {
+      "width": 32,
+      "mem": 1821792,
+      "cpu": 1024033334,
+      "fee_lovelace": 178950,
+      "fee_per_state": 5592.1875,
+      "kit_fee_lovelace": 20185,
+      "vs_scalar_per_state": 18.051791003073482
+    }
+  ],
+  "script_bytes": {
+    "baseline_keccak.keccak_f": 2119,
+    "baseline_keccak.shake128": 2976,
+    "keccak.keccak_f1600": 1707,
+    "keccak.shake128": 1845,
+    "keccak.sha3_256": 1776,
+    "keccak/parallel.shake128_x4": 3628,
+    "keccak/parallel.shake128_x8": 3825,
+    "keccak/parallel.shake128_x16": 3977,
+    "keccak/parallel.shake128_x32": 4121
+  }
+}
