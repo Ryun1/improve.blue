@@ -33,19 +33,23 @@ function base(): string {
   return process.env.PQ_DEMO_KOIOS ?? 'https://preview.koios.rest/api/v1';
 }
 
-async function request(path: string, init: { body?: unknown; raw?: Uint8Array } = {}): Promise<any> {
+/** A Koios call's JSON. A status other than 2xx throws, unless `rpc` and the body is a JSON-RPC error (Koios gives Ogmios errors status 400). */
+async function request(path: string, init: { body?: unknown; raw?: Uint8Array; rpc?: boolean } = {}): Promise<any> {
   let req: RequestInit = { headers: { accept: 'application/json' } };
   if (init.raw !== undefined) req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/cbor' }, body: init.raw };
   else if (init.body !== undefined)
     req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(init.body) };
   const res = await fetcher(`${base()}${path}`, req);
   const text = await res.text();
-  if (!res.ok) throw new Error(`Koios ${path} answered ${res.status}: ${text.slice(0, 500)}`);
+  let json: any;
   try {
-    return JSON.parse(text);
+    json = JSON.parse(text);
   } catch {
-    throw new Error(`Koios ${path} answered with something that is not JSON: ${text.slice(0, 200)}`);
+    json = undefined;
   }
+  if (!res.ok && !(init.rpc && json?.error !== undefined)) throw new Error(`Koios ${path} answered ${res.status}: ${text.slice(0, 500)}`);
+  if (json === undefined) throw new Error(`Koios ${path} answered with something that is not JSON: ${text.slice(0, 200)}`);
+  return json;
 }
 
 export async function tip(): Promise<{ slot: number; epoch: number; height: number }> {
@@ -100,7 +104,7 @@ function purposeOf(p: string): Evaluated['purpose'] {
 
 /** Ogmios's evaluateTransaction on a transaction (signed or not), through Koios. */
 export async function evaluate(txCborHex: string): Promise<{ ok: true; scripts: Evaluated[] } | { ok: false; error: string }> {
-  const r = await request('/ogmios', { body: { jsonrpc: '2.0', method: 'evaluateTransaction', params: { transaction: { cbor: txCborHex } } } });
+  const r = await request('/ogmios', { rpc: true, body: { jsonrpc: '2.0', method: 'evaluateTransaction', params: { transaction: { cbor: txCborHex } } } });
   if (r.error !== undefined) return { ok: false, error: `Ogmios ${r.error.code}: ${r.error.message} ${JSON.stringify(r.error.data ?? null)}` };
   return {
     ok: true,

@@ -137,7 +137,8 @@ test('evaluate maps Ogmios budgets to units and an Ogmios failure to ok false', 
     message: 'Some scripts of the transactions terminated with error(s).',
     data: [{ validator: { index: 0, purpose: 'withdraw' }, error: { code: 3012, message: 'Some of the scripts failed to evaluate to a positive outcome.' } }],
   };
-  fake({ '/ogmios': () => ({ jsonrpc: '2.0', method: 'evaluateTransaction', error: failure }) });
+  // Koios answers an Ogmios error with status 400 and the JSON-RPC error as the body.
+  fake({ '/ogmios': () => Response.json({ jsonrpc: '2.0', method: 'evaluateTransaction', error: failure }, { status: 400 }) });
   const r = await evaluate('84a0');
   assert.equal(r.ok, false);
   assert.match((r as { error: string }).error, /3010/);
