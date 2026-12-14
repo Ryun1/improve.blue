@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { B, C, I, L, M, dataEquals, type Data } from '../src/data.ts';
 import { toHex } from '../src/hex.ts';
 import { evalCases, importUplc, wrapperCases } from '../src/judge.ts';
-import { verify } from '../src/mldsa.ts';
+import { verify } from '../../plutus-ml-dsa-44/src/mldsa.ts';
+import './entry.ts';
 import {
   accountMessage,
   accountRedeemer,

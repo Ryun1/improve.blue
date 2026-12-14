@@ -3,22 +3,23 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildMint, builtScripts } from '../src/compose.ts';
-import { B } from '../src/data.ts';
-import { fromHex, toHex } from '../src/hex.ts';
-import { useFetch, type Evaluated, type OnChain, type Utxo } from '../src/koios.ts';
-import { blake2b256, keygen } from '../src/mldsa.ts';
-import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord } from '../src/results.ts';
-import { built } from '../src/script.ts';
-import { localUnits, settle, type Draft, type LocalRun, type Settled } from '../src/settle.ts';
-import { buildUnsigned, minFee, minLovelace, type Plan } from '../src/tx.ts';
-import { Stop, type Env } from '../src/steps/common.ts';
+import { buildMint } from '../../lib/src/compose.ts';
+import { B } from '../../lib/src/data.ts';
+import { fromHex, toHex } from '../../lib/src/hex.ts';
+import { useFetch, type Evaluated, type OnChain, type Utxo } from '../../lib/src/koios.ts';
+import { blake2b256 } from '../../lib/src/hash.ts';
+import { keygen } from '../src/mldsa.ts';
+import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord } from '../../lib/src/results.ts';
+import { built } from '../../lib/src/script.ts';
+import { localUnits, settle, type Draft, type LocalRun, type Settled } from '../../lib/src/settle.ts';
+import { buildUnsigned, minFee, minLovelace, type Plan } from '../../lib/src/tx.ts';
+import { Stop, entryScripts, type Env } from '../src/steps/common.ts';
 import { account } from '../src/steps/account.ts';
 import { mint } from '../src/steps/mint.ts';
 import { setup } from '../src/steps/setup.ts';
 import { smoke } from '../src/steps/smoke.ts';
 import { vault } from '../src/steps/vault.ts';
-import { addressFromBech32, scriptAddress } from '../src/wallet.ts';
+import { addressFromBech32, scriptAddress } from '../../lib/src/wallet.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'steps-test-'));
 after(() => {
@@ -31,7 +32,7 @@ beforeEach(() => {
 });
 
 const OPERATOR = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
-const SCRIPTS = builtScripts();
+const SCRIPTS = entryScripts();
 const KEY = (() => {
   const { pk, sk } = keygen(new Uint8Array(32).fill(3));
   return { pk, sk, keyHash: blake2b256(pk) };
@@ -101,7 +102,7 @@ function fakeEnv(opts: {
     localUnits: (plan) => (opts.local ? opts.local(plan) : []),
     minLovelace: async () => 1_500_000n,
     operator: OPERATOR,
-    mldsa: KEY,
+    pq: KEY,
     scripts: SCRIPTS,
     mintFor: () => built('pq-mint', '0101002499'),
     judgeVault: () => ({ from: 'fake', cases: [] }),
@@ -172,7 +173,7 @@ test('a results file recording another operator or another ML-DSA key stops the 
   ];
   for (const [i, h] of headers.entries()) {
     process.env.PQ_DEMO_RESULTS = join(scratch, `other-${i}`, 'preview.json');
-    setHeader({ operator: h.operator, mldsa: { pk: toHex(h.pk), keyHash: toHex(blake2b256(h.pk)) }, scripts: [] });
+    setHeader({ operator: h.operator, key: { pk: toHex(h.pk), keyHash: toHex(blake2b256(h.pk)) }, scripts: [] });
     recordPending(record('smoke:withdraw', TX(0x14)));
     confirm(TX(0x14), 5, [], 200_000n);
     const before = readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8');
@@ -186,7 +187,7 @@ test('a results file recording another operator or another ML-DSA key stops the 
 });
 
 test('a results file recording the same operator and key is used as before', async () => {
-  setHeader({ operator: OPERATOR, mldsa: { pk: toHex(KEY.pk), keyHash: toHex(KEY.keyHash) }, scripts: [] });
+  setHeader({ operator: OPERATOR, key: { pk: toHex(KEY.pk), keyHash: toHex(KEY.keyHash) }, scripts: [] });
   recordPending(record('smoke:withdraw', TX(0x15)));
   confirm(TX(0x15), 5, [], 200_000n);
   const { env, spies, logs } = fakeEnv({ submit: true, utxos: operatorUtxos, registered: true });
@@ -214,7 +215,7 @@ test('submitting records the transaction as pending before it is submitted, then
     r.steps.map((s) => [s.step, s.status, s.bytes, s.explorer]),
     [['smoke:withdraw', 'confirmed', SIGNED.length / 2 - 1, `https://preview.cardanoscan.io/transaction/${SETTLED_HASH}`]],
   );
-  assert.equal(r.mldsa?.pk, toHex(KEY.pk));
+  assert.equal(r.key?.pk, toHex(KEY.pk));
   assert.equal(r.operator, OPERATOR);
 });
 
@@ -310,7 +311,7 @@ test('the vault refusals are recorded when both refuse, and the spend comes next
 // each step's transactions succeed locally within their declared units and
 // that each refusal fails locally, before any of it can be tried on chain.
 
-const PARAMS = readFileSync(join(import.meta.dirname, 'fixtures/preview-protocol-params.json'), 'utf8');
+const PARAMS = readFileSync(join(import.meta.dirname, '../../lib/test/fixtures/preview-protocol-params.json'), 'utf8');
 
 function realEnv(utxos: Record<string, Utxo[]>): { env: Env; refusals: string[]; settled: Settled[] } {
   useFetch(async (input) => {

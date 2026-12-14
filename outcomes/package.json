@@ -1,9 +1,9 @@
 {
-  "name": "plutus-ml-dsa-44-outcomes",
+  "name": "outcomes",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --test \"*/test/*.test.ts\"",
     "typecheck": "tsc -p . --noEmit"
   },
   "devDependencies": {

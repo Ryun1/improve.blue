@@ -4,7 +4,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toHex } from '../src/hex.ts';
-import { blake2b256, keygen } from '../src/mldsa.ts';
+import { blake2b256 } from '../src/hash.ts';
+import { keygen } from '../../plutus-ml-dsa-44/src/mldsa.ts';
+import './entry.ts';
 import { clearPending, confirm, explorerLink, load, recordPending, recordRefusal, setHeader, type StepRecord } from '../src/results.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'results-test-'));
@@ -81,7 +83,7 @@ test('the file holds the public key and never the seed, the secret key, or a key
   const { pk, sk } = keygen(seed);
   setHeader({
     operator: 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6',
-    mldsa: { pk: toHex(pk), keyHash: toHex(blake2b256(pk)) },
+    key: { pk: toHex(pk), keyHash: toHex(blake2b256(pk)) },
     scripts: [{ name: 'vault', hash: 'e0'.repeat(28), bytes: 9057, refUtxo: null }],
   });
   recordPending(record());
@@ -98,7 +100,7 @@ test('setHeader refuses to rewrite a header of another operator or another ML-DS
   const a = keygen(new Uint8Array(32).fill(1)).pk;
   const b = keygen(new Uint8Array(32).fill(2)).pk;
   const op = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
-  const header = (operator: string, pk: Uint8Array) => ({ operator, mldsa: { pk: toHex(pk), keyHash: toHex(blake2b256(pk)) }, scripts: [] });
+  const header = (operator: string, pk: Uint8Array) => ({ operator, key: { pk: toHex(pk), keyHash: toHex(blake2b256(pk)) }, scripts: [] });
   setHeader(header(op, a));
   setHeader(header(op, a));
   const before = readFileSync(process.env.PQ_DEMO_RESULTS!, 'utf8');

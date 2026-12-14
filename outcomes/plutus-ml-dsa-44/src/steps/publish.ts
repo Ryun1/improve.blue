@@ -3,11 +3,11 @@
 // account-verify with account-spend, on chain as reference scripts at the
 // operator's address (one transaction for the vault, one for the other two).
 
-import { I } from '../data.ts';
-import { withUnits } from '../settle.ts';
-import type { Built } from '../script.ts';
-import { STAKE_DEPOSIT, type Plan, type PlanOutput } from '../tx.ts';
-import { rewardAddress } from '../wallet.ts';
+import { I } from '../../../lib/src/data.ts';
+import { withUnits } from '../../../lib/src/settle.ts';
+import type { Built } from '../../../lib/src/script.ts';
+import { STAKE_DEPOSIT, type Plan, type PlanOutput } from '../../../lib/src/tx.ts';
+import { rewardAddress } from '../../../lib/src/wallet.ts';
 import { ZERO_UNITS, begin, change, findRef, fundingInput, payTo, refreshHeader, requireCollateral, runTx, type Env } from './common.ts';
 
 export async function publish(env: Env): Promise<void> {

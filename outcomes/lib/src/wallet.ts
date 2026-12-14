@@ -1,6 +1,7 @@
 // Keys and addresses on preview. The operator's key files are only ever
 // named here, never read: cardano-cli reads the signing key when it signs.
-// The ML-DSA-44 key comes from a 32-byte seed kept next to them.
+// The entry's post-quantum key comes from a seed kept next to them, in the
+// file the entry names (Entry.keyFile).
 
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,12 +9,13 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { cli } from './cli.ts';
 import type { Address, Credential } from './ctx.ts';
+import { entry } from './entry.ts';
 import { fromHex, toHex } from './hex.ts';
-import { blake2b256, keygen } from './mldsa.ts';
 
 /** Testnets share network id 0 in an address; the magic (2 for preview) is not in it. */
 const TESTNET_ID = 0;
 
+/** The keys directory: `PQ_DEMO_KEYS` if set, else ~/.config/improve-blue/preview-demo. Tests and trial runs point it at a throwaway directory. */
 export function keysDir(): string {
   return process.env.PQ_DEMO_KEYS ?? join(homedir(), '.config/improve-blue/preview-demo');
 }
@@ -29,12 +31,18 @@ export function operator(): { address: string; keyHash: Uint8Array; skeyFile: st
   return { address, keyHash, skeyFile: join(dir, 'operator.skey'), vkeyFile };
 }
 
-/** The demo's ML-DSA-44 key; its seed is created (mode 0600) on first use. keyHash is blake2b_256(pk). */
-export function mldsaKey(): { pk: Uint8Array; sk: Uint8Array; keyHash: Uint8Array } {
-  const seedFile = join(keysDir(), 'mldsa.seed');
-  if (!existsSync(seedFile)) writeFileSync(seedFile, toHex(randomBytes(32)) + '\n', { mode: 0o600, flag: 'wx' });
-  const { pk, sk } = keygen(fromHex(readFileSync(seedFile, 'utf8').trim()));
-  return { pk, sk, keyHash: blake2b256(pk) };
+/**
+ * The seed of the entry's post-quantum key: the hex in <keysDir>/<file>
+ * (default: the entry's keyFile), created with `bytes` random bytes
+ * (mode 0600) on first use. A seed of another length throws.
+ */
+export function pqSeed(opts: { file?: string; bytes?: number } = {}): Uint8Array {
+  const bytes = opts.bytes ?? 32;
+  const seedFile = join(keysDir(), opts.file ?? entry().keyFile);
+  if (!existsSync(seedFile)) writeFileSync(seedFile, toHex(randomBytes(bytes)) + '\n', { mode: 0o600, flag: 'wx' });
+  const seed = fromHex(readFileSync(seedFile, 'utf8').trim());
+  if (seed.length !== bytes) throw new Error(`${seedFile} holds a seed of ${seed.length} bytes, expected ${bytes}`);
+  return seed;
 }
 
 /** A preview address with a script payment credential and, optionally, a script stake credential. */

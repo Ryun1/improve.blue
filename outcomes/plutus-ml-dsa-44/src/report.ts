@@ -6,17 +6,32 @@
 // A step still pending is an error: the write-up shows confirmed
 // transactions only.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fromHex } from './hex.ts';
+import { REPO_ROOT } from '../../lib/src/entry.ts';
+import { fromHex } from '../../lib/src/hex.ts';
+import type { Units } from '../../lib/src/judge.ts';
+import {
+  BEGIN,
+  END,
+  addressLink,
+  execFee,
+  feeParts,
+  int,
+  ogmiosBrief,
+  pct,
+  short,
+  table,
+  tada,
+  tadaOf,
+  txLink,
+  writeOrCheck,
+} from '../../lib/src/report.ts';
+import { explorerLink, parseResults, type Results, type StepRecord } from '../../lib/src/results.ts';
+import { rewardAddress, scriptAddress } from '../../lib/src/wallet.ts';
+import { ENTRY } from './entry.ts';
 import type { Headroom, Shape } from './headroom.ts';
-import { O_ROOT, REPO_ROOT, type Units } from './judge.ts';
-import { explorerLink, type Results, type StepRecord } from './results.ts';
-import { rewardAddress, scriptAddress } from './wallet.ts';
-
-export const BEGIN = '<!-- results:begin -->';
-export const END = '<!-- results:end -->';
 
 /** The record's rows in the challenge's results.jsonl: the last promoted line. */
 export type ChallengeRecord = {
@@ -49,49 +64,6 @@ export function readChallengeRecord(file = join(REPO_ROOT, 'challenges/plutus-ml
   };
 }
 
-// Preview's protocol parameters (as in test/fixtures/preview-protocol-params.json):
-// 0.0577 lovelace a memory unit, 0.0000721 a step, 44 a byte plus 155,381.
-const PRICE_MEM_PER_1E7 = 577_000n;
-const PRICE_CPU_PER_1E7 = 721n;
-export const FEE_PER_BYTE = 44n;
-export const FEE_FIXED = 155_381n;
-
-/** The ledger's size fee for a transaction of this many bytes. */
-export function sizeFee(bytes: number): bigint {
-  return FEE_PER_BYTE * BigInt(bytes) + FEE_FIXED;
-}
-
-/** A fee taken apart: execution (declared units), size, and the rest, which is the reference scripts' fee. */
-export function feeParts(s: StepRecord): { exec: bigint; size: bigint; refScripts: bigint } {
-  const exec = execFee(s.scripts.map((x) => x.declared));
-  const size = sizeFee(s.bytes);
-  return { exec, size, refScripts: BigInt(s.fee) - exec - size };
-}
-
-/** The ledger's execution fee for these units: the prices applied to the total, rounded up. */
-export function execFee(units: Units[]): bigint {
-  const mem = units.reduce((a, u) => a + BigInt(u.mem), 0n);
-  const cpu = units.reduce((a, u) => a + BigInt(u.cpu), 0n);
-  const num = mem * PRICE_MEM_PER_1E7 + cpu * PRICE_CPU_PER_1E7;
-  return (num + 9_999_999n) / 10_000_000n;
-}
-
-const int = (n: number | bigint): string => n.toLocaleString('en');
-/** Lovelace as tADA with six decimals. */
-export const tada = (lovelace: bigint | string): string => {
-  const l = BigInt(lovelace);
-  return `${l / 1_000_000n}.${String(l % 1_000_000n).padStart(6, '0')}`;
-};
-/** A fractional lovelace amount (the judge's) as tADA with six decimals. */
-const tadaOf = (lovelace: number): string => tada(BigInt(Math.round(lovelace)));
-const pct = (x: number): string => `${(x * 100).toFixed(2)}%`;
-const short = (hash: string): string => `${hash.slice(0, 8)}…${hash.slice(-4)}`;
-const txLink = (hash: string): string => `[\`${short(hash)}\`](${explorerLink(hash)})`;
-const addressLink = (addr: string): string => `[\`${addr.slice(0, 16)}…${addr.slice(-6)}\`](https://preview.cardanoscan.io/address/${addr})`;
-const row = (cells: (string | number)[]): string => `| ${cells.join(' | ')} |`;
-const table = (head: string[], align: ('l' | 'r')[], rows: (string | number)[][]): string =>
-  [row(head), row(align.map((a) => (a === 'r' ? '---:' : '---'))), ...rows.map(row)].join('\n');
-
 /** What each step did, in a few words. */
 const STEP_TEXT: Record<string, string> = {
   setup: 'made the operator a 10 tADA collateral output',
@@ -120,14 +92,6 @@ const REFUSAL_TEXT: Record<string, string> = {
   'account-spend/no-withdrawal': 'the withdrawal that carries the signature left out',
   'pq-mint/other-key-hash': 'a policy made for another key, signed by the demo key',
 };
-
-/** Ogmios's refusal, briefly: its code and the scripts it names (the stored text may be cut short). */
-export function ogmiosBrief(text: string): string {
-  const code = /^Ogmios (\d+)/.exec(text)?.[1] ?? '?';
-  const failed = [...text.matchAll(/"validator":\{"index":(\d+),"purpose":"(\w+)"\}/g)].map((m) => `${m[2]}#${m[1]}`);
-  const cut = text.length >= 1000 ? ', …' : '';
-  return `${code}: ${failed.length > 0 ? `${failed.join(', ')}${cut} failed` : 'refused'}`;
-}
 
 const sameUnits = (a: Units, b: Units): boolean => a.mem === b.mem && a.cpu === b.cpu;
 
@@ -216,7 +180,7 @@ function addressesTable(r: Results): string {
   const hash = (name: string): string | undefined => r.scripts.find((s) => s.name === name)?.hash;
   const rows: string[][] = [];
   if (r.operator) rows.push(['Operator (Ed25519 key: collateral, funding)', addressLink(r.operator)]);
-  if (r.mldsa) rows.push(['ML-DSA-44 public key', `${int(r.mldsa.pk.length / 2)} bytes, blake2b-256 \`${r.mldsa.keyHash}\` (the key itself is in \`results/preview.json\`)`]);
+  if (r.key) rows.push(['ML-DSA-44 public key', `${int(r.key.pk.length / 2)} bytes, blake2b-256 \`${r.key.keyHash}\` (the key itself is in \`results/preview.json\`)`]);
   const vault = hash('vault');
   if (vault) rows.push(['Vault address', addressLink(scriptAddress(fromHex(vault)))]);
   const spend = hash('account-spend');
@@ -294,36 +258,16 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord): st
   return parts.join('\n');
 }
 
-/** Replaces the block between the markers (inclusive) with `block`; the markers must appear once each, in order. */
-export function replaceBlock(doc: string, block: string): string {
-  const b = doc.indexOf(BEGIN);
-  const e = doc.indexOf(END);
-  if (b < 0 || e < b || doc.indexOf(BEGIN, b + 1) >= 0 || doc.indexOf(END, e + 1) >= 0) throw new Error(`the document needs one ${BEGIN} followed by one ${END}`);
-  return doc.slice(0, b) + block + doc.slice(e + END.length);
-}
-
 export function loadInputs(): { r: Results; h: Headroom; rec: ChallengeRecord } {
-  const r = JSON.parse(readFileSync(join(O_ROOT, 'results/preview.json'), 'utf8')) as Results;
-  const h = JSON.parse(readFileSync(join(O_ROOT, 'results/headroom.json'), 'utf8')) as Headroom;
+  const file = join(ENTRY.root, 'results/preview.json');
+  const r = parseResults(readFileSync(file, 'utf8'), file);
+  const h = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
   return { r, h, rec: readChallengeRecord() };
 }
 
 function main(args: string[]): number {
-  const readme = join(O_ROOT, 'README.md');
   const { r, h, rec } = loadInputs();
-  const doc = readFileSync(readme, 'utf8');
-  const next = replaceBlock(doc, renderResults(r, h, rec));
-  if (args.includes('--check')) {
-    if (next !== doc) {
-      console.error('README.md is not current: run node src/report.ts');
-      return 1;
-    }
-    console.log('README.md is current');
-    return 0;
-  }
-  if (next !== doc) writeFileSync(readme, next);
-  console.log(next === doc ? 'README.md unchanged' : 'README.md updated');
-  return 0;
+  return writeOrCheck(join(ENTRY.root, 'README.md'), renderResults(r, h, rec), args);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

@@ -3,13 +3,20 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { B, C, I, L, type Data } from '../src/data.ts';
-import { toHex } from '../src/hex.ts';
-import { REPO_ROOT, VERIFIER_HEX, check, evalCases, wrapperCases, type CaseResult } from '../src/judge.ts';
-import { blake2b256, keygen, sign } from '../src/mldsa.ts';
-import { accountMessage, accountRedeemer, scriptContext, type Purpose, type TxIn, type TxModel, type TxOut } from '../src/ctx.ts';
-import type { Built } from '../src/script.ts';
-import { BUILD_DIR, CONTRACTS_DIR, applyToVerifier, buildContracts, buildMint, builtScripts, withConstants } from '../src/compose.ts';
+import { B, C, I, L, type Data } from '../../lib/src/data.ts';
+import { toHex } from '../../lib/src/hex.ts';
+import { ENTRY } from '../src/entry.ts';
+import { REPO_ROOT } from '../../lib/src/entry.ts';
+import { blake2b256 } from '../../lib/src/hash.ts';
+import { check, evalCases, wrapperCases, type CaseResult } from '../../lib/src/judge.ts';
+import { keygen, sign } from '../src/mldsa.ts';
+import { accountMessage, accountRedeemer, scriptContext, type Purpose, type TxIn, type TxModel, type TxOut } from '../../lib/src/ctx.ts';
+import type { Built } from '../../lib/src/script.ts';
+import { CONTRACTS_DIR, applyToVerifier, buildContracts, buildDir, buildMint, withConstants } from '../../lib/src/compose.ts';
+import { entryScripts } from '../src/steps/common.ts';
+
+const VERIFIER_HEX = ENTRY.verifierHex;
+const BUILD_DIR = buildDir();
 
 const scratch = mkdtempSync(join(tmpdir(), 'contracts-test-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -18,7 +25,7 @@ const WRAPPER_UPLC = join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/judge/wrapper/
 const WRAPPER_HEX = join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/judge/wrapper/wrapper.flat.hex');
 const TX_LIMIT = { mem: 16_500_000, cpu: 10_000_000_000 };
 
-const scripts = builtScripts();
+const scripts = entryScripts();
 const fileOf = (b: Built): string => {
   const path = join(scratch, `${b.name}-${toHex(b.hash)}.flat.hex`);
   writeFileSync(path, b.flatHex);
@@ -67,7 +74,7 @@ test('applyToVerifier throws when the verifier differs from the record by one di
 
 test('every built contract passes check, and the committed build equals a fresh one', () => {
   const fresh = join(scratch, 'fresh');
-  buildContracts(fresh);
+  buildContracts(fresh, { alwaysTrue: true });
   for (const name of ['vault', 'account-verify', 'account-spend', 'always-true']) {
     const file = join(BUILD_DIR, `${name}.flat.hex`);
     assert.equal(check(file).ok, true, `${name}: ${check(file).detail}`);

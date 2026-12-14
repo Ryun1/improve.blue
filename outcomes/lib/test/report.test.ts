@@ -1,0 +1,12 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFee, ogmiosBrief, tada } from '../src/report.ts';
+
+test('execFee rounds the priced total up, as the ledger does', () => {
+  assert.equal(execFee([]), 0n);
+  assert.equal(execFee([{ mem: 500, cpu: 64_100 }]), 34n); // 28.85 + 4.62161
+  assert.equal(execFee([{ mem: 10_000, cpu: 0 }]), 577n);
+  assert.equal(tada(1_990_972n), '1.990972');
+  assert.equal(tada('170463'), '0.170463');
+  assert.equal(ogmiosBrief('Ogmios 3010: x'.padEnd(1000, ' ') + '{"validator":{"index":1,"purpose":"spend"}}'), '3010: spend#1, … failed');
+});

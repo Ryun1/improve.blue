@@ -1,7 +1,7 @@
 // status: the results file set beside the chain. Reads only.
 
-import { load, resultsFile } from '../results.ts';
-import { rewardAddress } from '../wallet.ts';
+import { load, resultsFile } from '../../../lib/src/results.ts';
+import { rewardAddress } from '../../../lib/src/wallet.ts';
 import { findCollateral, findRef, refText, type Env } from './common.ts';
 
 export async function status(env: Env): Promise<void> {

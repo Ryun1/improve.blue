@@ -1,26 +1,24 @@
-// Runs the binaries of the plutus-ml-dsa-44 judge: `uplc-judge` (check,
+// Runs the binaries of the entry's challenge judge: `uplc-judge` (check,
 // import, eval) and `wrapper-cases`.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { decodeData, serialiseData, type Data } from './data.ts';
+import { challengePath, entry } from './entry.ts';
 import { fromHex, toHex } from './hex.ts';
-
-export const O_ROOT: string = resolve(import.meta.dirname, '..');
-export const REPO_ROOT: string = resolve(O_ROOT, '../..');
-export const VERIFIER_HEX: string = join(O_ROOT, 'verifier/program.flat.hex');
 
 export type Units = { mem: number; cpu: number };
 export type Outcome = 'true' | 'false' | 'unit' | 'error' | 'other';
-export type CaseResult = { id: string; outcome: Outcome; units: Units; raw: unknown };
+/** One case's result. An integer result (a verifier that returns one, such as aiken-lms's) has outcome 'other' and its value in `int`. */
+export type CaseResult = { id: string; outcome: Outcome; units: Units; raw: unknown; int?: bigint };
 
-/** The judge's binary directory, or `PQ_DEMO_JUDGE_BIN` if set. */
+/** The entry's challenge judge binary directory (<challenge>/judge/bin), or `PQ_DEMO_JUDGE_BIN` if set. */
 export function judgeBin(name: 'uplc-judge' | 'wrapper-cases'): string {
-  const dir = process.env.PQ_DEMO_JUDGE_BIN ?? join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/judge/bin');
+  const dir = process.env.PQ_DEMO_JUDGE_BIN ?? challengePath('judge/bin');
   const path = join(dir, name);
-  if (!existsSync(path)) throw new Error(`judge binary ${path} is missing: run challenges/plutus-ml-dsa-44/setup.sh`);
+  if (!existsSync(path)) throw new Error(`judge binary ${path} is missing: run ${entry().challenge}/setup.sh`);
   return path;
 }
 
@@ -84,6 +82,7 @@ export function evalCases(
       outcome: outcomeOf(c.result),
       units: { mem: c.mem, cpu: c.cpu },
       raw: c,
+      ...(typeof c.result.int === 'string' ? { int: BigInt(c.result.int) } : {}),
     }));
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { B, I } from '../src/data.ts';
 import { fromHex } from '../src/hex.ts';
 import type { Units } from '../src/judge.ts';
+import './entry.ts';
 import type { Utxo } from '../src/koios.ts';
 import { built } from '../src/script.ts';
 import { localUnits, planScripts, settle, withUnits, type Deps, type LocalRun } from '../src/settle.ts';

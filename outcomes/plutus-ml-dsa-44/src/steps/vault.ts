@@ -3,15 +3,15 @@
 // never submitted); then spend each output in its own transaction with its
 // own signature over [its reference, the transaction's outputs].
 
-import { vaultMessage, type TxOut } from '../ctx.ts';
-import { B, dataEquals } from '../data.ts';
-import { toHex } from '../hex.ts';
-import type { Utxo } from '../koios.ts';
+import { vaultMessage, type TxOut } from '../../../lib/src/ctx.ts';
+import { B, dataEquals } from '../../../lib/src/data.ts';
+import { toHex } from '../../../lib/src/hex.ts';
+import type { Utxo } from '../../../lib/src/koios.ts';
 import { sign } from '../mldsa.ts';
-import { withUnits } from '../settle.ts';
-import type { Plan } from '../tx.ts';
-import { scriptAddress } from '../wallet.ts';
-import { load } from '../results.ts';
+import { withUnits } from '../../../lib/src/settle.ts';
+import type { Plan } from '../../../lib/src/tx.ts';
+import { scriptAddress } from '../../../lib/src/wallet.ts';
+import { load } from '../../../lib/src/results.ts';
 import { OTHER_KEY, Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, payTo, pkDatum, refuse, requireCollateral, runTx, type Env } from './common.ts';
 
 export const LOCK_LOVELACE = 10_000_000n;
@@ -53,7 +53,7 @@ export async function vault(env: Env): Promise<void> {
     };
     return withUnits(plan, units);
   };
-  const ownSig = (u: Utxo) => (outs: TxOut[]) => sign(env.mldsa.sk, vaultMessage(u.ref, outs));
+  const ownSig = (u: Utxo) => (outs: TxOut[]) => sign(env.pq.sk, vaultMessage(u.ref, outs));
 
   if (!isConfirmed('vault:spend-1')) {
     if (first === undefined || second === undefined) throw new Stop(`vault: the two outputs of vault:lock (${lockTx}) are not both unspent at ${address}`, 1);
@@ -69,7 +69,7 @@ export async function vault(env: Env): Promise<void> {
     const signedOuts = [payTo(env.operator, change([first], [], FEE))];
     const changedOuts = [payTo(env.operator, change([first], [], FEE + 1n))];
     await refuse(env, 'vault', 'output-changed', spend(first, FEE + 1n, [], () => ownSig(first)(signedOuts), changedOuts));
-    await refuse(env, 'vault', 'other-output-signature', spend(second, FEE, [], (outs) => sign(env.mldsa.sk, vaultMessage(first.ref, outs))));
+    await refuse(env, 'vault', 'other-output-signature', spend(second, FEE, [], (outs) => sign(env.pq.sk, vaultMessage(first.ref, outs))));
   }
 
   for (const [step, u, next] of [

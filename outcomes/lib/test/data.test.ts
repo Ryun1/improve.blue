@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { B, C, I, L, M, dataEquals, decodeData, serialiseData, type Data } from '../src/data.ts';
 import { fromHex, toHex } from '../src/hex.ts';
 import { evalCases, importUplc, wrapperCases } from '../src/judge.ts';
+import './entry.ts';
 
 const bytes = (n: number): Uint8Array => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 3) & 0xff);
 

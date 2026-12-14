@@ -12,18 +12,18 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { builtScripts } from '../src/compose.ts';
-import { scriptContext, txInfoFields, type Purpose, type TxModel } from '../src/ctx.ts';
-import { B, I, L, serialiseData, type Data } from '../src/data.ts';
-import { toHex } from '../src/hex.ts';
-import { importUplc } from '../src/judge.ts';
-import { tip, utxosAt } from '../src/koios.ts';
-import { blake2b256 } from '../src/mldsa.ts';
-import { built } from '../src/script.ts';
-import { settle, withUnits } from '../src/settle.ts';
-import { VALIDITY_SLOTS, ZERO_UNITS, change, fundingInput, payTo, requireCollateral } from '../src/steps/common.ts';
-import { STAKE_DEPOSIT, minLovelace, toModel, type Plan, type PlanOutput } from '../src/tx.ts';
-import { addressFromBech32, operator } from '../src/wallet.ts';
+import '../src/entry.ts';
+import { scriptContext, txInfoFields, type Purpose, type TxModel } from '../../lib/src/ctx.ts';
+import { B, I, L, serialiseData, type Data } from '../../lib/src/data.ts';
+import { toHex } from '../../lib/src/hex.ts';
+import { importUplc } from '../../lib/src/judge.ts';
+import { tip, utxosAt } from '../../lib/src/koios.ts';
+import { blake2b256 } from '../../lib/src/hash.ts';
+import { built } from '../../lib/src/script.ts';
+import { settle, withUnits } from '../../lib/src/settle.ts';
+import { VALIDITY_SLOTS, ZERO_UNITS, change, entryScripts, fundingInput, payTo, requireCollateral } from '../src/steps/common.ts';
+import { STAKE_DEPOSIT, minLovelace, toModel, type Plan, type PlanOutput } from '../../lib/src/tx.ts';
+import { addressFromBech32, operator } from '../../lib/src/wallet.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'pq-probe-'));
 const hexFile = join(dir, 'probe.flat.hex');
@@ -40,7 +40,7 @@ function expected(model: TxModel, purpose: Purpose): Uint8Array {
 }
 
 const op = operator().address;
-const { alwaysTrue } = builtScripts();
+const { alwaysTrue } = entryScripts();
 const utxos = await utxosAt(op);
 const collateral = requireCollateral(utxos);
 const funding = fundingInput(utxos);

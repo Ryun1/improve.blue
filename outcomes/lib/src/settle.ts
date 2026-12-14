@@ -1,5 +1,5 @@
 // Settling a transaction before it is paid for: fix its fee and execution
-// units, sign its ML-DSA message for exactly that fee and those units, check
+// units, sign its post-quantum message for exactly that fee and those units, check
 // that every script succeeds locally within what is declared, and check that
 // Ogmios (the ledger's evaluator) gives the same units as the local
 // evaluation of the same script on the context the model derives. Nothing
@@ -25,7 +25,7 @@ const FIRST_FEE = 2_000_000n;
 /** Scripts that contain the record verifier: their units vary with the signature, so they get a margin. */
 const VERIFIER_SCRIPTS = new Set(['vault', 'account-verify']);
 
-/** Builds the plan and signs its ML-DSA message for that fee and those declared units (in planScripts order; none = the limits split evenly). */
+/** Builds the plan and signs its post-quantum message for that fee and those declared units (in planScripts order; none = the limits split evenly). */
 export type Draft = (fee: bigint, units: Units[]) => Promise<Plan>;
 export type ScriptRun = { name: string; purpose: string; declared: Units; local: Units; ogmios: Units };
 export type Settled = {

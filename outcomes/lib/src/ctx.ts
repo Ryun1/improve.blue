@@ -11,7 +11,7 @@
 // proposals or treasury fields.
 
 import { B, C, I, L, M, dataEquals, serialiseData, type Data } from './data.ts';
-import { blake2b256 } from './mldsa.ts';
+import { blake2b256 } from './hash.ts';
 import { toHex } from './hex.ts';
 
 export type OutRef = { txId: Uint8Array; index: number };

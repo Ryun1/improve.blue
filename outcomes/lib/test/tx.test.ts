@@ -7,7 +7,10 @@ import { cli } from '../src/cli.ts';
 import { scriptContext, type TxOut } from '../src/ctx.ts';
 import { B, C, I, serialiseData } from '../src/data.ts';
 import { fromHex, toHex } from '../src/hex.ts';
-import { VERIFIER_HEX, evalCases } from '../src/judge.ts';
+import { evalCases } from '../src/judge.ts';
+import { ENTRY } from './entry.ts';
+
+const VERIFIER_HEX = ENTRY.verifierHex;
 import { useFetch, type Utxo } from '../src/koios.ts';
 import { built } from '../src/script.ts';
 import { PREVIEW_MAGIC, buildUnsigned, minFee, minLovelace, signWithOperator, slotToMs, toModel, type Plan } from '../src/tx.ts';

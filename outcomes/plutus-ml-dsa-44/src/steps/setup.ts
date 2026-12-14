@@ -1,7 +1,7 @@
 // setup: give the operator a 10 tADA pure-ada output to use as collateral.
 // Nothing to do if one exists.
 
-import { withUnits } from '../settle.ts';
+import { withUnits } from '../../../lib/src/settle.ts';
 import { COLLATERAL_LOVELACE, begin, change, findCollateral, fundingInput, payTo, refText, runTx, type Env } from './common.ts';
 
 export async function setup(env: Env): Promise<void> {

@@ -5,7 +5,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toHex } from '../src/hex.ts';
-import { REPO_ROOT, VERIFIER_HEX } from '../src/judge.ts';
+import { REPO_ROOT } from '../src/entry.ts';
+import { ENTRY } from './entry.ts';
+
+const VERIFIER_HEX = ENTRY.verifierHex;
 import { built, scriptHash, textEnvelope } from '../src/script.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'script-test-'));

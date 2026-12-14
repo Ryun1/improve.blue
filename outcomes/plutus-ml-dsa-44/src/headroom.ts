@@ -14,11 +14,13 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { B, I } from './data.ts';
-import { BUILD_DIR, builtScripts } from './compose.ts';
-import { accountMessage, accountRedeemer, scriptContext, vaultMessage, type Address, type TxIn, type TxModel, type TxOut } from './ctx.ts';
-import { O_ROOT, evalCases, type CaseResult, type Units } from './judge.ts';
-import { blake2b256, keygen, sign } from './mldsa.ts';
+import { B, I } from '../../lib/src/data.ts';
+import { buildDir, builtScripts } from '../../lib/src/compose.ts';
+import { accountMessage, accountRedeemer, scriptContext, vaultMessage, type Address, type TxIn, type TxModel, type TxOut } from '../../lib/src/ctx.ts';
+import { blake2b256 } from '../../lib/src/hash.ts';
+import { evalCases, type CaseResult, type Units } from '../../lib/src/judge.ts';
+import { ENTRY } from './entry.ts';
+import { keygen, sign } from './mldsa.ts';
 
 /** Per-transaction limits on preview and mainnet. */
 export const LIMITS: Units = { mem: 16_500_000, cpu: 10_000_000_000 };
@@ -47,7 +49,7 @@ export function unitsOf(results: CaseResult[]): Units[] {
 }
 
 const scripts = builtScripts();
-const fileOf = (name: string): string => join(BUILD_DIR, `${name}.flat.hex`);
+const fileOf = (name: string): string => join(buildDir(), `${name}.flat.hex`);
 
 /** One vault input locked to pk, one output; the redeemer signs vaultMessage. */
 function vaultTx(pk: Uint8Array, sk: Uint8Array, rnd: Uint8Array): TxModel {
@@ -202,7 +204,7 @@ async function main(args: string[]): Promise<void> {
   }
   const n = positive(option(args, '--n'), '--n');
   const jobs = Math.min(n, positive(option(args, '--jobs') ?? String(Math.max(1, availableParallelism() - 2)), '--jobs'));
-  const out = option(args, '--out') ?? join(O_ROOT, 'results/headroom.json');
+  const out = option(args, '--out') ?? join(ENTRY.root, 'results/headroom.json');
   const t0 = performance.now();
   const r = await study(n, jobs);
   writeFileSync(out, render(r));

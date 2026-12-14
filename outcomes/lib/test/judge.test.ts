@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { REPO_ROOT, VERIFIER_HEX, check, evalCases, importUplc, judgeBin, wrapperCases } from '../src/judge.ts';
+import { REPO_ROOT } from '../src/entry.ts';
+import { check, evalCases, importUplc, judgeBin, wrapperCases } from '../src/judge.ts';
+import { ENTRY } from './entry.ts';
+
+const VERIFIER_HEX = ENTRY.verifierHex;
 import { I } from '../src/data.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'judge-test-'));
@@ -57,6 +61,7 @@ test('importUplc encodes text UPLC, and evalCases reads each kind of result', ()
     unit: ['unit', 'unit'],
     five: ['other', 'other'],
   });
+  assert.equal(evalCases(join(dir, 'five.hex'), [{ id: 'a', args: [I(0)] }])[0].int, 5n);
 });
 
 test('importUplc throws on text that does not parse', () => {

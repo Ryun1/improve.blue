@@ -1,31 +1,19 @@
-// What every step of the demo shares: the environment it runs in (chain
-// access, settle, signing; all injectable), the start of a step (a preview
-// tip, pending records resolved), choosing the operator's inputs, running
-// one transaction from draft to confirmation, and checking one refusal.
+// What every step of an entry's demo shares: the environment it runs in
+// (chain access, settle, signing; all injectable), the start of a step (a
+// preview tip, pending records resolved), choosing the operator's inputs,
+// running one transaction from draft to confirmation, and checking one
+// refusal. An entry extends Env with its own key and scripts.
 //
 // A dry run (env.submit false) settles and evaluates but never signs with
 // the operator's key, never submits and never writes the results file.
 
 import type { Address, TxOut } from '../ctx.ts';
-import { B, type Data } from '../data.ts';
 import { toHex } from '../hex.ts';
 import type { Outcome } from '../judge.ts';
 import type { OnChain, Utxo, evaluate } from '../koios.ts';
-import {
-  checkHeader,
-  clearPending,
-  confirm,
-  explorerLink,
-  load,
-  recordPending,
-  recordRefusal,
-  setHeader,
-  type JudgeVault,
-  type ScriptEntry,
-} from '../results.ts';
+import { checkHeader, clearPending, confirm, explorerLink, load, recordPending, recordRefusal, type ScriptEntry } from '../results.ts';
 import type { Built } from '../script.ts';
 import type { Deps, Draft, Settled } from '../settle.ts';
-import { blake2b256, keygen } from '../mldsa.ts';
 import type { Plan, PlanOutput } from '../tx.ts';
 import { addressFromBech32 } from '../wallet.ts';
 
@@ -50,10 +38,8 @@ export type Env = {
   localUnits: Deps['localUnits'];
   minLovelace(out: PlanOutput): Promise<bigint>;
   operator: string; // bech32
-  mldsa: { pk: Uint8Array; sk: Uint8Array; keyHash: Uint8Array };
-  scripts: { vault: Built; accountVerify: Built; accountSpend: Built; alwaysTrue: Built };
-  mintFor(keyHash: Uint8Array): Built;
-  judgeVault(): JudgeVault;
+  /** The public half of the entry's post-quantum key (an entry adds its signing half or signer to its own Env); begin checks pk against the results header. */
+  pq: { pk: Uint8Array; keyHash: Uint8Array };
   log(line: string): void;
 };
 
@@ -75,11 +61,6 @@ export const COLLATERAL_LOVELACE = 10_000_000n;
 const REFUSAL_TEXT = 1000;
 
 export const ZERO_UNITS = { mem: 0, cpu: 0 };
-/** A key that is not the demo's, for the refusals; its seed is public on purpose. */
-export const OTHER_KEY = (() => {
-  const { pk, sk } = keygen(new Uint8Array(32).fill(0x5a));
-  return { pk, sk, keyHash: blake2b256(pk) };
-})();
 export const refText = (u: { ref: { txId: Uint8Array; index: number } }): string => `${toHex(u.ref.txId)}#${u.ref.index}`;
 const ada = (lovelace: bigint): string => `${(Number(lovelace) / 1e6).toLocaleString('en', { maximumFractionDigits: 6 })} tADA`;
 
@@ -126,12 +107,14 @@ export const isConfirmed = (step: string): boolean => load().steps.some((s) => s
 /**
  * The start of every step: a results file that is not another run's record
  * (see checkHeader), a preview tip, and each pending record either found on
- * chain and confirmed, or cleared once it can no longer get there.
- * Returns the slot to give a new transaction as its upper validity bound.
+ * chain and confirmed, or cleared once it can no longer get there; then,
+ * when submitting, refreshHeader (the entry's: it writes the results
+ * file's header with setHeader). Returns the slot to give a new
+ * transaction as its upper validity bound.
  */
-export async function begin(env: Env, step: string): Promise<{ validToSlot: number }> {
+export async function begin<E extends Env>(env: E, step: string, refreshHeader?: (env: E) => Promise<void>): Promise<{ validToSlot: number }> {
   try {
-    checkHeader(env.operator, toHex(env.mldsa.pk));
+    checkHeader(env.operator, toHex(env.pq.pk));
   } catch (e) {
     throw new Stop((e as Error).message, 1);
   }
@@ -154,25 +137,15 @@ export async function begin(env: Env, step: string): Promise<{ validToSlot: numb
       );
     }
   }
-  if (env.submit) await refreshHeader(env);
+  if (env.submit && refreshHeader) await refreshHeader(env);
   env.log(`${step}: tip slot ${slot}${env.submit ? '' : ' (dry run: nothing is signed with the operator key, submitted or recorded)'}`);
   return { validToSlot: slot + VALIDITY_SLOTS };
 }
 
-/** Writes the results file's header: operator, ML-DSA public key, scripts with their reference outputs, the judge's vault numbers. */
-export async function refreshHeader(env: Env): Promise<void> {
-  const utxos = await env.chain.utxosAt(env.operator);
-  const { vault, accountVerify, accountSpend, alwaysTrue } = env.scripts;
-  const entry = (b: Built): ScriptEntry => {
-    const ref = findRef(utxos, b);
-    return { name: b.name, hash: toHex(b.hash), bytes: b.bytes, refUtxo: ref ? refText(ref) : null };
-  };
-  setHeader({
-    operator: env.operator,
-    mldsa: { pk: toHex(env.mldsa.pk), keyHash: toHex(env.mldsa.keyHash) },
-    scripts: [vault, accountVerify, accountSpend, alwaysTrue, env.mintFor(env.mldsa.keyHash)].map(entry),
-    judgeVault: load().judgeVault ?? env.judgeVault(),
-  });
+/** A script as the results header lists it, with the operator's output holding it as a reference script, if any. */
+export function scriptEntry(utxos: Utxo[], b: Built): ScriptEntry {
+  const ref = findRef(utxos, b);
+  return { name: b.name, hash: toHex(b.hash), bytes: b.bytes, refUtxo: ref ? refText(ref) : null };
 }
 
 function describe(env: Env, step: string, s: Settled): void {
@@ -263,7 +236,3 @@ export async function refuse(env: Env, contract: string, caseName: string, plan:
   env.log(`refusal ${contract}/${caseName}: local ${local} (${failed.purpose}); Ogmios ${ev.error.slice(0, 160)}`);
   if (env.submit) recordRefusal({ contract, case: caseName, local, ogmios: ev.error.slice(0, REFUSAL_TEXT) });
 }
-
-/** The vault's and account's datums. */
-export const pkDatum = (env: Env): Data => B(env.mldsa.pk);
-export const keyHashDatum = (env: Env): Data => B(env.mldsa.keyHash);

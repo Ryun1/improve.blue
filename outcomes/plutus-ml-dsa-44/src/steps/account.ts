@@ -3,15 +3,15 @@
 // then spend all three in one transaction whose zero withdrawal from
 // account-verify carries one signature over the whole transaction.
 
-import { accountMessage, accountRedeemer, type TxOut } from '../ctx.ts';
-import { I, dataEquals } from '../data.ts';
-import { toHex } from '../hex.ts';
-import type { Utxo } from '../koios.ts';
+import { accountMessage, accountRedeemer, type TxOut } from '../../../lib/src/ctx.ts';
+import { I, dataEquals } from '../../../lib/src/data.ts';
+import { toHex } from '../../../lib/src/hex.ts';
+import type { Utxo } from '../../../lib/src/koios.ts';
 import { sign } from '../mldsa.ts';
-import { load } from '../results.ts';
-import { withUnits } from '../settle.ts';
-import { toModel, type Plan } from '../tx.ts';
-import { scriptAddress } from '../wallet.ts';
+import { load } from '../../../lib/src/results.ts';
+import { withUnits } from '../../../lib/src/settle.ts';
+import { toModel, type Plan } from '../../../lib/src/tx.ts';
+import { scriptAddress } from '../../../lib/src/wallet.ts';
 import { OTHER_KEY, Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, keyHashDatum, payTo, refuse, requireCollateral, runTx, type Env } from './common.ts';
 
 export const ACCOUNT_LOVELACE = 5_000_000n;
@@ -69,7 +69,7 @@ export async function account(env: Env): Promise<void> {
       },
       units,
     );
-  const { pk, sk } = env.mldsa;
+  const { pk, sk } = env.pq;
   const FEE = 2_500_000n;
 
   const flipped = signAccount(unsigned(FEE, []), pk, sk);

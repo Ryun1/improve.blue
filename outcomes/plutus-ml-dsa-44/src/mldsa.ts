@@ -4,7 +4,9 @@
 // sign(msg, secretKey, opts) and verify(sig, msg, publicKey).
 
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
-import { blake2b } from '@noble/hashes/blake2.js';
+import { blake2b256 } from '../../lib/src/hash.ts';
+import { pqSeed } from '../../lib/src/wallet.ts';
+import './entry.ts';
 
 export const PK_BYTES = 1312;
 export const SIG_BYTES = 2420;
@@ -25,10 +27,8 @@ export function verify(pk: Uint8Array, msg: Uint8Array, sig: Uint8Array): boolea
   return ml_dsa44.verify(sig, msg, pk);
 }
 
-export function blake2b256(b: Uint8Array): Uint8Array {
-  return blake2b(b, { dkLen: 32 });
-}
-
-export function blake2b224(b: Uint8Array): Uint8Array {
-  return blake2b(b, { dkLen: 28 });
+/** The demo's ML-DSA-44 key, from mldsa.seed in the keys directory (created, mode 0600, on first use). keyHash is blake2b_256(pk). */
+export function mldsaKey(): { pk: Uint8Array; sk: Uint8Array; keyHash: Uint8Array } {
+  const { pk, sk } = keygen(pqSeed());
+  return { pk, sk, keyHash: blake2b256(pk) };
 }

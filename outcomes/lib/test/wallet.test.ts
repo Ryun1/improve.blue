@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { requireTools } from '../src/cli.ts';
-import { addressFromBech32, addressToBech32, keysDir, mldsaKey, operator, rewardAddress, scriptAddress } from '../src/wallet.ts';
-import { blake2b256 } from '../src/mldsa.ts';
+import { addressFromBech32, addressToBech32, keysDir, operator, pqSeed, rewardAddress, scriptAddress } from '../src/wallet.ts';
 import { fromHex, toHex } from '../src/hex.ts';
+import { ENTRY } from './entry.ts';
 import { throwawayKeys } from './keys.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'wallet-test-'));
@@ -44,16 +44,17 @@ test('keysDir follows PQ_DEMO_KEYS', () => {
   assert.equal(keysDir(), dir);
 });
 
-test('mldsaKey creates its seed with mode 0600 and returns the same key the second time', () => {
+test("pqSeed creates the entry's seed file with mode 0600, returns the same seed the second time, and refuses another length", () => {
   const dir = freshDir();
   process.env.PQ_DEMO_KEYS = dir;
-  const first = mldsaKey();
-  assert.equal(statSync(join(dir, 'mldsa.seed')).mode & 0o777, 0o600);
-  const second = mldsaKey();
-  assert.deepEqual(second.pk, first.pk);
-  assert.deepEqual(second.sk, first.sk);
-  assert.deepEqual(first.keyHash, blake2b256(first.pk));
-  assert.equal(first.pk.length, 1312);
+  const first = pqSeed();
+  assert.equal(first.length, 32);
+  assert.equal(statSync(join(dir, ENTRY.keyFile)).mode & 0o777, 0o600);
+  assert.deepEqual(pqSeed(), first);
+  const other = pqSeed({ file: 'other.seed', bytes: 48 });
+  assert.equal(other.length, 48);
+  assert.equal(statSync(join(dir, 'other.seed')).mode & 0o777, 0o600);
+  assert.throws(() => pqSeed({ file: 'other.seed' }), /48 bytes, expected 32/);
 });
 
 test('operator reads the address and the key hash from a throwaway key', () => {

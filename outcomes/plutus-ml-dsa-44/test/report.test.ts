@@ -4,23 +4,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Headroom, Shape } from '../src/headroom.ts';
-import { O_ROOT, REPO_ROOT } from '../src/judge.ts';
-import {
-  BEGIN,
-  END,
-  FEE_FIXED,
-  FEE_PER_BYTE,
-  execFee,
-  feeParts,
-  loadInputs,
-  ogmiosBrief,
-  readChallengeRecord,
-  renderResults,
-  replaceBlock,
-  tada,
-  type ChallengeRecord,
-} from '../src/report.ts';
-import type { Results } from '../src/results.ts';
+import { LIB_ROOT, REPO_ROOT } from '../../lib/src/entry.ts';
+import { BEGIN, END, FEE_FIXED, FEE_PER_BYTE, execFee, feeParts, replaceBlock, tada } from '../../lib/src/report.ts';
+import { parseResults, renderResultsFile, type Results } from '../../lib/src/results.ts';
+import { ENTRY } from '../src/entry.ts';
+import { loadInputs, readChallengeRecord, renderResults, type ChallengeRecord } from '../src/report.ts';
+
+const O_ROOT = ENTRY.root;
 
 const scratch = mkdtempSync(join(tmpdir(), 'report-test-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -30,7 +20,7 @@ const fixture: Results = {
   network: 'preview',
   magic: 2,
   operator: null,
-  mldsa: null,
+  key: null,
   scripts: [{ name: 'vault', hash: 'cd'.repeat(28), bytes: 9057, refUtxo: `${'ef'.repeat(32)}#0` }],
   judgeVault: { from: 'fixture', cases: [{ id: 'w0', outcome: 'unit', units: { mem: 15_897_460, cpu: 9_008_086_269 }, feeLovelace: '1566766.4619949' }] },
   steps: [
@@ -108,7 +98,7 @@ test('a pending step fails the render, and so do missing or doubled markers', ()
 });
 
 test('the fee of every recorded transaction is exactly execution, size and its reference scripts', () => {
-  const params = JSON.parse(readFileSync(join(O_ROOT, 'test/fixtures/preview-protocol-params.json'), 'utf8'));
+  const params = JSON.parse(readFileSync(join(LIB_ROOT, 'test/fixtures/preview-protocol-params.json'), 'utf8'));
   assert.equal(BigInt(params.txFeePerByte), FEE_PER_BYTE);
   assert.equal(BigInt(params.txFeeFixed), FEE_FIXED);
   assert.deepEqual(params.executionUnitPrices, { priceMemory: 0.0577, priceSteps: 0.0000721 });
@@ -128,13 +118,12 @@ test('the fee of every recorded transaction is exactly execution, size and its r
   }
 });
 
-test('execFee rounds the priced total up, as the ledger does', () => {
-  assert.equal(execFee([]), 0n);
-  assert.equal(execFee([{ mem: 500, cpu: 64_100 }]), 34n); // 28.85 + 4.62161
-  assert.equal(execFee([{ mem: 10_000, cpu: 0 }]), 577n);
-  assert.equal(tada(1_990_972n), '1.990972');
-  assert.equal(tada('170463'), '0.170463');
-  assert.equal(ogmiosBrief('Ogmios 3010: x'.padEnd(1000, ' ') + '{"validator":{"index":1,"purpose":"spend"}}'), '3010: spend#1, … failed');
+test('the committed results file keeps its key under "mldsa", and reads and writes back byte for byte', () => {
+  const file = join(O_ROOT, 'results/preview.json');
+  const text = readFileSync(file, 'utf8');
+  const r = parseResults(text, file);
+  assert.equal(r.key?.pk, JSON.parse(text).mldsa.pk);
+  assert.equal(renderResultsFile(r), text);
 });
 
 // --- The prose: each headline number it quotes is checked against the evidence. ---
@@ -178,7 +167,7 @@ test('the headline numbers in the prose match the results files and the challeng
     [`**\`account-verify\`** (${r.scripts.find((s) => s.name === 'account-verify')!.bytes.toLocaleString('en')} bytes)`, true],
     [`**\`account-spend\`** (${r.scripts.find((s) => s.name === 'account-spend')!.bytes} bytes)`, true],
     [`**\`pq-mint\`** (${r.scripts.find((s) => s.name === 'pq-mint')!.bytes} bytes)`, true],
-    [`${(r.mldsa!.pk.length / 2).toLocaleString("en")}-byte public key`, true],
+    [`${(r.key!.pk.length / 2).toLocaleString("en")}-byte public key`, true],
     // The challenge, from its results.jsonl and SCORING.md.
     [`record is [\`${rec.submission}\`](https://github.com/Ryun1/improve.blue/pull/${rec.pr})`, true],
     [`by ${rec.by}, which builds on [\`${rec.buildsOn}\`](https://github.com/Ryun1/improve.blue/pull/116)`, true],

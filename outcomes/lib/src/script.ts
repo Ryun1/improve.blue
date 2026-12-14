@@ -3,7 +3,7 @@
 // hash is blake2b_224 of the language tag 0x03 followed by that form; a
 // text envelope's cborHex wraps the serialised form in a second byte string.
 
-import { blake2b224 } from './mldsa.ts';
+import { blake2b224 } from './hash.ts';
 import { fromHex, toHex } from './hex.ts';
 
 /** A named script: its flat hex, its hash and its size in flat bytes (the judge's `script_bytes`). */

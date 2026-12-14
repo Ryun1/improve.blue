@@ -4,7 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { O_ROOT, type CaseResult } from '../src/judge.ts';
+import { ENTRY } from '../src/entry.ts';
+import type { CaseResult } from '../../lib/src/judge.ts';
+
+const O_ROOT = ENTRY.root;
 import { LIMITS, stats, unitsOf } from '../src/headroom.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'headroom-test-'));

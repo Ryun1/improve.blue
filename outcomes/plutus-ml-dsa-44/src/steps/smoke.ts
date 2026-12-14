@@ -2,10 +2,10 @@
 // before the large ones: register its stake credential (skipped when the
 // chain says it is registered), then one zero withdrawal from it.
 
-import { I } from '../data.ts';
-import { withUnits } from '../settle.ts';
-import { STAKE_DEPOSIT } from '../tx.ts';
-import { rewardAddress } from '../wallet.ts';
+import { I } from '../../../lib/src/data.ts';
+import { withUnits } from '../../../lib/src/settle.ts';
+import { STAKE_DEPOSIT } from '../../../lib/src/tx.ts';
+import { rewardAddress } from '../../../lib/src/wallet.ts';
 import { ZERO_UNITS, begin, change, fundingInput, payTo, requireCollateral, runTx, type Env } from './common.ts';
 
 export async function smoke(env: Env): Promise<void> {
