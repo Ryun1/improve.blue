@@ -13,5 +13,6 @@ demonstration, run on a test network, with its limits written down.
 | [`plutus-ml-dsa-44/`](plutus-ml-dsa-44/) | The record ML-DSA-44 (post-quantum signature) verifier of plutus-ml-dsa-44, unchanged, inside Plutus V3 contracts on Cardano's preview testnet: two vault spends, three outputs spent with one signature, a token minted under a key's own policy, and nine tampered transactions refused. |
 
 Each entry has its own README, which says how to check and replay it.
-Entries are not built or tested by the repository's CI; their tests run
-from the entry's own directory.
+The code the entries share is in [`lib/`](lib/). This directory is one npm
+package: `npm ci` and `npm test` here install and test the library and
+every entry. Entries are not built or tested by the repository's CI.

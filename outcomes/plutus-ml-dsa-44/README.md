@@ -120,7 +120,8 @@ can withdraw zero on preview.
 > check before drawing any conclusion from them.
 
 Each contract is a short wrapper written by hand in UPLC text
-([`contracts/`](contracts/)), applied to the record's program and encoded
+([`../lib/contracts/`](../lib/contracts/), shared with the other
+entries), applied to the record's program and encoded
 as one flat Plutus V3 script by [`contracts/build.ts`](contracts/build.ts);
 the built scripts are in [`contracts/build/`](contracts/build/).
 
@@ -368,9 +369,10 @@ a withdrawal and lets any number of cheap spending scripts lean on it.
 
 From this directory, with the tools of "Replay" below installed:
 
-- `node --test "test/*.test.ts"` runs the tests, including every refusal
-  case on built contexts and the check that these tables match the results
-  files.
+- `node --test "test/*.test.ts"` runs this entry's tests, including every
+  refusal case on built contexts and the check that these tables match the
+  results files; `npm test` in `outcomes/` runs them together with the
+  tests of the shared library, [`../lib/`](../lib/).
 - `node src/report.ts --check` says whether the tables are current.
 - `./verifier/check.sh` proves the verifier is the record, byte for byte.
 - `node src/headroom.ts --n 1000 --out /tmp/headroom.json` reruns the
@@ -399,7 +401,8 @@ You need:
 - Node 24, `cardano-cli` 11.0.0.0 and `aiken` 1.1.21 on your `PATH`;
 - the judge's binaries: run `challenges/plutus-ml-dsa-44/setup.sh` from the
   repository root (it builds them with Rust);
-- `npm ci --ignore-scripts` in this directory;
+- `npm ci --ignore-scripts` in `outcomes/`, the parent directory (one
+  package for every entry and the shared library);
 - a keys directory, `~/.config/improve-blue/preview-demo/` (or set
   `PQ_DEMO_KEYS`), holding `operator.skey`, `operator.vkey` and
   `operator.addr` for a preview (`addr_test…`) address funded from the
@@ -444,9 +447,10 @@ again.
 | Path | What it is |
 | --- | --- |
 | [`verifier/`](verifier/) | the record's program, where it came from, and a check that it is unchanged |
-| [`contracts/`](contracts/) | the wrappers in UPLC text, the build script, and the built scripts with their hashes |
+| [`contracts/`](contracts/) | the build script, and the built scripts with their hashes (the wrappers' UPLC text is in [`../lib/contracts/`](../lib/contracts/)) |
 | [`demo.ts`](demo.ts), [`src/steps/`](src/steps/) | the demo and its steps |
-| [`src/`](src/) | the transaction model, script context, settling, chain access (Koios), results, headroom and this report |
+| [`src/`](src/) | ML-DSA-44 signing, the entry's description for the library, headroom and this report |
+| [`../lib/`](../lib/) | shared with the other entries: the transaction model, script context, settling, chain access (Koios), results, and their tests |
 | [`probe/`](probe/) | the free check of the script-context model against the ledger |
 | [`results/preview.json`](results/preview.json) | the run on preview: transactions, units, fees, refusals, scripts, the public key, the judge's numbers |
 | [`results/headroom.json`](results/headroom.json) | the headroom study |
