@@ -5,8 +5,9 @@
 // transaction, signs its ML-DSA message, evaluates it locally and through
 // Ogmios, prints what it would submit, and stops at the first transaction
 // it could not submit. Nothing is signed with the operator's key, submitted
-// or written. With --submit, each transaction is signed with the operator's
-// key, recorded as pending in results/preview.json, submitted and awaited.
+// or recorded; the only file it writes is the ML-DSA seed, on first use.
+// With --submit, each transaction is signed with the operator's key,
+// recorded as pending in results/preview.json, submitted and awaited.
 
 import { requireTools } from './src/cli.ts';
 import { buildMint, builtScripts } from './src/compose.ts';

@@ -206,6 +206,12 @@ function scriptsTable(r: Results): string {
   );
 }
 
+/** ", <what> in <link to the step's transaction>", if the step is confirmed; links go to transactions only, whose explorer pattern is known. */
+function madeIn(r: Results, step: string, what: string): string {
+  const s = r.steps.find((x) => x.step === step && x.status === 'confirmed');
+  return s ? `, ${what} in [\`${short(s.txHash)}\`](${explorerLink(s.txHash)})` : '';
+}
+
 function addressesTable(r: Results): string {
   const hash = (name: string): string | undefined => r.scripts.find((s) => s.name === name)?.hash;
   const rows: string[][] = [];
@@ -218,10 +224,10 @@ function addressesTable(r: Results): string {
   const verify = hash('account-verify');
   if (verify) {
     const stake = rewardAddress(fromHex(verify));
-    rows.push(["account-verify's stake address", `[\`${stake.slice(0, 16)}…${stake.slice(-6)}\`](https://preview.cardanoscan.io/stakekey/${stake})`]);
+    rows.push(["account-verify's stake address", `\`${stake}\`${madeIn(r, 'publish:register', 'registered')}`]);
   }
   const mint = hash('pq-mint');
-  if (mint) rows.push(['Token policy (pq-mint for this key)', `[\`${mint}\`](https://preview.cardanoscan.io/tokenPolicy/${mint})`]);
+  if (mint) rows.push(['Token policy (pq-mint for this key)', `\`${mint}\`${madeIn(r, 'mint:token', 'token minted')}`]);
   return table(['', ''], ['l', 'l'], rows);
 }
 

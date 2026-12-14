@@ -9,9 +9,12 @@ repo=$(cd "$here/../../.." && pwd -P)
 challenge="$repo/challenges/plutus-ml-dsa-44"
 patch="$challenge/submissions/maxalexweber1-try13-20261213.patch"
 
-# git apply refuses paths beyond a symlink, and /tmp is one on macOS.
-# The copy is left under /tmp for the system to clear.
-tmp=$(cd "$(mktemp -d /tmp/pq-verifier-check.XXXXXX)" && pwd -P)
+# git apply refuses paths beyond a symlink, and /tmp is one on macOS, so the
+# copy is worked on by its resolved path. It is removed on exit by the
+# /tmp/... path that mktemp printed, and nothing else is.
+made=$(mktemp -d /tmp/pq-verifier-check.XXXXXX)
+trap 'rm -rf -- "$made"' EXIT
+tmp=$(cd "$made" && pwd -P)
 cp -R "$challenge/baseline" "$tmp/tree"
 (cd "$tmp/tree" && git apply --unsafe-paths --directory="$tmp/tree" "$patch")
 

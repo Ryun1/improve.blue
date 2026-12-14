@@ -1,6 +1,6 @@
 # Outcomes: the plutus-ml-dsa-44 record on Cardano's preview testnet
 
-Status: draft, awaiting approval.
+Status: approved 2026-12-14.
 
 ## Why
 

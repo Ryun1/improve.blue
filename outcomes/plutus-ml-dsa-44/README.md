@@ -95,12 +95,14 @@ the challenge's baseline and the record's patch and compares every byte.
    against the real outputs and evaluated, locally and by the chain's
    evaluator, and never submitted. All nine were refused by both.
 
-Before each transaction was paid for, it was evaluated twice: locally, by
-the challenge judge's own evaluator on a model of the script context that
-the demo derives from its transaction, and on the chain's side, by Ogmios
-(the ledger's evaluator, reached through Koios's public preview API). On
-every script of every transaction the two gave exactly the same units. No
-signature needed re-signing. Fees for the ten transactions came to about
+Before each transaction that runs a script was paid for, it was evaluated
+twice: locally, by the challenge judge's own evaluator on a model of the
+script context that the demo derives from its transaction, and on the
+chain's side, by Ogmios (the ledger's evaluator, reached through Koios's
+public preview API). The other four (`publish:vault-ref`,
+`publish:account-refs`, `vault:lock` and `account:fund`) run no script, so
+there was nothing to evaluate. On every script of every transaction the
+two gave exactly the same units. No signature needed re-signing. Fees for the ten transactions came to about
 10.5 tADA.
 
 Before this recorded run, three preparation transactions were made by hand
@@ -170,11 +172,17 @@ one signature authorises a whole transaction.
   burning: the key holder's signature, which covers the mint field, is the
   only control.
 
-None of the hand-written wrappers checks the constructor tags of the script
-context, or how many fields it has beyond the ones it reads;
+The hand-written wrappers check the tag of the script's purpose (spending,
+minting, rewarding or certifying), and `account-spend` checks that the
+datum is present. None checks the constructor tags of the `ScriptContext`
+or the `TxInfo`, or how many fields they have beyond the ones it reads;
 `account-spend` and `pq-mint` read only the first item of the redeemer they
 look for. The ledger always supplies a well-formed context, so this
 matters only if that assumption fails.
+
+An output at the ML-DSA address whose datum is not a 32-byte byte string
+can never be spent: it is locked for good. Nobody can take it, but nobody
+can get it back either.
 
 ## Three kinds of number
 
@@ -303,8 +311,8 @@ Each case was built as a real transaction against outputs on chain, evaluated by
 | ML-DSA-44 public key | 1,312 bytes, blake2b-256 `de58ab8145ec796b9e674577f490a1cbf0fef76318cb78f27273f4b3c721a4de` (the key itself is in `results/preview.json`) |
 | Vault address | [`addr_test1wrsdfl…n945yz`](https://preview.cardanoscan.io/address/addr_test1wrsdfl30h7whgl3hupl9s2z5vedy3v3mx9ge9r6fserlz9sn945yz) |
 | ML-DSA address (account-spend; the datum names the key) | [`addr_test1wpgu8s…3rtftg`](https://preview.cardanoscan.io/address/addr_test1wpgu8sge7za47cm7xlew524zrpdf004k2sgzyqywstxpa3c3rtftg) |
-| account-verify's stake address | [`stake_test17rrkz…6ewsxf`](https://preview.cardanoscan.io/stakekey/stake_test17rrkzu5t008yusn8vhx8j6fml6kzsrjwuyx8mts30y6rxuc6ewsxf) |
-| Token policy (pq-mint for this key) | [`ecdf5b6230cea150c6249733a544f5bd4234cce99051b6a1566e55e8`](https://preview.cardanoscan.io/tokenPolicy/ecdf5b6230cea150c6249733a544f5bd4234cce99051b6a1566e55e8) |
+| account-verify's stake address | `stake_test17rrkzu5t008yusn8vhx8j6fml6kzsrjwuyx8mts30y6rxuc6ewsxf`, registered in [`0d8db758…6903`](https://preview.cardanoscan.io/transaction/0d8db758d87e528fe3582733f4673e0395fb1b62f59b17bc5817f89a9f496903) |
+| Token policy (pq-mint for this key) | `ecdf5b6230cea150c6249733a544f5bd4234cce99051b6a1566e55e8`, token minted in [`be1df07d…3dcf`](https://preview.cardanoscan.io/transaction/be1df07d62434275d061d39ee643a1371d94ec01d65666f82b593c0c5d3b3dcf) |
 
 ### Headroom: 1,000 keys and signatures
 
@@ -382,8 +390,9 @@ The transactions themselves are on preview: follow the links.
 The demo is a dry run unless told otherwise: `node demo.ts <step>` builds
 the next transaction of the step, signs its ML-DSA message, evaluates it
 locally and through Ogmios, prints it and stops, without signing with the
-operator's key, submitting or writing anything. `node demo.ts <step>
---submit` signs, submits and records it.
+operator's key, submitting or recording anything. The only file it writes
+is the ML-DSA key's seed, made on first use (see below). `node demo.ts
+<step> --submit` signs, submits and records it.
 
 You need:
 
@@ -397,9 +406,9 @@ You need:
   preview faucet, about 200 tADA. The ML-DSA key's seed, `mldsa.seed`, is
   made there on first use. Keep this directory out of git.
 - a new results file: set `PQ_DEMO_RESULTS` to a path outside the
-  repository. The committed `results/preview.json` lists every step as
-  confirmed, so with it the demo would skip everything; it is the record of
-  the run above and should not be overwritten.
+  repository. The committed `results/preview.json` is the record of the run
+  above. With other keys, the demo refuses to use it and says so before
+  building anything.
 
 Then, from this directory:
 
@@ -422,8 +431,13 @@ ways. The stake credentials of `account-verify` and of the always-true
 script are already registered on preview, whoever registered them, so both
 registrations are skipped. The reference scripts are looked for only at
 the operator's own address, so `publish` puts new copies there, which
-locks about 40 tADA in each of the two outputs (they stay the operator's).
-And a new ML-DSA key gives a new `pq-mint` policy.
+locks about 40 tADA in each of the two large ones (they stay the
+operator's). And a new ML-DSA key gives a new `pq-mint` policy.
+
+The always-true script accepts anything, deregistration included, so
+anyone can deregister its stake credential and take the 2 tADA deposit.
+That is harmless on a testnet; if it has happened, `smoke` registers it
+again.
 
 ## Files
 
