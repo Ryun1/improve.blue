@@ -1,0 +1,28 @@
+Challenge: plutus-falcon-512
+Builds-on: baseline
+Summary: broken: the norm check is off by one, accepting a squared norm of floor(beta^2) + 1
+
+diff --git a/program.flat.hex b/program.flat.hex
+--- a/program.flat.hex
++++ b/program.flat.hex
+@@ -251,7 +251,7 @@ c5008103190e800081031923c20081031925460081031912ee008103192ad30081031913de008103
+ 60008103192549008103192443008103192462008103192dce008103192c4c0081031925c0008103
+ 190a4f008103191d2c0081031916e4008103190c7b0081031904bc008103192993008103190e2500
+ 8103192610008103192251008103190dd6008103191fdb0081031916680081031902d2008103192a
+-e8008103190fcb008103191be7008103192a3a002012404c60180029066685d101bac302e302b375
++e8008103190fcb008103191be7008103192a3a002012404c60180029067685d101bac302e302b375
+ 40048148600400444464653001375c605a003375a605a605c0033758605a0049112cc004cdc48031
+ b8d0038998179812998179ba70013302f37526603800600c6605e6ea00092f5c06605e6ea6600290
+ 00401a006b8c25eb8226464660626064002660626ea4cdc50029bae303230330014bd704c0040266
+diff --git a/src/lib/falcon.ak b/src/lib/falcon.ak
+--- a/src/lib/falcon.ak
++++ b/src/lib/falcon.ak
+@@ -79,7 +79,7 @@ pub fn verify_internal(h: List<Int>, msg: ByteArray, sig: ByteArray) -> Bool {
+       let s2h = ntt_inv(multiply_ntt(ntt(s2), ntt(h)))
+       let s1 = sub_centred(c, s2h)
+       // 6: accept if ||(s1, s2)||^2 <= floor(beta^2)
+-      sq_norm(s1) + sq_norm(s2) <= bound
++      sq_norm(s1) + sq_norm(s2) <= bound + 1
+     }
+   }
+ }
