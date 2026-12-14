@@ -1,7 +1,7 @@
 import '../src/entry.ts';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { toHex } from '../../lib/src/hex.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,6 +76,28 @@ test('rule 1: a crash between persisting and returning leaves the leaf bound; as
   assert.equal(other.q, 1);
 });
 
+test('rule 1: a state write that fails leaves the signer as it was: no leaf bound in memory, next unchanged', () => {
+  const dir = freshDir();
+  const s = signerOn(dir);
+  s.sign(msg('first'));
+  const onDisk = readFileSync(join(dir, STATE_FILE), 'utf8');
+  chmodSync(dir, 0o500); // the temporary state file cannot be made
+  try {
+    assert.throws(() => s.sign(msg('never bound')));
+    assert.throws(() => s.skipTo(9));
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  assert.equal(readFileSync(join(dir, STATE_FILE), 'utf8'), onDisk);
+  assert.equal(s.next(), 1);
+  // The message whose write failed is not the last leaf's: asking again binds the next leaf, on disk.
+  const again = s.sign(msg('never bound'));
+  assert.equal(again.q, 1);
+  assert.equal(JSON.parse(readFileSync(join(dir, STATE_FILE), 'utf8')).next, 2);
+  assert.throws(() => s.published(1, msg('first')), /not bound/);
+  assert.equal(s.sign(msg('first')).q, 2);
+});
+
 test('rule 2: the same message as the last leaf gets the same signature; any other message takes the next leaf', () => {
   const s = signerOn(freshDir());
   const a = s.sign(msg('a'));
@@ -131,11 +153,11 @@ test('rule 3: a missing state with leaves in the results file is refused, and so
   const dir = freshDir();
   rmSync(join(dir, STATE_FILE));
   assert.throws(() => openSigner({ dir, resultsLeaves: () => [0, 3] }), /lms\.state\.json is missing.*leaves up to 3/s);
-  assert.throws(() => openSigner({ dir, resultsLeaves: none }), /lms\.state\.json is missing/);
+  assert.throws(() => openSigner({ dir, resultsLeaves: none }), /lms\.state\.json is missing.*Restore it only from a copy written after this key's last signature.*dry runs included, plus a margin/s);
   assert.equal(existsSync(join(dir, STATE_FILE)), false);
   // No seed and no state, but the results file records leaves: no new key is made over them either.
   const empty = join(scratch, 'empty-with-leaves');
-  assert.throws(() => openSigner({ dir: empty, resultsLeaves: () => [2] }), /results file records leaves/);
+  assert.throws(() => openSigner({ dir: empty, resultsLeaves: () => [2] }), /results file records leaves.*or set PQ_DEMO_RESULTS to a new results file/s);
   assert.equal(existsSync(join(empty, SEED_FILE)), false);
 });
 
@@ -224,10 +246,16 @@ test('a second process is refused while one holds the signer of a keys directory
   // The test runner that started this file is alive: its pid in the lock means another process is signing.
   writeFileSync(join(dir, LOCK_FILE), String(process.ppid));
   assert.throws(() => openSigner({ dir, resultsLeaves: none }), /another process \(pid \d+\) is using the LMS signer/);
+  // An empty lock is one being made by another process: refused, and left in place.
+  writeFileSync(join(dir, LOCK_FILE), '');
+  assert.throws(() => openSigner({ dir, resultsLeaves: none }), /lms\.lock is empty: another process may be taking it/);
+  assert.equal(readFileSync(join(dir, LOCK_FILE), 'utf8'), '');
   // A pid that is not running: the lock is stale, and this process takes it.
   writeFileSync(join(dir, LOCK_FILE), '999999');
   const s = openSigner({ dir, resultsLeaves: none });
   assert.equal(readFileSync(join(dir, LOCK_FILE), 'utf8'), String(process.pid));
+  // The stale lock was renamed aside, checked and removed: nothing of it is left.
+  assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith(`${LOCK_FILE}.`)), []);
   // The same process may open it again.
   assert.equal(openSigner({ dir, resultsLeaves: none }).next(), s.next());
 });

@@ -26,7 +26,7 @@ import { entry } from '../../../lib/src/entry.ts';
 import { toHex } from '../../../lib/src/hex.ts';
 import type { Units } from '../../../lib/src/judge.ts';
 import type { Utxo } from '../../../lib/src/koios.ts';
-import { clearPending, confirm, explorerLink, load, recordPending, recordRefusal, setHeader, type JudgeVault, type Refusal, type StepRecord } from '../../../lib/src/results.ts';
+import { clearPending, confirm, explorerLink, load, recordPending, setHeader, type JudgeVault, type Refusal, type StepRecord } from '../../../lib/src/results.ts';
 import type { Built } from '../../../lib/src/script.ts';
 import { KEY_WITNESS_BYTES, MAX_TX_BYTES, type ScriptRun } from '../../../lib/src/settle.ts';
 import {
@@ -232,18 +232,14 @@ export async function submitSpend(env: Env, step: string, s: SettledSpend, next:
   return hash;
 }
 
-/** A refusal (the library's refuse), recorded with the leaf of the signature it presents. */
+/** A refusal (the library's refuse), recorded in one write with the leaf of the signature it presents. */
 export async function refuseAt(env: Env, caseName: string, plan: Plan, leaf: number): Promise<void> {
   if (isRefused('vault', caseName)) {
     env.log(`refusal vault/${caseName}: recorded earlier, skipped`);
     return;
   }
-  await refuse(env, 'vault', caseName, plan);
+  await refuse(env, 'vault', caseName, plan, { leaf });
   env.log(`refusal vault/${caseName}: presented a signature at leaf ${leaf}`);
-  if (env.submit) {
-    const r = load().refusals.find((x) => x.contract === 'vault' && x.case === caseName)!;
-    recordRefusal({ ...r, leaf } as LeafRefusal);
-  }
 }
 
 /** The record of a confirmed vault spend. */

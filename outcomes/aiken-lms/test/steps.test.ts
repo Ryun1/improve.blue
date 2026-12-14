@@ -22,6 +22,7 @@ import { lock } from '../src/steps/lock.ts';
 import { publish } from '../src/steps/publish.ts';
 import { setup } from '../src/steps/setup.ts';
 import { spend } from '../src/steps/spend.ts';
+import { status } from '../src/steps/status.ts';
 import { fromHex } from '../../lib/src/hex.ts';
 import { keysWithSeed, simulate, type Sim } from './sim.ts';
 
@@ -146,6 +147,14 @@ test('running every step again after the demo signs nothing, submits nothing and
   assert.equal(again.submitted.length, 0);
   assert.equal(readFileSync(join(keys, STATE_FILE), 'utf8'), before);
   assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS!, 'utf8'), results);
+  // status prints the signer's next leaf, which is public, and neither the seed nor a bound message.
+  again.logs.length = 0;
+  await status(again.env);
+  assert.ok(again.logs.includes('LMS signer: next leaf 14 of 1024'), again.logs.join('\n'));
+  const printed = again.logs.join('\n');
+  assert.ok(!printed.includes(readFileSync(join(keys, 'lms.seed'), 'utf8').trim()));
+  for (const u of state().used) assert.ok(!printed.includes(u.msg), `leaf ${u.q}'s message`);
+  assert.equal(readFileSync(join(keys, STATE_FILE), 'utf8'), before);
 });
 
 test('a dry run of spend signs spend:1 at leaf 0 and writes no results; the paid run then signs spend:1 at the same leaf with the same signature', async () => {

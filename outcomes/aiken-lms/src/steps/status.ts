@@ -1,8 +1,9 @@
-// status: the results file set beside the chain. Reads only; signs nothing.
+// status: the results file set beside the chain, and the signer's next leaf. Reads only; signs nothing.
 
 import { toHex } from '../../../lib/src/hex.ts';
 import { load, resultsFile } from '../../../lib/src/results.ts';
 import { scriptAddress } from '../../../lib/src/wallet.ts';
+import { LEAVES } from '../lms.ts';
 import { readLockDatum } from '../vault.ts';
 import { findCollateral, findRef, refText, type Env, type LeafRecord } from './common.ts';
 
@@ -17,6 +18,8 @@ export async function status(env: Env): Promise<void> {
   env.log(`operator: ${utxos.length} outputs, ${total} lovelace; collateral ${collateral ? refText(collateral) : 'none (run setup)'}`);
   const ref = findRef(utxos, env.scripts.vault);
   env.log(`  vault: reference script ${ref ? refText(ref) : 'not on chain'}`);
+  // The next leaf is public (every signature carries its leaf); the seed and the bound messages are never printed.
+  env.log(`LMS signer: next leaf ${env.signer.next()} of ${LEAVES}`);
   const pk = toHex(env.pq.pk);
   const locks = (await env.chain.utxosAt(scriptAddress(env.scripts.vault.hash))).filter((u) => {
     const d = readLockDatum(u.out.datum);

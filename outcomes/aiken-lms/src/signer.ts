@@ -6,6 +6,10 @@
 //
 // 1. The state is written to a temporary file, flushed to disk, renamed over
 //    the old one, and the directory flushed, before a signature is returned.
+//    The flushes are Node's fsync; on macOS, Node (libuv) makes that an
+//    F_FULLFSYNC, which also empties the drive's write cache. The signer's
+//    state in memory changes only after the write returns: a write that
+//    fails leaves the signer as it was.
 // 2. sign(msg): if the last leaf used is bound to exactly msg, the same
 //    signature again (signing is deterministic in the seed, the leaf and the
 //    message); otherwise the next leaf is bound to msg, the state persisted,
@@ -21,10 +25,13 @@
 //    name leaves and files only.
 // 6. One process at a time: opening the signer takes lms.lock (holding the
 //    process id) in the keys directory, so two runs cannot both sign at the
-//    same next leaf. A lock whose process is gone is taken over.
+//    same next leaf. A lock whose process is gone is taken over: it is
+//    first renamed aside (atomic), and taken over only if what was renamed
+//    is the lock of that dead process, so two processes finding one stale
+//    lock cannot both take it.
 
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { fromHex, toHex } from '../../lib/src/hex.ts';
 import { blake2b256 } from '../../lib/src/hash.ts';
@@ -82,7 +89,7 @@ function keyOf(seed: Uint8Array): LmsKey {
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Writes the file, flushes it, renames it into place and flushes the directory. Mode 0600. */
+/** Writes the file, flushes it, renames it into place and flushes the directory (on macOS each flush is an F_FULLFSYNC: see rule 1). Mode 0600. */
 function durableWrite(dir: string, name: string, text: string): void {
   const tmp = join(dir, `${name}.tmp`);
   const fd = openSync(tmp, 'w', 0o600);
@@ -110,10 +117,13 @@ const running = (pid: number): boolean => {
   }
 };
 
+const inUse = (dir: string, pid: string): Error =>
+  new Error(`another process (pid ${pid}) is using the LMS signer of ${dir}: two signers on one state could sign two messages at one leaf. Wait for it to end`);
+
 /** Rule 6: takes lms.lock for this process (released when it exits), or refuses while another running process holds it. */
 function acquireLock(dir: string): void {
   const file = join(dir, LOCK_FILE);
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const fd = openSync(file, 'wx', 0o600);
       try {
@@ -132,11 +142,41 @@ function acquireLock(dir: string): void {
       return;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      const pid = Number(readFileSync(file, 'utf8').trim());
+      let held: string;
+      try {
+        held = readFileSync(file, 'utf8').trim();
+      } catch (e2) {
+        if ((e2 as NodeJS.ErrnoException).code === 'ENOENT') continue; // released meanwhile: try again
+        throw e2;
+      }
+      // An empty lock is one another process has made and not yet written its pid into.
+      if (held === '') throw new Error(`${file} is empty: another process may be taking it. If no other run is using this keys directory, delete it`);
+      const pid = Number(held);
       if (pid === process.pid) return;
-      if (Number.isInteger(pid) && pid > 0 && running(pid))
-        throw new Error(`another process (pid ${pid}) is using the LMS signer of ${dir}: two signers on one state could sign two messages at one leaf. Wait for it to end`);
-      unlinkSync(file); // its process is gone
+      if (Number.isInteger(pid) && pid > 0 && running(pid)) throw inUse(dir, held);
+      // Its process is gone. Rename the lock aside, which is atomic, and check
+      // that what moved is still that dead process's lock: another process
+      // may have taken it over and written its own since it was read.
+      const aside = join(dir, `${LOCK_FILE}.stale.${process.pid}.${toHex(randomBytes(4))}`);
+      try {
+        renameSync(file, aside);
+      } catch (e2) {
+        if ((e2 as NodeJS.ErrnoException).code === 'ENOENT') continue; // taken away already: try again
+        throw e2;
+      }
+      const moved = readFileSync(aside, 'utf8').trim();
+      if (moved !== held) {
+        // A live process's lock: put it back and refuse. (link does not
+        // overwrite: if a third process made a lock meanwhile, that one stays.)
+        try {
+          linkSync(aside, file);
+        } catch {
+          // a third process's lock is in place
+        }
+        unlinkSync(aside);
+        throw inUse(dir, moved);
+      }
+      unlinkSync(aside);
     }
   }
   throw new Error(`could not take ${file}`);
@@ -178,7 +218,10 @@ export function openSigner(opts: SignerOptions): Signer {
   if (!existsSync(seedFile)) {
     if (existsSync(stateFile)) throw new Error(`${stateFile} exists but ${seedFile} does not: the state belongs to a key that is not here`);
     if (maxRecorded >= 0)
-      throw new Error(`there is no ${SEED_FILE} in ${dir}, but the results file records leaves (up to ${maxRecorded}) of an LMS key: that key's seed and state are needed`);
+      throw new Error(
+        `there is no ${SEED_FILE} in ${dir}, but the results file records leaves (up to ${maxRecorded}) of an LMS key: that key's seed and state are needed, ` +
+          `or set PQ_DEMO_RESULTS to a new results file to run with a new key`,
+      );
     mkdirSync(dir, { recursive: true });
     const seed = randomBytes(32);
     const fd = openSync(seedFile, 'wx', 0o600);
@@ -197,16 +240,21 @@ export function openSigner(opts: SignerOptions): Signer {
     throw new Error(
       `${stateFile} is missing beside ${seedFile}. The state records which leaves of this one-time key were used (by dry runs too), ` +
         (maxRecorded >= 0 ? `and the results file records leaves up to ${maxRecorded}. ` : 'and without it no leaf is safe to use. ') +
-        `Restore it, or write it by hand with "next" above every leaf this key ever signed at: ` +
+        `Restore it only from a copy written after this key's last signature. If in doubt, write it by hand with "next" above any leaf ` +
+        `this key could have signed at, dry runs included, plus a margin: ` +
         `{"version":1,"keyId":"<the hex of the key's identifier I, bytes 12 to 28 of the public key>","next":<leaf>,"used":[]}`,
     );
   const keyId = toHex(identifier(seed));
-  const state = parseState(readFileSync(stateFile, 'utf8'), stateFile, keyId);
+  let state = parseState(readFileSync(stateFile, 'utf8'), stateFile, keyId);
   if (maxRecorded >= state.next)
     throw new Error(`the results file records leaf ${maxRecorded}, but ${stateFile}'s next leaf is ${state.next}: the state is older than the results; it is left unchanged`);
 
   const key = keyOf(seed);
-  const persist = (): void => durableWrite(dir, STATE_FILE, JSON.stringify(state) + '\n');
+  /** Rule 1: writes the new state durably, and only then makes it the signer's. */
+  const persist = (next: State): void => {
+    durableWrite(dir, STATE_FILE, JSON.stringify(next) + '\n');
+    state = next;
+  };
   const last = (): { q: number; msg: Uint8Array } | undefined => {
     const u = state.used[state.used.length - 1];
     return u === undefined ? undefined : { q: u.q, msg: fromHex(u.msg) };
@@ -217,9 +265,7 @@ export function openSigner(opts: SignerOptions): Signer {
     if (l !== undefined && sameBytes(l.msg, msg)) return { q: l.q, sig: signAt(key, l.q, msg) };
     const q = state.next;
     if (q >= LEAVES) throw new Error(`all ${LEAVES} leaves of this LMS key are used; it can sign nothing new`);
-    state.used.push({ q, msg: toHex(msg) });
-    state.next = q + 1;
-    persist();
+    persist({ ...state, next: q + 1, used: [...state.used, { q, msg: toHex(msg) }] });
     opts.afterPersist?.();
     return { q, sig: signAt(key, q, msg) };
   };
@@ -248,8 +294,7 @@ export function openSigner(opts: SignerOptions): Signer {
     skipTo(q) {
       if (!Number.isInteger(q) || q < 0 || q > LEAVES) throw new Error(`leaf ${q} is outside 0..${LEAVES}`);
       if (q <= state.next) throw new Error(`skipTo moves forward only: leaf ${q} is not after the next leaf ${state.next}`);
-      state.next = q;
-      persist();
+      persist({ ...state, next: q });
     },
   };
   return signer;

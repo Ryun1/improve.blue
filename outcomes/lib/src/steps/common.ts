@@ -11,7 +11,7 @@ import type { Address, TxOut } from '../ctx.ts';
 import { toHex } from '../hex.ts';
 import type { Outcome } from '../judge.ts';
 import type { OnChain, Utxo, evaluate } from '../koios.ts';
-import { checkHeader, clearPending, confirm, explorerLink, load, recordPending, recordRefusal, type ScriptEntry } from '../results.ts';
+import { checkHeader, clearPending, confirm, explorerLink, load, recordPending, recordRefusal, type Refusal, type ScriptEntry } from '../results.ts';
 import type { Built } from '../script.ts';
 import type { Deps, Draft, Settled } from '../settle.ts';
 import type { Plan, PlanOutput } from '../tx.ts';
@@ -216,9 +216,10 @@ export const isRefused = (contract: string, caseName: string): boolean => load()
  * A case the contract must refuse, evaluated and never submitted: the
  * contract's local evaluation must fail and Ogmios must refuse the
  * transaction because a script failed (3010). Either accepting stops the
- * step. Recorded when submitting.
+ * step. Recorded when submitting, in one write, with `extra` (an entry's
+ * own public fields, such as the leaf of an LMS signature).
  */
-export async function refuse(env: Env, contract: string, caseName: string, plan: Plan): Promise<void> {
+export async function refuse(env: Env, contract: string, caseName: string, plan: Plan, extra: Record<string, unknown> = {}): Promise<void> {
   if (isRefused(contract, caseName)) {
     env.log(`refusal ${contract}/${caseName}: recorded earlier, skipped`);
     return;
@@ -234,5 +235,5 @@ export async function refuse(env: Env, contract: string, caseName: string, plan:
   if (!ev.error.startsWith('Ogmios 3010')) throw new Error(`refusal ${contract}/${caseName}: Ogmios refuses it, but not because a script failed: ${ev.error}`);
   const local: Outcome = failed.outcome;
   env.log(`refusal ${contract}/${caseName}: local ${local} (${failed.purpose}); Ogmios ${ev.error.slice(0, 160)}`);
-  if (env.submit) recordRefusal({ contract, case: caseName, local, ogmios: ev.error.slice(0, REFUSAL_TEXT) });
+  if (env.submit) recordRefusal({ contract, case: caseName, local, ogmios: ev.error.slice(0, REFUSAL_TEXT), ...extra } as Refusal);
 }
