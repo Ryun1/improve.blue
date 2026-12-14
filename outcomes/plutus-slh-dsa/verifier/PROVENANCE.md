@@ -1,6 +1,6 @@
 # Provenance of `program.flat.hex`
 
-`program.flat.hex` is the record verifier of the `plutus-slh-dsa` challenge, unchanged: a UPLC program `λpk. λmsg. λsig. b` that takes three Data arguments `B pk`, `B msg` and `B sig` and returns a bool constant, the SLH-DSA-SHA2-128s verification of FIPS 205 in pure mode with an empty context. The file is the patched baseline's file as it is, hex text in lines; only its hex digits are the program.
+`program.flat.hex` is the record verifier of the `plutus-slh-dsa` challenge, unchanged: a UPLC program `λpk. λmsg. λsig. b` that takes three Data arguments `B pk`, `B msg` and `B sig` and returns a bool constant, the SLH-DSA-SHA2-128s verification of FIPS 205 in pure mode with an empty context. The patched baseline holds the hex in lines of 80 digits; this file holds the same digits on one line, the form `aiken uplc decode --hex` reads.
 
 | | |
 |---|---|
