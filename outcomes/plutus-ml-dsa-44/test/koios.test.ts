@@ -2,7 +2,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { awaitTx, awaitUtxo, evaluate, paramsFile, submit, tip, txOnChain, useFetch, utxosAt } from '../src/koios.ts';
+import { awaitTx, awaitUtxo, evaluate, isRegistered, paramsFile, submit, tip, txOnChain, useFetch, utxosAt } from '../src/koios.ts';
 import { C, I } from '../src/data.ts';
 import { fromHex } from '../src/hex.ts';
 
@@ -183,6 +183,20 @@ test('awaitTx polls until the transaction is on chain, and rejects naming it aft
   assert.equal((await awaitTx(hash, 1000)).slot, 130589163);
   fake({ '/tx_cbor': () => [] });
   await assert.rejects(awaitTx(hash, 50), new RegExp(hash));
+});
+
+test('isRegistered reads account_info: registered, deregistered, and unknown to the chain', async () => {
+  const stake = 'stake_test17qvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqxv5r99';
+  const row = (status: string) => ({ stake_address: stake, status, delegated_pool: null, deposit: '2000000', rewards_available: '0' });
+  const calls = fake({ '/account_info': () => [row('registered')] });
+  assert.equal(await isRegistered(stake), true);
+  assert.deepEqual(calls[0].body, { _stake_addresses: [stake] });
+  fake({ '/account_info': () => [row('not registered')] });
+  assert.equal(await isRegistered(stake), false);
+  // Koios gives no row at all for a credential that has never been registered.
+  fake({ '/account_info': () => [] });
+  assert.equal(await isRegistered(stake), false);
+  await assert.rejects(isRegistered('stake1uxyz'), /preview/);
 });
 
 test('a Koios error status is an error that names the path', async () => {

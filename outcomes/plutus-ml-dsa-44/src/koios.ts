@@ -81,6 +81,13 @@ function toUtxo(r: any): Utxo {
   return { ref: { txId: fromHex(r.tx_hash), index: r.tx_index }, out, address: r.address };
 }
 
+/** Whether a preview stake address is registered (POST /account_info; Koios gives no row for one never registered). */
+export async function isRegistered(stakeAddress: string): Promise<boolean> {
+  if (!/^stake_test1[02-9ac-hj-np-z]+$/.test(stakeAddress)) throw new Error(`${stakeAddress} is not a preview stake address (stake_test1…)`);
+  const rows: any[] = await request('/account_info', { body: { _stake_addresses: [stakeAddress] } });
+  return rows.some((r) => r.stake_address === stakeAddress && r.status === 'registered');
+}
+
 /** /cli_protocol_params saved to a temporary file, fetched once per run. */
 export function paramsFile(): Promise<string> {
   params ??= request('/cli_protocol_params').then((p) => {
