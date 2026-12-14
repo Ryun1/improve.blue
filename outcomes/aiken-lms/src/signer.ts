@@ -19,9 +19,12 @@
 // 4. skipTo(q) moves `next` forward only.
 // 5. Neither the seed nor the state is printed, thrown or returned: errors
 //    name leaves and files only.
+// 6. One process at a time: opening the signer takes lms.lock (holding the
+//    process id) in the keys directory, so two runs cannot both sign at the
+//    same next leaf. A lock whose process is gone is taken over.
 
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { fromHex, toHex } from '../../lib/src/hex.ts';
 import { blake2b256 } from '../../lib/src/hash.ts';
@@ -29,6 +32,7 @@ import { LEAVES, identifier, keygen, signAt, type LmsKey } from './lms.ts';
 
 export const SEED_FILE = 'lms.seed';
 export const STATE_FILE = 'lms.state.json';
+export const LOCK_FILE = 'lms.lock';
 
 type State = { version: 1; keyId: string; next: number; used: { q: number; msg: string }[] };
 
@@ -97,6 +101,47 @@ function durableWrite(dir: string, name: string, text: string): void {
   }
 }
 
+const running = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+/** Rule 6: takes lms.lock for this process (released when it exits), or refuses while another running process holds it. */
+function acquireLock(dir: string): void {
+  const file = join(dir, LOCK_FILE);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = openSync(file, 'wx', 0o600);
+      try {
+        writeSync(fd, String(process.pid));
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      process.once('exit', () => {
+        try {
+          if (readFileSync(file, 'utf8') === String(process.pid)) unlinkSync(file);
+        } catch {
+          // already gone
+        }
+      });
+      return;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      const pid = Number(readFileSync(file, 'utf8').trim());
+      if (pid === process.pid) return;
+      if (Number.isInteger(pid) && pid > 0 && running(pid))
+        throw new Error(`another process (pid ${pid}) is using the LMS signer of ${dir}: two signers on one state could sign two messages at one leaf. Wait for it to end`);
+      unlinkSync(file); // its process is gone
+    }
+  }
+  throw new Error(`could not take ${file}`);
+}
+
 function parseState(text: string, file: string, keyId: string): State {
   const bad = (why: string): Error => new Error(`${file} is not a usable signer state (${why}); it is left unchanged`);
   let s: State;
@@ -145,6 +190,7 @@ export function openSigner(opts: SignerOptions): Signer {
     }
     durableWrite(dir, STATE_FILE, JSON.stringify({ version: 1, keyId: toHex(identifier(seed)), next: 0, used: [] }) + '\n');
   }
+  acquireLock(dir);
   const seed = fromHex(readFileSync(seedFile, 'utf8').trim());
   if (seed.length !== 32) throw new Error(`${seedFile} holds a seed of ${seed.length} bytes, expected 32`);
   if (!existsSync(stateFile))

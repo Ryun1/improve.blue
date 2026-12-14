@@ -6,7 +6,7 @@ import { toHex } from '../../lib/src/hex.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LEAVES, identifier, verify } from '../src/lms.ts';
-import { SEED_FILE, STATE_FILE, openSigner, type Signer } from '../src/signer.ts';
+import { LOCK_FILE, SEED_FILE, STATE_FILE, openSigner, type Signer } from '../src/signer.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'lms-signer-test-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -217,4 +217,17 @@ test('signFor with a lowest leaf does not give back a last leaf below it, and re
   assert.equal(r.q, 5);
   assert.deepEqual(r.msg, at(5));
   assert.deepEqual(s.signFor(at, { from: 5 }), r);
+});
+
+test('a second process is refused while one holds the signer of a keys directory; a lock left by a dead process is taken over', () => {
+  const dir = freshDir();
+  // The test runner that started this file is alive: its pid in the lock means another process is signing.
+  writeFileSync(join(dir, LOCK_FILE), String(process.ppid));
+  assert.throws(() => openSigner({ dir, resultsLeaves: none }), /another process \(pid \d+\) is using the LMS signer/);
+  // A pid that is not running: the lock is stale, and this process takes it.
+  writeFileSync(join(dir, LOCK_FILE), '999999');
+  const s = openSigner({ dir, resultsLeaves: none });
+  assert.equal(readFileSync(join(dir, LOCK_FILE), 'utf8'), String(process.pid));
+  // The same process may open it again.
+  assert.equal(openSigner({ dir, resultsLeaves: none }).next(), s.next());
 });

@@ -75,6 +75,9 @@ to. Its rules, each pinned by a test in [`test/signer.test.ts`](test/signer.test
    results or put in git. The results file records which leaf each
    transaction and each refusal used, which is public anyway: every
    signature carries its leaf.
+6. One process at a time: while a run uses the signer it holds a lock file,
+   `lms.lock`, in the keys directory, so two runs cannot both sign at the
+   same next leaf. A lock left by a process that has ended is taken over.
 
 The LMS code, [`src/lms.ts`](src/lms.ts), is checked against both test
 cases of RFC 8554 Appendix F (one of whose trees uses exactly this
