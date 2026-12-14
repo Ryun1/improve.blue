@@ -501,7 +501,23 @@ next() {
   run_job "$1" env REPO=rehearsal/improve.blue "$CI/accept-next.sh"
   done_job
 }
-dispatches() { grep -c '^gh workflow run accept.yml ' "$STUB_DIR/gh.log" 2>/dev/null || true; }
+# dispatches: how many times aiken-lms's drain was dispatched. Only aiken-lms is made pristine
+# here; the other challenges are as main has them, and one of them may hold a landed patch
+# awaiting its verdict, whose drain the fan-out dispatches too (R09 checks those by name).
+dispatches() { grep -c "^gh workflow run accept.yml .* -f slug=$SLUG\$" "$STUB_DIR/gh.log" 2>/dev/null || true; }
+# other_dispatches: the other challenges whose drain was dispatched, one slug a line, each once.
+other_dispatches() {
+  sed -n 's/^gh workflow run accept\.yml .* -f slug=\(.*\)$/\1/p' "$STUB_DIR/gh.log" 2>/dev/null |
+    grep -vx -- "$SLUG" | sort -u || true
+}
+# stray_dispatches <checkout of main>: those of them with no pending patch there (cb pending).
+stray_dispatches() {
+  local s n
+  other_dispatches | while IFS= read -r s; do
+    n=$(cd "$1" && cb pending "$s" 2>/dev/null | jq '.pending | length' 2>/dev/null) || n=''
+    if [ -z "$n" ] || [ "$n" = 0 ]; then printf '%s\n' "$s"; fi
+  done
+}
 
 # ------------------------------------------------------------------ setup
 
@@ -748,8 +764,13 @@ finish "rejected at stage pr, recorded with [skip actions], not landed, PR left 
 begin R09 "accept-next.sh once with a pending patch (after R03), once with nothing pending (after R04/R05)"
 want "the first call dispatched (count after it: $R09_FIRST)" test "$R09_FIRST" = 1
 want "the second did not (count after it: $R09_SECOND)" test "$R09_SECOND" = 1
-want "gh.log has exactly one 'workflow run accept.yml' line" test "$(dispatches)" = 1
-finish "one dispatch, from the first call"
+want "gh.log has exactly one 'workflow run accept.yml' line for $SLUG" test "$(dispatches)" = 1
+# A drain dispatched for another challenge is right only if main holds a pending patch of it.
+runner r09-others
+R09_STRAY=$(stray_dispatches "$JOB" | tr '\n' ' ')
+want "no drain was dispatched for another challenge with nothing pending (got: $R09_STRAY)" test -z "$R09_STRAY"
+done_job
+finish "one dispatch of $SLUG's drain, from the first call; drains of other challenges with a patch pending on main: $(other_dispatches | wc -l | tr -d ' ')"
 
 # ------------------------------------------------------------------ R20
 
