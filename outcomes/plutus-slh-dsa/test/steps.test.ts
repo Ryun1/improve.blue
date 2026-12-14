@@ -31,7 +31,6 @@ beforeEach(() => {
   process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preview.json');
 });
 
-// A preview enterprise address of a made-up key hash: no key exists for it.
 const OPERATOR = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
 const SCRIPTS = entryScripts();
 const KEY = (() => {
@@ -130,8 +129,8 @@ const operatorUtxos = { [OPERATOR]: [COLLATERAL, FUNDING, SMALL] };
 // Without a collateral output, setup has one transaction to make: the generic tests below use it.
 const noCollateral = { [OPERATOR]: [FUNDING, SMALL] };
 
-test('the settle options declare the verifier with a 20% margin and never re-sign', () => {
-  assert.deepEqual(SETTLE_OPTS, { marginBips: 2000, maxResigns: 0 });
+test('the settle options declare the verifier with a 30% margin and never re-sign', () => {
+  assert.deepEqual(SETTLE_OPTS, { marginBips: 3000, maxResigns: 0 });
 });
 
 test('a step whose transactions are confirmed builds and submits nothing', async () => {

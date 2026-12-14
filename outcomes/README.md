@@ -11,6 +11,7 @@ demonstration, run on a test network, with its limits written down.
 | Entry | What it shows |
 | --- | --- |
 | [`plutus-ml-dsa-44/`](plutus-ml-dsa-44/) | The record ML-DSA-44 (post-quantum signature) verifier of plutus-ml-dsa-44, unchanged, inside Plutus V3 contracts on Cardano's preview testnet: two vault spends, three outputs spent with one signature, a token minted under a key's own policy, and nine tampered transactions refused. |
+| [`plutus-slh-dsa/`](plutus-slh-dsa/) | The record SLH-DSA-SHA2-128s (hash-based, stateless post-quantum signature) verifier of plutus-slh-dsa, unchanged, in the same three Plutus V3 contracts for Cardano's preview testnet: the challenge's vault, one signature for a whole transaction, and a token minted under a key's own policy, each with the cases that must be refused. Its README says whether and how it has run. |
 
 Each entry has its own README, which says how to check and replay it.
 The code the entries share is in [`lib/`](lib/). This directory is one npm

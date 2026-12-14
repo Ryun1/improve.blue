@@ -24,13 +24,15 @@ export type Env = BaseEnv & {
 
 /**
  * How settle treats this entry's transactions. The units of one SLH-DSA
- * verification change with the signature by up to about 15% (the number of
- * hash calls varies), and the signature changes with the fee, so the
- * verifier scripts are declared at the first draft's units plus 20%. Signing
+ * verification change with the signature (the number of hash calls
+ * varies: by up to 18% from a first draft to its final one in a study of
+ * 200 keys at a 20% margin, and see the drift in results/headroom.json),
+ * and the signature changes with the fee, so the
+ * verifier scripts are declared at the first draft's units plus 30%. Signing
  * is deterministic, so signing the same transaction again gives the same
  * signature: no re-signs, a final draft over its declared units is an error.
  */
-export const MARGIN_BIPS = 2000;
+export const MARGIN_BIPS = 3000;
 export const SETTLE_OPTS = { marginBips: MARGIN_BIPS, maxResigns: 0 } as const;
 
 /** A key that is not the demo's, for the refusals; its seed is public on purpose. */
