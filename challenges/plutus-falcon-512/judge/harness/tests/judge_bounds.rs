@@ -577,9 +577,10 @@ fn fee_sum_of_32_cap_runs() {
     let (a, b) = (sum(32), sum(32));
     assert_eq!(a, 32 * one);
     assert_eq!(a, 53_537_600_000_000_000);
-    // Plus the reference-script fee of a 9,824-byte program (n × it, as `Totals` adds it), still exact.
+    // Plus the reference-script fee of a 10,771-byte program, the baseline's size (n × it, as
+    // `Totals` adds it), still exact.
     let total = |bytes: usize| a + 32 * c.ref_script_fee_e7(bytes);
-    assert_eq!(total(9_824) as f64 / total(9_824) as f64, 1.0);
+    assert_eq!(total(10_771) as f64 / total(10_771) as f64, 1.0);
     assert_eq!(a as f64 / b as f64, 1.0);
     // Far below u128 and below 2^63 even summed over a hundred times more cases.
     assert!(a < (1u128 << 63));

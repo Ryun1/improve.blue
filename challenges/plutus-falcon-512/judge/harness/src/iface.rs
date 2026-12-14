@@ -75,16 +75,61 @@ use uplc_kit::data;
 use uplc_kit::watchdog::TimeLimits;
 
 /// The wall-clock limits of `verify` and `bench`: 90 s per case, and in
-/// total 120 s + 9 s per case (`uplc_kit::watchdog`), for `verify`'s run and
-/// for each of `bench`'s phases (reference, candidate, then the wrapper's).
-/// For the 99 verify cases that is 120 + 99 x 9 = 1,011 s, and for each
-/// bench scoring phase (32 cases) 408 s.
+/// total 120 s + 22 s per case (`uplc_kit::watchdog`), for `verify`'s run
+/// and for each of `bench`'s phases (reference, candidate, then the
+/// wrapper's).
 ///
-/// The values are copied from plutus-ml-dsa-44; to be measured.
+/// For plutus-falcon-512: verify (99 cases) has 120 + 99 x 22 = 2,298 s,
+/// each bench scoring phase (32 cases) 120 + 32 x 22 = 824 s, and the
+/// wrapper's phase (4 cases) 208 s: 2,298 s for verify and 1,856 s for
+/// bench, each under `cb`'s 3,600 s. Together they are more than the
+/// 45-minute Submission score job (2,700 s, plus the build), so a candidate
+/// whose every case sits at the cap can be cut off by the job's timeout
+/// rather than given the judge's message; an honest program near the
+/// baseline's cost is far from either (below).
+///
+/// Measured on the maker's Mac (Apple Silicon, release build), the baseline
+/// as the candidate, in CPU seconds (user + sys; the machine is shared, and
+/// its wall time follows its load): `tests/time_limits.rs`,
+/// `measure_the_baseline`. A valid case takes t = 2.04 s (2.04 s over the
+/// 33 valid verify cases of seed 1 and the 32 workload cases of seed 1,
+/// 2.05 s over those of seed 1000). The evaluation cap is 100 x a
+/// transaction's (1e12 steps, 1.65e9 memory). Per case, the largest over the
+/// 99 verify cases of seed 1 is 1.554e11 steps (15.5% of the cap) and
+/// 4.655e8 memory (28.2%), both `length.len=4096`, a 4,096-byte message;
+/// over the workload cases of seeds 1 and 1000 it is 1.305e11 steps (13.0%)
+/// and 3.975e8 memory (24.1%), the mean 3.79e8 (23%). Memory binds for the
+/// baseline, so a correct program of its kind at the cap takes t_cap = 2.04
+/// x 1.65 / 0.3793 = 8.88 s a case (9 s; `tests/time_limits.rs` pins it).
+/// That scaling assumes a candidate spends its budget the way the baseline
+/// does: scaling by steps instead (12.4% of the cap a valid case) gives
+/// about 16.5 s a case, which these limits and the jobs cannot accommodate,
+/// so a correct candidate that uses mostly steps near the steps cap is not
+/// covered. The loops that run to the cap (`tests/time_limits.rs`) take at
+/// most 1.4 s of CPU: verification work is the slow kind. The exception is a
+/// loop consing onto a list, which uplc copies on every cons, so n conses
+/// take n^2 time: 19.6 s at a tenth of the cap. Only the per-case limit
+/// stops it, and a verifier that conses a million-element list is not an
+/// honest one.
+///
+/// The rule (plutus-ml-dsa-44's): the total is at least 2.5 x (cases x
+/// t_cap) on this Mac, a 2-vCPU GitHub runner being taken as 2 x slower with
+/// the rest as slack: verify 2.5 x 99 x 9 = 2,228 s <= 2,298 s, a bench
+/// phase 2.5 x 32 x 9 = 720 s <= 824 s, and the per-case limit is at least 3
+/// x t_cap and is 90 s. On a runner a run of 99 cases at the cap takes about
+/// 2 x 99 x 9 = 1,782 s (78% of 2,298 s), 32 about 576 s (70% of 824 s). A
+/// correct program near the cap gets a verdict, not a time-limit kill (the
+/// job's timeout aside, above).
+///
+/// Runs of the baseline (`/usr/bin/time -l`): `verifier/run` with CB_SEED=1
+/// took 178.8 s of CPU (200.1 s of wall time), of which about 146 s is the
+/// 99 evaluations and the rest building the cases; `bench/run` with
+/// CB_SEED=1000 171.3 s of CPU (190.3 s of wall time) for its 68
+/// evaluations, both while other jobs kept the Mac's load average near 20.
 pub const TIME_LIMITS: TimeLimits = TimeLimits {
     case: Duration::from_secs(90),
     base: Duration::from_secs(120),
-    per_case: Duration::from_secs(9),
+    per_case: Duration::from_secs(22),
 };
 
 /// The contract in one sentence (see the module doc), for messages and the
@@ -814,10 +859,11 @@ pub fn lock_message(own_ref: &PlutusData, outputs: &[PlutusData]) -> [u8; 32] {
 /// RNG: `ChaCha20Rng::seed_from_u64(seed ^ 0x5752_4150)`, then
 /// `Key::generate`; then for case k in 0..4, in this order: the transaction
 /// id (32 bytes), `own_ref`'s transaction id (32), the lock's script hash
-/// (28) and the payee's key hash (28). Each case spends one input, the lock
-/// (5 ada, inline datum `B pk`), at `own_ref` index 0, to one output, the
-/// payee's 4.7 ada with no datum; fee 0.3 ada; no signatories; the
-/// redeemer is `B sig`, `Key::sign` over [`lock_message`].
+/// (28), the payee's key hash (28), then the signer's draws (its nonce and
+/// sampler seeds). Each case spends one input, the lock (5 ada, inline
+/// datum `B pk`, an 897-byte Falcon-512 key), at `own_ref` index 0, to one
+/// output, the payee's 4.7 ada with no datum; fee 0.3 ada; no signatories;
+/// the redeemer is `B sig`, the 666-byte `Key::sign` over [`lock_message`].
 pub fn lock_spends(seed: u64) -> (Key, Vec<SpendContext>) {
     let mut rng = ChaCha20Rng::seed_from_u64(seed ^ WRAPPER_SALT);
     let key = Key::generate(&mut rng);
