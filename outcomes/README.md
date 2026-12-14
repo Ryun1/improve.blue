@@ -6,18 +6,21 @@ judge: each entry takes a record, puts it to use, and keeps the code, the
 evidence and a write-up together.
 
 Nothing here is audited or meant for real funds. An entry is a
-demonstration, run on a test network, with its limits written down.
+demonstration with its limits written down; the three that are contracts
+ran on a test network.
 
 | Entry | What it shows |
 | --- | --- |
 | [`plutus-ml-dsa-44/`](plutus-ml-dsa-44/) | The record ML-DSA-44 (post-quantum signature) verifier of plutus-ml-dsa-44, unchanged, inside Plutus V3 contracts on Cardano's preview testnet: two vault spends, three outputs spent with one signature, a token minted under a key's own policy, and nine tampered transactions refused. |
 | [`aiken-lms/`](aiken-lms/) | The record LMS (RFC 8554, hash-based, post-quantum) verifier of aiken-lms, unchanged, inside the challenge's counter lock on Cardano's preview testnet: a lock spent in a chain, one fresh leaf of the one-time key per spend, a second lock whose counter starts ahead of the key, a stateful signer that never signs two messages at one leaf, and five tampered spends refused. |
 | [`plutus-slh-dsa/`](plutus-slh-dsa/) | The record SLH-DSA-SHA2-128s (hash-based, stateless post-quantum signature) verifier of plutus-slh-dsa, unchanged, inside Plutus V3 contracts on Cardano's preview testnet (four scripts: the challenge's vault, the two of an address spent with one signature over the whole transaction, and a minting policy): nine transactions, among them two vault spends, three outputs spent with one signature and a token minted under a key's own policy, and nine tampered transactions refused. |
+| [`aiken-keccak/`](aiken-keccak/) | An Aiken library for Keccak-f[1600], SHA-3 and SHAKE, alone or on up to 32 inputs at once, carrying into plain Aiken the ways the plutus-ml-dsa-44 participants found to compute Keccak cheaply. It is a library with its own tests and benchmarks, not a contract run on a test network. |
 
 Each entry has its own README, which says how to check and replay it.
-The code the entries share is in [`lib/`](lib/). This directory is one npm
-package: `npm ci` and `npm test` here install and test the library and
-every entry. Entries are not built or tested by the repository's CI.
+The code the three contract entries share is in [`lib/`](lib/). This
+directory is one npm package: `npm ci` and `npm test` here install and test
+the library and those three entries; `aiken-keccak/` is built and tested
+with Aiken, as its README says. Entries are not built or tested by the repository's CI.
 
 ## The three vault spends side by side
 
