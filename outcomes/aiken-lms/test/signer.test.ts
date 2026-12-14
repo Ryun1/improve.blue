@@ -1,0 +1,207 @@
+import '../src/entry.ts';
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { toHex } from '../../lib/src/hex.ts';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { LEAVES, identifier, verify } from '../src/lms.ts';
+import { SEED_FILE, STATE_FILE, openSigner, type Signer } from '../src/signer.ts';
+
+const scratch = mkdtempSync(join(tmpdir(), 'lms-signer-test-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+let n = 0;
+/**
+ * A keys directory with a fixed seed and a new state, as the first open of a
+ * fresh directory leaves it (key generation is cached per seed, so the tests
+ * do not each pay for it).
+ */
+function freshDir(seedByte = 0x11): string {
+  const dir = join(scratch, `k${n++}`);
+  mkdirSync(dir);
+  const seed = new Uint8Array(32).fill(seedByte);
+  writeFileSync(join(dir, SEED_FILE), toHex(seed) + '\n', { mode: 0o600 });
+  writeFileSync(join(dir, STATE_FILE), JSON.stringify({ version: 1, keyId: toHex(identifier(seed)), next: 0, used: [] }), { mode: 0o600 });
+  return dir;
+}
+const msg = (s: string): Uint8Array => new TextEncoder().encode(s);
+const none = (): number[] => [];
+
+function signerOn(dir: string, leaves: () => number[] = none, hooks = {}): Signer {
+  return openSigner({ dir, resultsLeaves: leaves, ...hooks });
+}
+
+test('a new keys directory gets a seed and a state together, both mode 0600; the state holds no seed', () => {
+  const dir = join(scratch, 'new');
+  const s = openSigner({ dir, resultsLeaves: none });
+  for (const f of [SEED_FILE, STATE_FILE]) {
+    assert.ok(existsSync(join(dir, f)), f);
+    assert.equal(statSync(join(dir, f)).mode & 0o777, 0o600, f);
+  }
+  const seedHex = readFileSync(join(dir, SEED_FILE), 'utf8').trim();
+  assert.equal(seedHex.length, 64);
+  assert.ok(!readFileSync(join(dir, STATE_FILE), 'utf8').includes(seedHex));
+  assert.equal(s.next(), 0);
+  assert.equal(s.pk.length, 60);
+});
+
+test('rule 1: the state is on disk, binding the leaf to the message, before the signature is returned', () => {
+  const dir = freshDir();
+  let seenOnDisk: unknown;
+  const s = signerOn(dir, none, {
+    afterPersist: () => {
+      seenOnDisk = JSON.parse(readFileSync(join(dir, STATE_FILE), 'utf8'));
+    },
+  });
+  const r = s.sign(msg('one'));
+  assert.equal(r.q, 0);
+  assert.deepEqual((seenOnDisk as { next: number }).next, 1);
+  assert.equal((seenOnDisk as { used: { q: number }[] }).used.length, 1);
+  assert.equal(verify(s.pk, msg('one'), r.sig), 0);
+});
+
+test('rule 1: a crash between persisting and returning leaves the leaf bound; asking again for that message returns the same signature, another takes the next leaf', () => {
+  const dir = freshDir();
+  const crashing = signerOn(dir, none, {
+    afterPersist: () => {
+      throw new Error('crash');
+    },
+  });
+  assert.throws(() => crashing.sign(msg('m')), /crash/);
+  const s = openSigner({ dir, resultsLeaves: none });
+  const again = s.sign(msg('m'));
+  assert.equal(again.q, 0);
+  assert.equal(verify(s.pk, msg('m'), again.sig), 0);
+  const other = s.sign(msg('other'));
+  assert.equal(other.q, 1);
+});
+
+test('rule 2: the same message as the last leaf gets the same signature; any other message takes the next leaf', () => {
+  const s = signerOn(freshDir());
+  const a = s.sign(msg('a'));
+  assert.deepEqual(s.sign(msg('a')), a);
+  const b = s.sign(msg('b'));
+  assert.equal(b.q, 1);
+  // a is no longer the last leaf's message: it takes a new leaf (one message per leaf still holds).
+  const a2 = s.sign(msg('a'));
+  assert.equal(a2.q, 2);
+  assert.equal(verify(s.pk, msg('a'), a2.sig), 2);
+});
+
+test('rule 2: signFor builds the message for the leaf it will use, and gives back the same signature while that message stays the same', () => {
+  const s = signerOn(freshDir());
+  const at = (tag: string) => (q: number) => msg(`${tag} datum ${q + 1}`);
+  const first = s.signFor(at('x'));
+  assert.equal(first.q, 0);
+  assert.deepEqual(first.msg, msg('x datum 1'));
+  assert.deepEqual(s.signFor(at('x')), first);
+  const second = s.signFor(at('y'));
+  assert.equal(second.q, 1);
+  assert.deepEqual(second.msg, msg('y datum 2'));
+  assert.equal(verify(s.pk, second.msg, second.sig), 1);
+});
+
+test('rule 3: never a leaf earlier than the state, never two messages at a leaf, across reopenings', () => {
+  const dir = freshDir();
+  const seen = new Map<number, string>();
+  for (let round = 0; round < 4; round++) {
+    const s = openSigner({ dir, resultsLeaves: none });
+    for (const m of ['p', 'q', 'q', `r${round}`, 'p']) {
+      const before = s.next();
+      const { q } = s.sign(msg(m));
+      assert.ok(q >= before - 1, `leaf ${q} with the state at ${before}`);
+      if (seen.has(q)) assert.equal(seen.get(q), m, `leaf ${q} signed ${seen.get(q)} and ${m}`);
+      seen.set(q, m);
+    }
+  }
+  // Round 0 uses leaves 0 to 3; each later round starts with the last round's last message (p, same leaf) and uses three more.
+  assert.equal(seen.size, 13);
+});
+
+test('rule 3: the signer refuses once the 1,024 leaves are used', () => {
+  const s = signerOn(freshDir());
+  s.skipTo(LEAVES - 1);
+  assert.equal(s.sign(msg('last')).q, LEAVES - 1);
+  assert.deepEqual(s.sign(msg('last')).q, LEAVES - 1);
+  assert.throws(() => s.sign(msg('one more')), /all 1024 leaves.*used/);
+  assert.throws(() => s.signFor(() => msg('one more')), /all 1024 leaves.*used/);
+});
+
+test('rule 3: a missing state with leaves in the results file is refused, and so is a seed without its state', () => {
+  const dir = freshDir();
+  rmSync(join(dir, STATE_FILE));
+  assert.throws(() => openSigner({ dir, resultsLeaves: () => [0, 3] }), /lms\.state\.json is missing.*leaves up to 3/s);
+  assert.throws(() => openSigner({ dir, resultsLeaves: none }), /lms\.state\.json is missing/);
+  assert.equal(existsSync(join(dir, STATE_FILE)), false);
+  // No seed and no state, but the results file records leaves: no new key is made over them either.
+  const empty = join(scratch, 'empty-with-leaves');
+  assert.throws(() => openSigner({ dir: empty, resultsLeaves: () => [2] }), /results file records leaves/);
+  assert.equal(existsSync(join(empty, SEED_FILE)), false);
+});
+
+test('rule 3: a state behind the results file (a restored backup) is refused', () => {
+  const dir = freshDir();
+  const s = signerOn(dir);
+  s.sign(msg('a'));
+  assert.throws(() => openSigner({ dir, resultsLeaves: () => [0, 4] }), /results file records leaf 4.*next leaf is 1/);
+  assert.equal(openSigner({ dir, resultsLeaves: () => [0] }).next(), 1);
+});
+
+test("a state of another key, or one that is malformed, is refused", () => {
+  const dir = freshDir(0x11);
+  signerOn(dir).sign(msg('a'));
+  const state = readFileSync(join(dir, STATE_FILE), 'utf8');
+  const other = freshDir(0x22);
+  writeFileSync(join(other, STATE_FILE), state);
+  assert.throws(() => openSigner({ dir: other, resultsLeaves: none }), /another key/);
+  const parsed = JSON.parse(state);
+  for (const bad of [{ ...parsed, next: 0 }, { ...parsed, next: 1025 }, { ...parsed, used: [{ q: 0, msg: 'zz' }] }, { ...parsed, used: [parsed.used[0], parsed.used[0]] }]) {
+    writeFileSync(join(dir, STATE_FILE), JSON.stringify(bad));
+    assert.throws(() => openSigner({ dir, resultsLeaves: none }), /lms\.state\.json/);
+  }
+});
+
+test('rule 4: skipTo moves forward only', () => {
+  const s = signerOn(freshDir());
+  s.sign(msg('a'));
+  s.skipTo(9);
+  assert.equal(s.next(), 9);
+  assert.equal(s.sign(msg('b')).q, 9);
+  assert.throws(() => s.skipTo(5), /forward only/);
+  assert.throws(() => s.skipTo(10), /forward only/); // next is 10: skipping to it is no move
+  assert.throws(() => s.skipTo(LEAVES + 1), /outside/);
+  s.skipTo(11);
+  assert.equal(s.sign(msg('c')).q, 11);
+});
+
+test('published gives back the signature of a leaf only for the message bound to it, and never takes a leaf', () => {
+  const s = signerOn(freshDir());
+  const a = s.sign(msg('a'));
+  s.sign(msg('b'));
+  assert.deepEqual(s.published(0, msg('a')), a.sig);
+  assert.throws(() => s.published(0, msg('b')), /not bound/);
+  assert.throws(() => s.published(5, msg('a')), /not bound/);
+  assert.equal(s.next(), 2);
+});
+
+test('rule 5: nothing a signer prints or throws contains the seed or the state', () => {
+  const dir = freshDir(0x33);
+  const s = signerOn(dir);
+  s.sign(msg('a'));
+  const seedHex = readFileSync(join(dir, SEED_FILE), 'utf8').trim();
+  const stateText = readFileSync(join(dir, STATE_FILE), 'utf8');
+  const errors: string[] = [];
+  for (const f of [() => s.skipTo(0), () => s.published(3, msg('a')), () => openSigner({ dir, resultsLeaves: () => [7] })])
+    try {
+      f();
+    } catch (e) {
+      errors.push((e as Error).message);
+    }
+  assert.equal(errors.length, 3);
+  for (const e of errors) {
+    assert.ok(!e.includes(seedHex));
+    assert.ok(!e.includes(stateText.trim()));
+  }
+  assert.ok(!JSON.stringify(s).includes(seedHex));
+  assert.ok(!String(s).includes(seedHex));
+});
