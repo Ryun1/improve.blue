@@ -8,7 +8,7 @@ import { withUnits } from '../settle.ts';
 import type { Built } from '../script.ts';
 import { STAKE_DEPOSIT, type Plan, type PlanOutput } from '../tx.ts';
 import { rewardAddress } from '../wallet.ts';
-import { ZERO_UNITS, begin, change, findRef, fundingInput, payTo, requireCollateral, runTx, type Env } from './common.ts';
+import { ZERO_UNITS, begin, change, findRef, fundingInput, payTo, refreshHeader, requireCollateral, runTx, type Env } from './common.ts';
 
 export async function publish(env: Env): Promise<void> {
   const { validToSlot } = await begin(env, 'publish');
@@ -41,6 +41,8 @@ export async function publish(env: Env): Promise<void> {
     );
   await publishRefs(env, 'publish:vault-ref', [vault], 'publish:account-refs, account-verify and account-spend as reference scripts', validToSlot);
   await publishRefs(env, 'publish:account-refs', [accountVerify, accountSpend], 'vault', validToSlot);
+  // The results file names the outputs that now hold the reference scripts.
+  if (env.submit) await refreshHeader(env);
 }
 
 async function publishRefs(env: Env, step: string, scripts: Built[], next: string, validToSlot: number): Promise<void> {
