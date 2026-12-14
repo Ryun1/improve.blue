@@ -106,7 +106,12 @@ fn measure_loops_that_run_to_the_cap() {
             ),
         ),
     ];
+    let programs = programs
+        .into_iter()
+        .map(|(n, s)| (n.to_string(), s))
+        .chain(bitwise_conversion_and_list_loops());
     for (name, src) in programs {
+        let name = name.as_str();
         let p = uplc::parser::program(&src).unwrap().to_debruijn().unwrap();
         let hex: String = p
             .to_flat()
@@ -125,7 +130,15 @@ fn measure_loops_that_run_to_the_cap() {
         } else {
             vec![("cap/100", at(100)), ("cap", full)]
         };
+        let mut slow = false;
         for (budget, cap) in budgets {
+            // A loop that takes over 0.3 s to a hundredth of the cap is run to a tenth of it,
+            // not to the cap, and its time at the cap given as ten times that.
+            let (budget, cap) = if slow && budget == "cap" {
+                ("cap/10", at(10))
+            } else {
+                (budget, cap)
+            };
             let (started, cpu0) = (Instant::now(), cpu_secs());
             let e = evaluate(&checked, &[], &c, cap).unwrap();
             let (took, cpu) = (started.elapsed(), cpu_secs() - cpu0);
@@ -135,14 +148,252 @@ fn measure_loops_that_run_to_the_cap() {
                 e.used.mem,
                 uplc_kit::eval::outcome_json(&e.outcome)
             );
+            assert!(
+                matches!(
+                    &e.outcome,
+                    uplc_kit::eval::Outcome::Error {
+                        budget_exceeded: true,
+                        ..
+                    }
+                ),
+                "{name}: the loop must run until the budget stops it"
+            );
+            if budget == "cap/100" && cpu > 0.3 {
+                slow = true;
+            }
+            if slow && budget == "cap/10" && !QUADRATIC.contains(&name) {
+                eprintln!(
+                    "{name}: about {:.1} s cpu at the cap (10 x cap/10)",
+                    10.0 * cpu
+                );
+            }
         }
     }
 }
 
+/// `n` bytes `0xa5 0x5a ...` as a UPLC bytestring constant.
+fn bytes_con(n: usize) -> String {
+    let hex: String = (0..n)
+        .map(|i| if i % 2 == 0 { "a5" } else { "5a" })
+        .collect();
+    format!("(con bytestring #{hex})")
+}
+
+/// The integers 0..n (times 24, mod 12,289) as a UPLC list constant.
+fn int_list_con(n: usize) -> String {
+    let v: Vec<String> = (0..n).map(|i| ((i * 24) % 12289).to_string()).collect();
+    format!("(con (list integer) [{}])", v.join(", "))
+}
+
+/// A walk over `list` that starts again when it reaches the end:
+/// `acc := if null acc then list else (body acc; tail acc)`.
+fn walk(list: &str, body: &str) -> String {
+    forever(
+        &format!(
+            "(force [[[(force (builtin ifThenElse)) [(force (builtin nullList)) acc]] (delay {list})] \
+             (delay [(lam b [(force (builtin tailList)) acc]) {body}])])"
+        ),
+        list,
+    )
+}
+
+/// The builtins the Falcon baseline leans on and the loops above do not
+/// reach: the bitwise and conversion builtins (Aiken's `xor_bytearray`,
+/// `and_bytearray`, `complement_bytearray`, `rotate_bytearray`,
+/// `integer_to_bytearray`, `bytearray_to_integer`, `replicate_byte`,
+/// `slice_bytearray`) on a keccak state of 200 bytes and on the 666-byte
+/// signature and 897-byte key, the integer division builtins on NTT-sized
+/// integers, and list walks over a 512-element list.
+fn bitwise_conversion_and_list_loops() -> Vec<(String, String)> {
+    let b200 = bytes_con(200);
+    let b666 = bytes_con(666);
+    let b897 = bytes_con(897);
+    let l512 = int_list_con(512);
+    let int1600 = format!("(con integer {})", "9".repeat(480));
+    // `[(lam b acc) X]`: computes X every step and keeps acc.
+    let keep = |x: &str| forever(&format!("[(lam b acc) {x}]"), "(con unit ())");
+    let mut v: Vec<(String, String)> = vec![
+        (
+            "xorByteString of 200 bytes".into(),
+            forever(
+                &format!("[[[(builtin xorByteString) (con bool False)] acc] {b200}]"),
+                &b200,
+            ),
+        ),
+        (
+            "andByteString of 200 bytes".into(),
+            forever(
+                &format!("[[[(builtin andByteString) (con bool False)] acc] {b200}]"),
+                &b200,
+            ),
+        ),
+        (
+            "orByteString of 200 bytes".into(),
+            forever(
+                &format!("[[[(builtin orByteString) (con bool False)] acc] {b200}]"),
+                &b200,
+            ),
+        ),
+        (
+            "complementByteString of 200 bytes".into(),
+            forever("[(builtin complementByteString) acc]", &b200),
+        ),
+        (
+            "rotateByteString of 200 bytes by 13".into(),
+            forever("[[(builtin rotateByteString) acc] (con integer 13)]", &b200),
+        ),
+        (
+            "rotateByteString of 8 bytes by 1 (a keccak lane)".into(),
+            forever("[[(builtin rotateByteString) acc] (con integer 1)]", &bytes_con(8)),
+        ),
+        (
+            "shiftByteString of 200 bytes by 13".into(),
+            keep(&format!("[[(builtin shiftByteString) {b200}] (con integer 13)]")),
+        ),
+        (
+            "integerToByteString/byteStringToInteger round trip of 200 bytes".into(),
+            forever(
+                "[[(builtin byteStringToInteger) (con bool True)] \
+                 [[[(builtin integerToByteString) (con bool True)] (con integer 200)] acc]]",
+                &int1600,
+            ),
+        ),
+        (
+            "integerToByteString of a 14-bit value, width 2".into(),
+            keep("[[[(builtin integerToByteString) (con bool True)] (con integer 2)] (con integer 12288)]"),
+        ),
+        (
+            "integerToByteString of a 1,600-bit value, width 0".into(),
+            keep(&format!("[[[(builtin integerToByteString) (con bool False)] (con integer 0)] {int1600}]")),
+        ),
+        (
+            "byteStringToInteger of 2 bytes".into(),
+            keep("[[(builtin byteStringToInteger) (con bool True)] (con bytestring #3001)]"),
+        ),
+        (
+            "byteStringToInteger of 666 bytes".into(),
+            keep(&format!("[[(builtin byteStringToInteger) (con bool True)] {b666}]")),
+        ),
+        (
+            "byteStringToInteger of 897 bytes, little-endian".into(),
+            keep(&format!("[[(builtin byteStringToInteger) (con bool False)] {b897}]")),
+        ),
+        (
+            "replicateByte 200".into(),
+            keep("[[(builtin replicateByte) (con integer 200)] (con integer 7)]"),
+        ),
+        (
+            "replicateByte 8192".into(),
+            keep("[[(builtin replicateByte) (con integer 8192)] (con integer 7)]"),
+        ),
+        (
+            "sliceByteString 2 bytes of 897".into(),
+            keep(&format!("[[[(builtin sliceByteString) (con integer 400)] (con integer 2)] {b897}]")),
+        ),
+        (
+            "sliceByteString 625 bytes of 666".into(),
+            keep(&format!("[[[(builtin sliceByteString) (con integer 41)] (con integer 625)] {b666}]")),
+        ),
+        (
+            "sliceByteString 1 byte of 200".into(),
+            keep(&format!("[[[(builtin sliceByteString) (con integer 13)] (con integer 1)] {b200}]")),
+        ),
+        (
+            "indexByteString of 897 bytes".into(),
+            keep(&format!("[[(builtin indexByteString) {b897}] (con integer 500)]")),
+        ),
+        (
+            "consByteString onto 200 bytes".into(),
+            keep(&format!("[[(builtin consByteString) (con integer 7)] {b200}]")),
+        ),
+        (
+            "appendByteString of 200 + 200 bytes".into(),
+            keep(&format!("[[(builtin appendByteString) {b200}] {b200}]")),
+        ),
+        (
+            "equalsByteString of 200 bytes".into(),
+            keep(&format!("[[(builtin equalsByteString) {b200}] {b200}]")),
+        ),
+        (
+            "readBit of 200 bytes".into(),
+            keep(&format!("[[(builtin readBit) {b200}] (con integer 1000)]")),
+        ),
+        (
+            "countSetBits of 200 bytes".into(),
+            keep(&format!("[(builtin countSetBits) {b200}]")),
+        ),
+        (
+            "keccak_256 of 200 bytes".into(),
+            keep(&format!("[(builtin keccak_256) {b200}]")),
+        ),
+        (
+            "sha3_256 of 200 bytes".into(),
+            keep(&format!("[(builtin sha3_256) {b200}]")),
+        ),
+        (
+            "headList/tailList walk over 512 integers".into(),
+            walk(&l512, "[(force (builtin headList)) acc]"),
+        ),
+        (
+            "tailList of a 512-element list".into(),
+            keep(&format!("[(force (builtin tailList)) {l512}]")),
+        ),
+        (
+            "headList of a 512-element list".into(),
+            keep(&format!("[(force (builtin headList)) {l512}]")),
+        ),
+        (
+            "unListData of a 512-element Data list".into(),
+            keep(&format!(
+                "[(builtin unListData) (con data (List [{}]))]",
+                (0..512).map(|i| format!("I {i}")).collect::<Vec<_>>().join(", ")
+            )),
+        ),
+        (
+            "NTT step: (acc * 7 + 3) mod 12289".into(),
+            forever(
+                "[[(builtin modInteger) [[(builtin addInteger) [[(builtin multiplyInteger) acc] \
+                 (con integer 7)]] (con integer 3)]] (con integer 12289)]",
+                "(con integer 1)",
+            ),
+        ),
+    ];
+    // The machine copies its environment (`Rc::make_mut` on a shared `Rc<Vec<Value>>`) on every
+    // application inside a closure, which the cost model charges as one step whatever the
+    // environment's depth: omega under k enclosing bindings. An Aiken program's definitions are
+    // such bindings. (3,000 overflows the test thread's stack in the parser.)
+    for k in [30, 100, 300, 1000] {
+        let mut src = "[(lam x [x x]) (lam x [x x])]".to_string();
+        for i in 0..k {
+            src = format!("[(lam v{i} {src}) (con unit ())]");
+        }
+        v.push((
+            format!("omega under {k} enclosing bindings"),
+            format!("(program 1.1.0 {src})"),
+        ));
+    }
+    for op in ["quotientInteger", "remainderInteger", "modInteger"] {
+        v.push((
+            format!("{op} of NTT-sized integers"),
+            keep(&format!(
+                "[[(builtin {op}) (con integer 150994944)] (con integer 12289)]"
+            )),
+        ));
+        v.push((
+            format!("{op} of a 1,600-bit integer by 12289"),
+            keep(&format!("[[(builtin {op}) {int1600}] (con integer 12289)]")),
+        ));
+    }
+    v
+}
+
 /// The baseline, case by case, on the verify cases of seed 1 and the
 /// workloads of seeds 1 and 1000: CPU seconds and units per case, the
-/// largest units, and the time per case scaled to the cap by the resource
-/// that binds (the numbers in the comment on `iface::TIME_LIMITS`).
+/// largest units, the valid cases' mean time scaled to the memory cap, and
+/// the largest of any one case's time scaled to the cap by the resource it
+/// would exhaust first (cases using under 1% of the cap are left out: a
+/// fixed 2 ms of start-up would dominate them). The numbers are in the
+/// comment on `iface::TIME_LIMITS`.
 #[test]
 #[ignore]
 fn measure_the_baseline() {
@@ -160,6 +411,7 @@ fn measure_the_baseline() {
         let (mut cpu_sum, mut steps_sum, mut mem_sum) = (0.0, 0i64, 0i64);
         let (mut max_steps, mut max_mem) = ((0i64, 0usize), (0i64, 0usize));
         let (mut valid_cpu, mut valid_mem, mut valid_n) = (0.0, 0i64, 0usize);
+        let mut worst = (0.0f64, 0usize, "");
         for (i, case) in cases.iter().enumerate() {
             let (started, cpu0) = (Instant::now(), cpu_secs());
             let e = evaluate_cases(&base, None, &[case.args.clone()], &c, cap)
@@ -180,6 +432,11 @@ fn measure_the_baseline() {
             mem_sum += e.used.mem;
             max_steps = max_steps.max((e.used.cpu, i));
             max_mem = max_mem.max((e.used.mem, i));
+            let scale = (cap.mem as f64 / e.used.mem.max(1) as f64)
+                .min(cap.cpu as f64 / e.used.cpu.max(1) as f64);
+            if scale <= 100.0 && cpu * scale > worst.0 {
+                worst = (cpu * scale, i, case.class);
+            }
             if case.expect == harness::Expect::Bool(true) {
                 valid_cpu += cpu;
                 valid_mem += e.used.mem;
@@ -199,6 +456,10 @@ fn measure_the_baseline() {
             max_mem.0 as f64,
             max_mem.1
         );
+        eprintln!(
+            "{set}: the largest per-case time scaled to the cap: {:.2} s (case {}, {})",
+            worst.0, worst.1, worst.2
+        );
         if valid_n > 0 {
             let (t, m) = (
                 valid_cpu / valid_n as f64,
@@ -214,10 +475,15 @@ fn measure_the_baseline() {
 }
 
 /// The slowest honest case at the evaluation cap on the maker's Mac (Apple Silicon, release build),
-/// in milliseconds of CPU time: the baseline's valid-signature case (2.04 s) scaled to the memory
-/// cap (8.88 s; see `iface::TIME_LIMITS`). The loops above reach the cap in about 1.4 s of CPU at
-/// most, so real verification work is the slow kind.
-const T_CAP_MS: u64 = 9_000;
+/// in milliseconds of CPU time: the largest of the baseline's cases scaled to the cap by the resource
+/// it would exhaust first, 17.12 s (`encoding.mag_neg2048`, refused while s2 is decoded; 17.87 s in an
+/// earlier run), rounded up. A valid case scaled to the memory cap takes 8.85 s. Of the loops above,
+/// the builtins (the bitwise and conversion ones included) take at most 1.9 s at the cap; slower are
+/// `unListData` of a 512-element Data list (13.5 s) and applications under deep environments, which
+/// uplc copies on every application (12.1 s under 300 bindings, 52 to 67 s under 1,000): a program
+/// with a much deeper environment than the baseline's is not bounded by this, only by the per-case
+/// limit (see `iface::TIME_LIMITS`).
+const T_CAP_MS: u64 = 18_000;
 
 /// The limits leave verify and each bench phase at least 2.5 times the laptop time of a run in which
 /// every case sits at the cap (a 2-vCPU runner is taken to be 2 times slower, the rest is slack), and
