@@ -235,7 +235,14 @@ fn class_counts() {
             (&s0.pk, &salted[4].msg, &s0.sig)
         );
         assert_eq!((&foreign[2].pk, &foreign[2].msg), (&s0.pk, &s0.msg));
-        assert!(falcon::verify_fndsa_raw(&s0.pk, &s0.msg, &foreign[2].sig));
+        // fndsa_raw differs from a valid signature only in its hashing: the same header and length,
+        // an s2 that decodes, accepted by the FN-DSA verifier and refused by both original ones.
+        let f = &foreign[2];
+        assert_eq!((f.sig[0], f.sig.len()), (0x39, 666), "{}", f.what);
+        assert!(spec::decompress(&f.sig[sig_off::BODY..], Lax::default()).is_some());
+        assert!(falcon::verify_fndsa_raw(&s0.pk, &s0.msg, &f.sig));
+        assert!(!falcon::verify(&f.pk, &f.msg, &f.sig));
+        assert!(!falcon::verify_spec(&f.pk, &f.msg, &f.sig));
         // mutation: the message flips of salted[0], first, a random and the last byte.
         let flips = &cs[MUTATION + 32..];
         for (i, m) in flips.iter().enumerate() {
@@ -452,7 +459,8 @@ fn twins_cover_the_regions() {
             assert_eq!((&t.pk, &t.msg), (&w.pk, &w.msg), "twin {i}");
             let at = one_bit(&t.sig, &w.sig, &t.what);
             let s2 = spec::decompress(&w.sig[sig_off::BODY..], Lax::default()).unwrap();
-            let used = sig_off::BODY + spec::comp_bits(&s2).div_ceil(8);
+            let used_bits = spec::comp_bits(&s2);
+            let used = sig_off::BODY + used_bits.div_ceil(8);
             let (region, range) = match i % 4 {
                 0 => ("header", 0..1),
                 1 => ("nonce", sig_off::NONCE..sig_off::BODY),
@@ -460,6 +468,17 @@ fn twins_cover_the_regions() {
                 _ => ("padding", used..SIG_LEN),
             };
             assert!(range.contains(&at), "seed {seed}: {} at {at}", t.what);
+            let bit = (t.sig[at] ^ w.sig[at]).trailing_zeros() as usize;
+            if region == "body" {
+                // The flipped bit is one the values use, never a padding bit of the last byte.
+                let b = (at - sig_off::BODY) * 8 + (7 - bit);
+                assert!(
+                    b < used_bits,
+                    "seed {seed}: {} flips bit {b} of {used_bits}",
+                    t.what
+                );
+            }
+            assert!(t.what.ends_with(&format!(".{bit}")), "{}", t.what);
             assert!(
                 t.what
                     .starts_with(&format!("mutation.twin{i}.{region}@{at}.")),
@@ -470,6 +489,20 @@ fn twins_cover_the_regions() {
             assert!(!falcon::verify(&t.pk, &t.msg, &t.sig), "{}", t.what);
             assert!(!falcon::verify_spec(&t.pk, &t.msg, &t.sig), "{}", t.what);
         }
+    }
+}
+
+#[test]
+fn cases_are_pairwise_distinct() {
+    for seed in 1..=3u64 {
+        let cs = cases_of(seed);
+        let mut seen: HashMap<(&Vec<u8>, &Vec<u8>, &Vec<u8>), &str> = HashMap::new();
+        for c in cs.iter() {
+            if let Some(w) = seen.insert((&c.pk, &c.msg, &c.sig), &c.what) {
+                panic!("seed {seed}: {} repeats {w}", c.what);
+            }
+        }
+        assert_eq!(seen.len(), N_CASES);
     }
 }
 

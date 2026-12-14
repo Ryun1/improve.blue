@@ -54,10 +54,11 @@
 //! 7. `encoding`: the constructions `mag_pos2048`, `mag_neg2048`,
 //!    `terminator_past_end` (the other four alter workload signatures and
 //!    draw nothing);
-//! 8. `key`: the index of the random changed value;
+//! 8. `key`: the index of the random changed value (1 to 510);
 //! 9. `foreign`: the FN-DSA signer's draws;
-//! 10. `mutation`: per twin i, the byte in its region (not for `header`),
-//!     then the bit; then the random message byte; then, for the first,
+//! 10. `mutation`: per twin i, the byte in its region then the bit (for
+//!     `header` the bit only; for `body` one draw, the bit among those the
+//!     values use); then the random message byte; then, for the first,
 //!     random and last message byte in turn, the bit.
 
 use crate::falcon::spec::{self, Lax, Poly, BOUND, N, Q, SIG_HEAD, SLEN_BITS};
@@ -441,17 +442,17 @@ fn s2_bits(sig: &[u8]) -> usize {
 ///    (`terminator_past_end`).
 /// 9. `key` (4), `salted[0]`'s message and signature under its key with
 ///    one value re-encoded as itself + q (`plus_q`, the first value ≤
-///    4,094), then with value 0, a random one and value 511 changed by +1
-///    mod q.
+///    4,094), then with value 0, a random one of 1 to 510 and value 511
+///    changed by +1 mod q.
 /// 10. `foreign` (3), `salted[0]`'s message and signature under key 1
 ///     (`other_key`); `salted[0]`'s signature over `salted[4]`'s message
 ///     (`other_msg`); `salted[0]`'s message signed in the FN-DSA draft's
 ///     mode (`fndsa_raw`, which the crate's FN-DSA verifier accepts).
 /// 11. `mutation` (35): twin i of `workload_falcon_cases(seed)[i]` (key and
 ///     message unchanged) with one bit flipped in region i mod 4: the
-///     header byte, a nonce byte, a byte holding s2 bits, a padding byte;
-///     then `salted[0]` with a bit flipped in its message's first byte, a
-///     random byte and its last byte.
+///     header byte, a nonce byte, one of the bits the s2 values use, a
+///     padding byte; then `salted[0]` with a bit flipped in its message's
+///     first byte, a random byte strictly between them and its last byte.
 pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
     let mut rng = ChaCha20Rng::seed_from_u64(seed ^ VERIFY_SALT);
     let mut out: Vec<FalconCase> = Vec::with_capacity(99);
@@ -657,6 +658,8 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
         &w0.msg,
         &body_bit_set(&w0.sig, free),
     ));
+    // Like `free` above and the padding twins below, these assume workload[0]'s s2 leaves the
+    // last byte unused (it panics otherwise, about seven standard deviations above the mean length).
     let mut last = w0.sig.clone();
     last[SIG_LEN - 1] |= 0x01;
     out.push(FalconCase::invalid(
@@ -697,7 +700,8 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
         &s0.msg,
         &s0.sig,
     ));
-    let rj = below(&mut rng, N);
+    // Strictly inside, so that the case is never `change_first` or `change_last`.
+    let rj = 1 + below(&mut rng, N - 2);
     for (what, j) in [("first", 0usize), ("random", rj), ("last", N - 1)] {
         let mut raw = h.to_vec();
         raw[j] = ((raw[j] as u32 + 1) % Q) as u16;
@@ -740,17 +744,26 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
 
     // 11. mutation
     for (i, w) in work.iter().enumerate() {
-        let used = s2_bits(&w.sig).div_ceil(8);
-        let (region, at) = match i % 4 {
-            0 => ("header", sig_off::HEADER),
-            1 => ("nonce", sig_off::NONCE + below(&mut rng, NONCE_LEN)),
-            2 => ("body", sig_off::BODY + below(&mut rng, used)),
-            _ => (
-                "padding",
-                sig_off::BODY + used + below(&mut rng, spec::COMP_LEN - used),
-            ),
+        let used_bits = s2_bits(&w.sig);
+        let used = used_bits.div_ceil(8);
+        let (region, at, bit) = match i % 4 {
+            0 => ("header", sig_off::HEADER, below(&mut rng, 8)),
+            1 => {
+                let at = sig_off::NONCE + below(&mut rng, NONCE_LEN);
+                ("nonce", at, below(&mut rng, 8))
+            }
+            // One of the bits the values use (never a padding bit of the last, partly used byte).
+            2 => {
+                let b = below(&mut rng, used_bits);
+                ("body", sig_off::BODY + b / 8, 7 - b % 8)
+            }
+            // Panics (`% 0`) only if a workload s2 uses all 625 bytes, about seven standard
+            // deviations above the mean length; the workload's stream cannot be redrawn here.
+            _ => {
+                let at = sig_off::BODY + used + below(&mut rng, spec::COMP_LEN - used);
+                ("padding", at, below(&mut rng, 8))
+            }
         };
-        let bit = below(&mut rng, 8);
         out.push(FalconCase::invalid(
             "mutation",
             format!("mutation.twin{i}.{region}@{at}.{bit}"),
@@ -760,7 +773,8 @@ pub fn verify_falcon_cases(seed: u64) -> Vec<FalconCase> {
         ));
     }
     let len = s0.msg.len();
-    let rb = below(&mut rng, len);
+    // Strictly inside, so that the case is never `msg_first` or `msg_last`.
+    let rb = 1 + below(&mut rng, len - 2);
     for (what, at) in [("msg_first", 0usize), ("msg", rb), ("msg_last", len - 1)] {
         let mask = 1u8 << below(&mut rng, 8);
         out.push(FalconCase::invalid(

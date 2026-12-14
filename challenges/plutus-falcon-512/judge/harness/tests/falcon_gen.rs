@@ -387,7 +387,7 @@ fn reference_code_checks() {
 /// sha256 over pk ‖ msg ‖ sig of every case of `iface::workload_falcon_cases(1)`, in order.
 const WORKLOAD_1_SHA256: &str = "cb175dab1a937b761323733e631d147089b6ca4476ce702e83c41ab613c2a2fb";
 /// sha256 over pk ‖ msg ‖ sig of every case of `iface::verify_falcon_cases(1)`, in order.
-const VERIFY_1_SHA256: &str = "8e86ea6be0c9a2e87ec5e2c98727ea7fd80dd3dfac175711f93a6e94180d4ad1";
+const VERIFY_1_SHA256: &str = "dc861958f06630dcf763ba9a72836fc289727543e1509b8a17e688473a9d82ad";
 
 /// The signer gives the same bytes on every machine (the `no_avx2` path): the workload and the verify
 /// cases of seed 1 hash to constants computed on the maker's laptop (macOS, Apple M2), which the Linux
