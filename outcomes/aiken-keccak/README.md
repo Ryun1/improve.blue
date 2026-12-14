@@ -108,7 +108,7 @@ as a chain of delta swaps (`t = ((x >> d) ⊕ x) ∧ m; x ⊕ t ⊕ (t << d)`), 
 bits of the bit index. maxalexweber1 used 13 swaps for 16 streams; michele-nuzzi and
 cardanobikes used 9 and 10 for theirs.
 
-### 4. Whole-byte moves are slices (maxalexweber1-try7, PR #61)
+### 4. Whole-byte moves are slices (maxalexweber1-try7, PR #61; lodl, PR #62)
 
 `rotate_bytearray` costs cpu in proportion to the string's length. A slice costs the same at
 any length. So a rotation by whole bytes is cheaper as one slice of the string appended to
@@ -244,22 +244,29 @@ These are options, not yet decided:
   `sha3_256` does now, some 600 times less than this, and would serve every post-quantum
   scheme that uses SHAKE.
 
-## Credits
+## Credits and thanks
 
-The techniques are the plutus-ml-dsa-44 participants'. Their entries are in
+Everything fast in this package was found by the plutus-ml-dsa-44 participants. In three days
+they took an ML-DSA-44 verifier from 114 ADA to under 2, and wrote down how they did it
+openly enough that it could be carried over here. Thank you all. Their entries are in
 `challenges/plutus-ml-dsa-44/submissions/` and their results in that challenge's
-`results.jsonl`:
+`results.jsonl`.
 
-- elRaulito (PR #54, the first record): the reversed-byte state as one integer, the one-mask
-  merge, an 18-way permutation.
-- maxalexweber1 (PRs #55, #58, #60, #61, #70, #114, #122): the state as one string, 16-way
-  bit-interleaving and its delta-swap transposition, doubled-state slices, rounds bound with
-  their constants; the current record.
-- michele-nuzzi (PRs #56, #59): 18-way lane-major and 32-way bit-sliced permutations.
-- cardanobikes (PR #57): 32-way bit planes.
-- lodl (PR #62).
-- logicalmechanism (PR #64): the permutation at any width, and the measure of steps against
-  bytes.
-- colll78 (PRs #69, #77, #86, #97, #107, #116): hand-written UPLC records.
+- @elRaulito (PR #54, the first record): the reversed-byte state read as one integer, which
+  this package's scalar layout is, the one-mask merge `a ⊕ ((a ⊕ b) ∧ m)`, and an 18-way
+  permutation.
+- @maxalexweber1 (PRs #55, #58, #60, #61, #70, #114, #122, and the current record): the
+  state as one string with θ, χ and ι on the whole state, ρ and π by slice, rotate and append,
+  16-way bit-interleaving and its delta-swap transposition, slices of the doubled state, and
+  the rounds bound once with their constants.
+- @michele-nuzzi (PRs #56 and #59): 18-way lane-major, then 32-way bit-sliced permutations.
+- @cardanobikes (PR #57): 32-way bit planes, and the measurement comparing them with
+  lane-major layouts.
+- @lodl (PR #62): slices of the doubled state in θ and χ, and a 16-way state with spare lanes
+  so that χ's neighbours are plain slices.
+- @logicalmechanism (PR #64): the permutation at any width (`kwide.py`), and the measurement
+  showing that steps, not bytes, are most of the cost.
+- @colll78 (PRs #69, #77, #86, #97, #107, #116): hand-written UPLC records that kept pushing
+  the floor down.
 
 The baseline Keccak in `bench/lib/baseline_keccak.ak` is the challenge's own, unchanged.
