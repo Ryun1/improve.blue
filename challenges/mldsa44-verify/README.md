@@ -281,7 +281,8 @@ vectors/        Wycheproof ML-DSA-44 verify vectors, trimmed (vectors/SOURCE.md)
 preflight/broken/  broken patches cb preflight must see refused by verify
 preflight/policy/  patches the build must refuse
 submissions/    landed patches
-history/v1/     the first round's results.jsonl and landed patches (not judged)
+history/v1/     the first round's results.jsonl, landed patches (not judged) and
+                round.toml (its name on the site)
 judge/          ckit/ (the kit), c/ (driver, launcher, header, Ed25519 timer),
                 harness/ (ML-DSA-44 cases and the cbuild, verify, bench, cases
                 binaries), crosscheck/ (OpenSSL), vendor/

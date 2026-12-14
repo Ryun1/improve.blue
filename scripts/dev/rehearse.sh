@@ -495,13 +495,40 @@ drain() {
   fi
 }
 
-# next <log>: Accept's next job.
+# next <log>: Accept's next job, with no SLUG: the fan-out. NNEXT counts the calls.
+NNEXT=0
 next() {
+  NNEXT=$((NNEXT + 1))
   runner next
   run_job "$1" env REPO=rehearsal/improve.blue "$CI/accept-next.sh"
   done_job
 }
-dispatches() { grep -c '^gh workflow run accept.yml ' "$STUB_DIR/gh.log" 2>/dev/null || true; }
+# dispatches: how many times aiken-lms's drain was dispatched. Only aiken-lms is made pristine
+# here; the other challenges are as main has them, and one of them may hold a landed patch
+# awaiting its verdict, whose drain the fan-out dispatches too (R09 checks those by name).
+dispatches() { grep -c "^gh workflow run accept.yml .* -f slug=$SLUG\$" "$STUB_DIR/gh.log" 2>/dev/null || true; }
+# other_dispatches: every other dispatch of accept.yml, a line each: the slug of the drain, or
+# the whole call where it names none.
+other_dispatches() {
+  sed -n '/^gh workflow run accept\.yml/{
+s/^.* -f slug=\(.*\)$/\1/
+p
+}' "$STUB_DIR/gh.log" 2>/dev/null | grep -vx -- "$SLUG" || true
+}
+# stray_dispatches <checkout of main>: what is wrong among them, a line each. The other
+# challenges do not change here, so every fan-out ($NNEXT so far) dispatches the drain of each
+# one with a patch pending on main (cb pending) once, and no other.
+stray_dispatches() {
+  local k s n
+  other_dispatches | sort | uniq -c | while read -r k s; do
+    n=$(cd "$1" && cb pending "$s" 2>/dev/null | jq '.pending | length' 2>/dev/null) || n=''
+    if [ -z "$n" ] || [ "$n" = 0 ]; then
+      printf '%s: nothing pending\n' "$s"
+    elif [ "$k" != "$NNEXT" ]; then
+      printf '%s: dispatched %s times in %s fan-outs\n' "$s" "$k" "$NNEXT"
+    fi
+  done
+}
 
 # ------------------------------------------------------------------ setup
 
@@ -748,8 +775,14 @@ finish "rejected at stage pr, recorded with [skip actions], not landed, PR left 
 begin R09 "accept-next.sh once with a pending patch (after R03), once with nothing pending (after R04/R05)"
 want "the first call dispatched (count after it: $R09_FIRST)" test "$R09_FIRST" = 1
 want "the second did not (count after it: $R09_SECOND)" test "$R09_SECOND" = 1
-want "gh.log has exactly one 'workflow run accept.yml' line" test "$(dispatches)" = 1
-finish "one dispatch, from the first call"
+want "gh.log has exactly one 'workflow run accept.yml' line for $SLUG" test "$(dispatches)" = 1
+# A drain dispatched for another challenge is right only if main holds a pending patch of it,
+# and then once in each fan-out.
+runner r09-others
+R09_STRAY=$(stray_dispatches "$JOB" | tr '\n' ';')
+want "every other dispatch of accept.yml is the drain of a challenge with a patch pending on main, once a fan-out (got: $R09_STRAY)" test -z "$R09_STRAY"
+done_job
+finish "one dispatch of $SLUG's drain, from the first call; other challenges with a patch pending on main, dispatched in both: $(other_dispatches | sort -u | wc -l | tr -d ' ')"
 
 # ------------------------------------------------------------------ R20
 
@@ -900,6 +933,23 @@ finish "$HOSTILE_RAN cases refused by the rule the table names, nothing landed, 
 # site_files_with <grep -E pattern>: the site's files, other than JSON, that match. JSON files
 # may hold hostile text inside their strings (they must parse); no page may hold it raw.
 site_files_with() { find "$T/site" -type f ! -name '*.json' -exec grep -lE -- "$1" {} + || true; }
+# site_files_holding <grep -E pattern>: every file under site/ that holds the pattern's bytes. A
+# gzip archive is read decompressed, as the files it carries: its compressed bytes are arbitrary,
+# and three of them can spell U+200B by chance (mldsa44-verify/record.tar.gz did, 2026-12-14).
+# An archive gzip cannot read is listed too.
+site_files_holding() {
+  local f n
+  find "$T/site" -type f | while IFS= read -r f; do
+    case $f in
+      *.gz)
+        gzip -t -- "$f" 2>/dev/null || { printf '%s\n' "$f"; continue; }
+        n=$(gzip -dc -- "$f" | LC_ALL=C grep -caE -- "$1" || true)
+        ;;
+      *) n=$(LC_ALL=C grep -caE -- "$1" "$f" || true) ;;
+    esac
+    [ "${n:-0}" = 0 ] || printf '%s\n' "$f"
+  done
+}
 # An onerror= inside a tag (escaped text, "&lt;img src=x onerror=…", is the page doing its job).
 ON_ERROR_ATTR='<[^>]*[[:space:]/"'"'"'][Oo][Nn][Ee][Rr][Rr][Oo][Rr][[:space:]]*='
 JS_HREF='[Hh][Rr][Ee][Ff][[:space:]]*=[[:space:]]*["'"'"']?[[:space:]]*[Jj][Aa][Vv][Aa][Ss][Cc][Rr][Ii][Pp][Tt]:'
@@ -1006,8 +1056,8 @@ MARKUP_SINK='innerHTML|outerHTML|insertAdjacentHTML|document\.write'
 want "no site script writes markup ($MARKUP_SINK) ($(find "$T/site" -type f -name '*.js' -exec grep -lE -- "$MARKUP_SINK" {} + || true))" \
   test -z "$(find "$T/site" -type f -name '*.js' -exec grep -lE -- "$MARKUP_SINK" {} + || true)"
 want "no page has a javascript: href ($(site_files_with "$JS_HREF"))" test -z "$(site_files_with "$JS_HREF")"
-want "no file under site/ holds a raw U+202E or U+200B ($(grep -rlE "$RLO|$ZWSP" "$T/site" 2>/dev/null))" \
-  test -z "$(grep -rlE "$RLO|$ZWSP" "$T/site" 2>/dev/null)"
+want "no file under site/ holds a raw U+202E or U+200B, an archive's files included ($(site_files_holding "$RLO|$ZWSP"))" \
+  test -z "$(site_files_holding "$RLO|$ZWSP")"
 want "no forged workflow command in site.log" log_clean "$T/site.log"
 done_job
 finish "site/ and state.json ($(jq '.pulls | length' "$st" 2>/dev/null) open PRs, the hostile title kept as JSON); no raw markup, javascript: href or U+202E; site.log clean"

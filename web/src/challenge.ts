@@ -8,13 +8,16 @@
 // `Href`. Not ported: the research page, and the in-place/research branches of Enter (a patch
 // challenge always has a generated prompt, and the build refuses any other mode); `#not-checked`,
 // `#why`, `#targets` and `#data` are only used by cb's research page.
+//
+// `#rounds`, "Earlier rounds", is web/'s own (cb has no rounds): each round read from the
+// challenge's `history/` (web/rounds.ts), with who took part and its records.
 import { mesh, seed, term } from "./art.ts";
-import { limitRows } from "./brief.ts";
+import { limitRows, login } from "./brief.ts";
 import { recordChart, summary } from "./chart.ts";
-import type { SiteConfig } from "./config.ts";
+import { isId, type SiteConfig } from "./config.ts";
 import { ada, adaCost, displayName } from "./data.ts";
 import {
-  a, aAttrs, avatar, caption, concat, EMPTY, el, Href, isEmpty, Repo, stackCell, stackCol, stackRow, stackRowHead,
+  a, aAttrs, avatar, caption, concat, EMPTY, el, Href, ident, isEmpty, Repo, stackCell, stackCol, stackRow, stackRowHead,
   stackTable, text, untrusted, untrustedPlain, type Html,
 } from "./html.ts";
 import { hasRecord, holder, mini, NO_ONE_YET, people, pill, section as hubSection, timeHtml, times } from "./hub.ts";
@@ -22,6 +25,7 @@ import { menuItems, page } from "./layout.ts";
 import { arr, asU64, finite, get, set, strOf, type Json } from "./json.ts";
 import * as num from "./num.ts";
 import * as prompt from "./prompt.ts";
+import { patchPath, type Round, type Rounds } from "./rounds.ts";
 import { rustFixed } from "./rustfmt.ts";
 import { isSlug, pageSlugs } from "./slugs.ts";
 import type { Exports, Page, Patches } from "./site.ts";
@@ -354,9 +358,12 @@ function budgetSection(c: Json): Html | null {
 const RECORD_COLS = ["Who", "What they changed", "Result", "When", "Links"];
 
 /** One record's row: who (♛ on the holder) and with which model, what they changed, the score
- * and its cost per check, when, and links to its pull request and its patch. */
-function recordRow(c: Json, r: Json, crowned: boolean, repo: Repo | null): Html {
-  const by = set(get(r, "by"));
+ * and its cost per check, when, and links to its pull request and its patch. `patch` is given
+ * for a row of an earlier round (`roundBlock`): its patch file on GitHub, or null for none, in
+ * place of the `diff` links; and there a `by` that is not a login is nobody. */
+function recordRow(c: Json, r: Json, crowned: boolean, repo: Repo | null, patch?: Href | null): Html {
+  const round = patch !== undefined;
+  const by = round ? login(get(r, "by")) : set(get(r, "by"));
   let who: Html = by === null ? text("–") : crowned ? el("span", [["class", "crown who"]], person(by, true)) : el("b", [["class", "who"]], person(by, false));
   const model = set(get(r, "model"));
   if (model !== null) who = concat([who, mini(concat([text("with "), untrusted(model)]))]);
@@ -376,7 +383,7 @@ function recordRow(c: Json, r: Json, crowned: boolean, repo: Repo | null): Html 
   }
   if (isEmpty(score)) score = text("–");
   const links: Html[] = [];
-  const diff = get(r, "diff");
+  const diff = round ? null : get(r, "diff");
   const pp = typeof diff === "string" ? pagePath(strOf(get(c, "slug")), diff) : null;
   const pageHref = pp === null ? null : Href.internal(pp, DEPTH);
   if (pageHref !== null) links.push(a(pageHref, text("See the changes")));
@@ -386,6 +393,7 @@ function recordRow(c: Json, r: Json, crowned: boolean, repo: Repo | null): Html 
     const h = Href.internal(diff, DEPTH);
     if (h !== null) links.push(a(h, text("Patch")));
   }
+  if (patch) links.push(a(patch, text("Patch")));
   // One span: a phone's stacked cell is a grid, which would put the " · " on a line of its own.
   const linksCell = links.length === 0 ? text("–") : el("span", [], concat(links.map((l, i) => (i === 0 ? l : concat([text(" · "), l])))));
   const cells = concat([
@@ -399,9 +407,9 @@ function recordRow(c: Json, r: Json, crowned: boolean, repo: Repo | null): Html 
 }
 
 /** A records table of `rows`, captioned `name`. */
-function recordsTable(name: string, rows: Html): Html {
+function recordsTable(name: Html, rows: Html): Html {
   const cols = concat(RECORD_COLS.map((c) => stackCol(text(c))));
-  return stackTable("records", caption(text(name), false), cols, rows);
+  return stackTable("records", caption(name, false), cols, rows);
 }
 
 /** `#records`: every record, newest first, the first five shown and the rest in a `<details>`;
@@ -433,9 +441,9 @@ function recordsSection(c: Json, cfg: SiteConfig): Html {
     const row = (r: Json): Html => recordRow(c, r, crowned !== null && crowned === r, repo === null ? null : repo[0]);
     const shown = recs.slice(0, RECORDS_SHOWN);
     const more = recs.slice(RECORDS_SHOWN);
-    body = recordsTable("Records, newest first", concat(shown.map(row)));
+    body = recordsTable(text("Records, newest first"), concat(shown.map(row)));
     if (more.length > 0) {
-      const d = concat([el("summary", [], text(`Show all ${recs.length} records`)), recordsTable("Earlier records", concat(more.map(row)))]);
+      const d = concat([el("summary", [], text(`Show all ${recs.length} records`)), recordsTable(text("Earlier records"), concat(more.map(row)))]);
       body = concat([body, el("details", [["class", "more"]], d)]);
     }
   }
@@ -454,6 +462,107 @@ function recordsSection(c: Json, cfg: SiteConfig): Html {
   }
   body = concat([body, el("div", boxAttrs, pulls)]);
   return hubSection("records", "Records", null, body);
+}
+
+/** A person linked to their GitHub profile (`person`; unlinked when the login fails `Href.user`). */
+function profile(who: string, crowned: boolean): Html {
+  return a(Href.user(who), person(who, crowned));
+}
+
+/** One person's part in an earlier round. */
+type Entrant = { login: string; records: number; entries: Set<string>; models: Set<string>; first: number };
+
+/** Everyone with a row in round `c` but the baseline's, by `login`: most records first, then most
+ * entries (distinct submission ids), then the earliest first row, then login. */
+function entrants(c: Json): Entrant[] {
+  const by = new Map<string, Entrant>();
+  // The attempts are newest first; `first` counts in the file's order.
+  arr(get(c, "attempts"))
+    .toReversed()
+    .forEach((r, i) => {
+      if (get(r, "stage") === "baseline" || get(r, "status") === "baseline" || get(r, "baseline") === true) return;
+      const l = login(get(r, "by"));
+      if (l === null) return;
+      let e = by.get(l);
+      if (e === undefined) {
+        e = { login: l, records: 0, entries: new Set(), models: new Set(), first: i };
+        by.set(l, e);
+      }
+      if (get(r, "stage") === "promotion" && get(r, "status") === "promoted" && finite(get(r, "value")) !== null) e.records++;
+      const sub = get(r, "submission");
+      if (typeof sub === "string" && isId(sub)) e.entries.add(sub);
+      const m = set(get(r, "model"));
+      if (m !== null) e.models.add(m);
+    });
+  const order = (x: Entrant, y: Entrant): number =>
+    y.records - x.records || y.entries.size - x.entries.size || x.first - y.first || (x.login < y.login ? -1 : x.login > y.login ? 1 : 0);
+  return [...by.values()].sort(order);
+}
+
+/** One earlier round, `#round-<id>`: its title and name, its summary, its final record (its
+ * winner crowned), who took part, and its records as `#records` lists the live ones, each
+ * linked to its pull request and its patch file on GitHub. */
+function roundBlock(round: Round, repo: Repo | null): Html {
+  const c = round.c;
+  const slug = strOf(get(c, "slug"));
+  const parts: Html[] = [
+    el("h3", [], concat([untrustedPlain(round.title), text(": "), untrustedPlain(round.name)])),
+    el("p", [["class", "note"]], untrustedPlain(round.summary)),
+  ];
+  const value = hasRecord(c) ? finite(get(c, "record", "value")) : null;
+  let result: Html;
+  if (value === null) {
+    result = text("No record was set.");
+  } else {
+    const at = timeHtml(strOf(get(c, "record", "at")));
+    const who = login(get(c, "record", "by"));
+    // The span inside the link: around it, the link's own colour would win over the crown's.
+    const by = who === null ? EMPTY : concat([text(" by "), a(Href.user(who), el("span", [["class", "flow-crown"]], person(who, true)))]);
+    result = concat([text(`Final record ${vt(c, value)}`), by, text(", set "), at, text(".")]);
+  }
+  parts.push(el("p", [["class", "round-result"]], result));
+  const es = entrants(c);
+  if (es.length > 0) {
+    parts.push(el("p", [["class", "note"]], text(`${count(es.length, "person", "people")} took part.`)));
+    const items = es.map((e) => {
+      let what = text(e.records > 0 ? count(e.records, "record", "records") : "entered");
+      const models = [...e.models].sort();
+      if (models.length > 0) what = concat([what, text(" with "), concat(models.map((m, i) => (i === 0 ? untrusted(m) : concat([text(", "), untrusted(m)]))))]);
+      return el("li", [], concat([profile(e.login, false), mini(what)]));
+    });
+    parts.push(el("ul", [["class", "round-people legend"]], concat(items)));
+  }
+  const recs = records(c);
+  if (recs.length > 0) {
+    const crowned = hasRecord(c) ? recordEntry(c) : null;
+    const patch = (r: Json): Href | null => {
+      const sub = get(r, "submission");
+      if (repo === null || typeof sub !== "string" || !isId(sub) || !round.patches.includes(sub)) return null;
+      return Href.blob(repo, patchPath(slug, round.id, sub));
+    };
+    const row = (r: Json): Html => recordRow(c, r, crowned !== null && crowned === r, repo, patch(r));
+    const name = untrustedPlain(round.title);
+    let table = recordsTable(concat([name, text(" records, newest first")]), concat(recs.slice(0, RECORDS_SHOWN).map(row)));
+    const more = recs.slice(RECORDS_SHOWN);
+    if (more.length > 0) {
+      const d = concat([
+        el("summary", [], text(`Show all ${recs.length} records`)),
+        recordsTable(concat([text("Earlier "), name, text(" records")]), concat(more.map(row))),
+      ]);
+      table = concat([table, el("details", [["class", "more"]], d)]);
+    }
+    parts.push(table);
+  }
+  const id = ident(`round-${round.id}`);
+  return el("div", id === null ? [["class", "round"]] : [["class", "round"], ["id", id]], concat(parts));
+}
+
+/** `#rounds`, "Earlier rounds": each of the challenge's earlier rounds, newest first. It is drawn
+ * with style.css's existing rules (`legend`, `flow-crown`, the records table's), as the assets
+ * stay byte-identical to cb's until the switch (web/test/assets.test.ts). */
+function roundsSection(rounds: Round[], cfg: SiteConfig): Html {
+  const repo = publicRepo(cfg);
+  return hubSection("rounds", "Earlier rounds", null, concat(rounds.map((r) => roundBlock(r, repo === null ? null : repo[0]))));
 }
 
 /** Text with `code` spans between backticks, as `limitRows` writes them. */
@@ -611,9 +720,13 @@ function enterSection(c: Json, cfg: SiteConfig): Html {
 }
 
 /** The `<main>` of a challenge's page, in order: `#hero` (holding `#stands` and `#progress`),
- * `#records`, `#budget`, `#record-export` (only with a `record.json`), `#enter` and `#about`. */
-export function challengePage(c: Json, _data: Json, cfg: SiteConfig, generatedAt: string, baseUrl: string, rec: RecordExport | null = null): Html {
+ * `#records`, `#rounds` (only with earlier rounds), `#budget`, `#record-export` (only with a
+ * `record.json`), `#enter` and `#about`. */
+export function challengePage(
+  c: Json, _data: Json, cfg: SiteConfig, generatedAt: string, baseUrl: string, rec: RecordExport | null = null, rounds: Round[] = [],
+): Html {
   const main = [hero(c, generatedAt), recordsSection(c, cfg)];
+  if (rounds.length > 0) main.push(roundsSection(rounds, cfg));
   const b = budgetSection(c);
   if (b !== null) main.push(b);
   const slug = strOf(get(c, "slug"));
@@ -633,7 +746,9 @@ function titleOf(c: Json): string {
 /** `<slug>/index.html` for each listed challenge with a `page`. Only the pages `pageSlugs` names
  * (a valid, unreserved slug whose `page` is `<slug>/index.html`): the build deletes and rewrites
  * exactly those, and a `page` anywhere else would write outside what it owns. */
-export function challengePages(data: Json, cfg: SiteConfig, base: string, _patches: Patches = [], exports: Exports = new Map()): Page[] {
+export function challengePages(
+  data: Json, cfg: SiteConfig, base: string, _patches: Patches = [], exports: Exports = new Map(), rounds: Rounds = new Map(),
+): Page[] {
   const out: Page[] = [];
   const generatedAt = strOf(get(data, "generated_at"));
   const slugs = pageSlugs(data);
@@ -648,7 +763,7 @@ export function challengePages(data: Json, cfg: SiteConfig, base: string, _patch
     const agent = get(c, "agent");
     const ah = typeof agent === "string" ? Href.internal(agent, 1) : null;
     if (ah !== null) alternates.push(["markdown", ah]);
-    const main = challengePage(c, data, cfg, generatedAt, base, exports.get(slug) ?? null);
+    const main = challengePage(c, data, cfg, generatedAt, base, exports.get(slug) ?? null, rounds.get(slug) ?? []);
     const body = page(
       {
         cfg,

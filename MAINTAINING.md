@@ -153,6 +153,29 @@ uses the `cb` it fetched. Participants with the old binary must fetch the
 new one (`CONTRIBUTING.md`: use the pinned `cb`). Dispatch Preflight for
 each open challenge after the merge.
 
+## Starting a new round of a challenge
+
+When a challenge changes enough that old and new values are not comparable
+(a new metric, new rules), archive the round before the new one opens, in
+the same pull request:
+
+1. Move `challenges/<slug>/results.jsonl` and `challenges/<slug>/submissions/*.patch`
+   to `challenges/<slug>/history/v<N>/` (`results.jsonl` and
+   `submissions/`), where N is the round's number: `v1` for the first.
+2. Write `challenges/<slug>/history/v<N>/round.toml` with exactly five
+   strings, each on one line and without control characters: `title`
+   (`"Round 1"`, at most 40 characters), `name` (what set the round apart,
+   one phrase, at most 80), `summary` (one paragraph, at most 600), `metric`
+   (the round's metric, at most 40) and `direction` (`"maximise"` or
+   `"minimise"`). `challenges/mldsa44-verify/history/v1/round.toml` is an
+   example.
+
+The challenge's page then shows the round under "Earlier rounds", and the
+People page counts its entries and records. `web/` reads `history/` itself
+(`web/src/rounds.ts`; cb does not): a round that does not check is left out
+with a `web: warning:` line in the Site run's log, and the rest of the site
+is built. Run `node --test "web/test/*.test.*"`, which loads the real rounds.
+
 ## The site
 
 The pages of improve.blue are built by `web/`, not by cb. `scripts/ci/site.sh`

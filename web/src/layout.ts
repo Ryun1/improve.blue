@@ -5,6 +5,7 @@
 // the `Html` into text at the very end. The Rust `data` field (`json_script`) is not ported.
 import type { SiteConfig } from "./config.ts";
 import { adaCost, ada, displayName } from "./data.ts";
+import { FRIENDS, type Friend } from "./friends.ts";
 import {
   EMPTY, Href, Repo, a, aAttrs, blankIcon, concat, cspMeta, el, link, lit, script, text, untrustedPlain,
 } from "./html.ts";
@@ -142,8 +143,10 @@ function themeIcon(cls: string, shapes: [string, string][]): Html {
   );
 }
 
-/** The `<details>` Challenges menu: works with keyboard and touch without a script. */
-function menu(items: MenuItem[], home: Href | null): Html {
+/** The `<details>` Challenges menu: works with keyboard and touch without a script. After the
+ * challenges, a "Friends" group links to each friend's site (one whose URL is not https is left
+ * out, and with none left the group is too). */
+function menu(items: MenuItem[], home: Href | null, friends: readonly Friend[] = FRIENDS): Html {
   const chevron = el(
     "svg",
     [["class", "chev"], ["aria-hidden", "true"], ["focusable", "false"], ["viewBox", "0 0 10 10"], ["width", "10"], ["height", "10"]],
@@ -170,6 +173,19 @@ function menu(items: MenuItem[], home: Href | null): Html {
     ]);
     panel.push(it.href !== null ? aAttrs(it.href, [["class", "mi"]], body) : el("div", [["class", "mi soon"]], body));
   }
+  const pals: Html[] = [];
+  for (const f of friends) {
+    const h = Href.external(f.url);
+    if (h === null) continue;
+    const words = concat([el("b", none, untrustedPlain(f.name)), el("small", none, untrustedPlain(f.line))]);
+    const body = concat([
+      el("span", [["class", "dot"], ["aria-hidden", "true"]], EMPTY),
+      el("span", none, words),
+      el("span", [["class", "mval"], ["aria-hidden", "true"]], text("↗")),
+    ]);
+    pals.push(aAttrs(h, [["class", "mi"]], body));
+  }
+  if (pals.length > 0) panel.push(group("Friends"), ...pals);
   panel.push(aAttrs(home, [["class", "all"]], text("All challenges →")));
   return el(
     "details",

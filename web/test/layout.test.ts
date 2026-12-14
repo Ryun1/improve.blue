@@ -93,6 +93,13 @@ test("a menu group with no items has no label", () => {
   assert.ok(!onlySoon.includes(">Open now<") && onlySoon.includes(">Coming up<"));
 });
 
+test("the menu ends with a Friends group linking off the site", () => {
+  const t = page(shell({ menu: [item(Href.internal("a/index.html", 0), null)] }), main);
+  const g = t.indexOf('<p class="mgroup">Friends</p><a href="https://rssgov.xyz/index.html" class="mi" rel="noopener noreferrer">');
+  assert.ok(g > t.indexOf(">Open now<") && g < t.indexOf('class="all"'), t);
+  assert.ok(t.includes("<b>RSS-Gov</b>"));
+});
+
 test("menu items render cost, headline and when", () => {
   const open: MenuItem = { name: "A", headline: "Make A cheap.", cost: "0.002 ₳", href: Href.internal("a/index.html", 0), when: null };
   const soon: MenuItem = { name: "B", headline: "Head", cost: null, href: null, when: "Later" };

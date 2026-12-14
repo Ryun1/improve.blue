@@ -7,6 +7,7 @@ import { htmlStr } from "../src/html.ts";
 import { NO_ONE_YET } from "../src/hub.ts";
 import type { Json } from "../src/json.ts";
 import { DESCRIPTION, people, peoplePage, TITLE } from "../src/people.ts";
+import { parseRound, type Rounds } from "../src/rounds.ts";
 
 const cfg = loadSiteConfig(new URL("../../site.toml", import.meta.url).pathname);
 const page = (cs: Json[]): string => htmlStr(peoplePage(cs, cfg));
@@ -66,7 +67,7 @@ test("records are promotions and models dedupe on what shows", () => {
   ];
   const list = people(cs);
   assert.equal(list.length, 1);
-  assert.deepEqual([list[0]!.records, list[0]!.entries, list[0]!.best, list[0]!.models], [1, 2, ["x", 2.0], ["gpt-6"]]);
+  assert.deepEqual([list[0]!.records, list[0]!.entries, list[0]!.best, list[0]!.models], [1, 2, ["x", 2.0, null], ["gpt-6"]]);
 });
 
 test("hostile logins and models are escaped or dropped", () => {
@@ -117,4 +118,114 @@ test("models sort by UTF-8 bytes: U+FF5E before U+10000", () => {
   const m = (model: string, sub: string): Json => ({ by: "al", at: "2026-12-02T00:00:00Z", submission: sub, model });
   const cs: Json[] = [{ slug: "x", direction: "maximise", state: "open", baseline: { value: 1.0 }, attempts: [m("a\u{10000}", "1"), m("a\uFF5E", "2")] }];
   assert.deepEqual(people(cs)[0]!.models, ["a\uFF5E", "a\u{10000}"]);
+});
+
+// Earlier rounds (web/rounds.ts): web/'s own, not in cb.
+const ROUND_TOML = `title = "Round 1"
+name = "portable C"
+summary = "The first round."
+metric = "speedup"
+direction = "maximise"
+`;
+const jsonl = (rows: object[]): string => rows.map((r) => JSON.stringify({ slug: "x", ...r }) + "\n").join("");
+const roundBase = { stage: "baseline", status: "baseline", by: "baseline", submission: "baseline", value: 1.0, at: "2026-11-01T00:00:00Z" };
+const rounds = (rows: object[]): Rounds => new Map([["x", [parseRound("x", "v1", ROUND_TOML, jsonl([roundBase, ...rows]), [])]]]);
+const promoted = (by: string, sub: string, value: number, at: string): object => ({ stage: "promotion", status: "promoted", by, submission: sub, value, at });
+const onlyBaseline: Json = {
+  slug: "x", direction: "maximise", state: "open", baseline: { value: 1.0, at: "2026-12-01T00:00:00Z" },
+  record: { value: 1.0, status: "baseline" },
+  attempts: [{ stage: "baseline", status: "baseline", by: "baseline", value: 1.0, at: "2026-12-01T00:00:00Z" }],
+};
+/** The `<tr>` of `who` on a People page. */
+const rowOf = (p: string, who: string): string => {
+  const i = p.indexOf(`href="https://github.com/${who}"`);
+  assert.ok(i >= 0, who);
+  return p.slice(p.lastIndexOf("<tr", i), p.indexOf("</tr>", i));
+};
+
+test("no rounds: nothing changes", () => {
+  const fixtures: Json[][] = [
+    [onlyBaseline],
+    [
+      {
+        slug: "x", direction: "maximise", state: "open", baseline: { value: 1.0, at: "2026-12-01T00:00:00Z" },
+        record: { value: 3.0, by: "bea", at: "2026-12-03T00:00:00Z", status: "promoted" },
+        attempts: [
+          { stage: "promotion", status: "promoted", by: "bea", submission: "bea-2", value: 3.0, at: "2026-12-03T00:00:00Z", model: "m" },
+          { stage: "promotion", status: "promoted", by: "al", submission: "al-1", value: 2.0, at: "2026-12-02T00:00:00Z" },
+        ],
+      },
+    ],
+  ];
+  for (const cs of fixtures) {
+    assert.equal(htmlStr(peoplePage(cs, cfg, new Map())), page(cs));
+    assert.deepEqual(people(cs, new Map()), people(cs));
+  }
+  assert.ok(!page(fixtures[1]!).includes("earlier round"));
+});
+
+test("an earlier round counts", () => {
+  const rs = rounds([
+    promoted("alice", "alice-a", 1.5, "2026-11-02T00:00:00Z"),
+    { stage: "pr", status: "valid_not_promoted", by: "bob", submission: "bob-b", value: 1.4, at: "2026-11-03T00:00:00Z" },
+    promoted("alice", "alice-c", 2.5, "2026-11-04T00:00:00Z"),
+  ]);
+  const list = people([onlyBaseline], rs);
+  const alice = list.find((p) => p.login === "alice")!;
+  const bob = list.find((p) => p.login === "bob")!;
+  assert.deepEqual([alice.records, alice.entries, alice.won, alice.best], [2, 2, [["x", "v1"]], ["x", 2.5, "v1"]]);
+  assert.deepEqual([bob.records, bob.entries, bob.won], [0, 1, []]);
+  const p = htmlStr(peoplePage([onlyBaseline], cfg, rs));
+  assert.ok(p.includes("<h1>2 people have taken part.</h1>"));
+  const a = rowOf(p, "alice");
+  assert.match(a, /<span class="crown">Won Round 1 of [^<]* ♛<\/span>/);
+  assert.ok(a.includes('<span class="crown">Won Round 1 of x ♛</span>'));
+  assert.ok(!rowOf(p, "bob").includes("♛"));
+  assert.ok(
+    p.includes(
+      "<p class=\"intro\">The ♛ crown goes to whoever holds a challenge&#39;s current record, and moves when someone beats it. The winner of an earlier round keeps theirs.</p>",
+    ),
+  );
+});
+
+test("the same person in both rounds", () => {
+  const live: Json = {
+    slug: "x", direction: "maximise", state: "open", baseline: { value: 1.0, at: "2026-12-01T00:00:00Z" },
+    record: { value: 1.2, by: "alice", at: "2026-12-02T00:00:00Z", status: "promoted" },
+    attempts: [
+      promoted("alice", "alice-a", 1.2, "2026-12-02T00:00:00Z") as Json,
+      { stage: "baseline", status: "baseline", by: "baseline", value: 1.0, at: "2026-12-01T00:00:00Z" },
+    ],
+  };
+  const list = people([live], rounds([promoted("alice", "alice-a", 1.5, "2026-11-02T00:00:00Z")]));
+  assert.equal(list.length, 1);
+  const a = list[0]!;
+  assert.deepEqual(
+    [a.login, a.records, a.entries, a.joined, a.holds, a.won],
+    ["alice", 2, 2, "2026-11-02T00:00:00Z", ["x"], [["x", "v1"]]],
+  );
+});
+
+test("best across rounds goes by gain", () => {
+  const live: Json = {
+    slug: "x", direction: "maximise", state: "open", baseline: { value: 1.0, at: "2026-12-01T00:00:00Z" },
+    record: { value: 1.2, by: "alice", at: "2026-12-02T00:00:00Z", status: "promoted" },
+    attempts: [promoted("alice", "alice-b", 1.2, "2026-12-02T00:00:00Z") as Json],
+  };
+  const rs = rounds([promoted("alice", "alice-a", 3.0, "2026-11-02T00:00:00Z")]);
+  assert.deepEqual(people([live], rs)[0]!.best, ["x", 3.0, "v1"]);
+  const a = rowOf(htmlStr(peoplePage([live], cfg, rs)), "alice");
+  assert.ok(a.includes("3.000×"), a);
+  assert.ok(a.includes('<span class="mini">x · Round 1</span>'), a);
+  // Lower than the live gain, it does not.
+  assert.deepEqual(people([live], rounds([promoted("alice", "alice-a", 1.1, "2026-11-02T00:00:00Z")]))[0]!.best, ["x", 1.2, null]);
+});
+
+test("a hostile login in a round is nobody", () => {
+  const evil = "<img src=x>";
+  const rs = rounds([{ ...promoted(evil, "e-1", 2.0, "2026-11-02T00:00:00Z"), model: evil }]);
+  assert.deepEqual(people([onlyBaseline], rs), []);
+  const p = htmlStr(peoplePage([onlyBaseline], cfg, rs));
+  assert.ok(!p.includes("<img") && !p.includes("Won ") && !p.includes("earlier round"), p);
+  assert.equal(p, page([onlyBaseline]));
 });

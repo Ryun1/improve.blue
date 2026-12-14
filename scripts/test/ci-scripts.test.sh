@@ -466,8 +466,8 @@ test_site_builds_state_from_one_query() {
   } >stub/graphql-pulls.json
   expect "exit 0" run_site
   local st=repo/site/state.json
-  expect "web/build.ts ran with the data, site.toml and the base URL (got $(cat repo/web/build.args))" \
-    test "$(cat repo/web/build.args)" = '--data site --site-toml site.toml --base-url http://localhost/'
+  expect "web/build.ts ran with the data, site.toml, the base URL and the root (got $(cat repo/web/build.args))" \
+    test "$(cat repo/web/build.args)" = '--data site --site-toml site.toml --base-url http://localhost/ --root challenges'
   expect "web/export.ts ran before web/build.ts (got $(cat repo/web/export.order))" test "$(cat repo/web/export.order)" = "before build"
   expect "web/export.ts got the data, root, cb, base URL and a 40-hex commit (got $(cat repo/web/export.args))" \
     test "$(sed -E 's/--commit [0-9a-f]{40}$/--commit HEX/; s# --cb [^ ]* # --cb CB #' repo/web/export.args)" = \

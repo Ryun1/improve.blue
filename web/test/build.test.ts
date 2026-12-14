@@ -11,8 +11,8 @@ import { EMPTY, el, htmlStr } from "../src/html.ts";
 const BUILD = new URL("../build.ts", import.meta.url).pathname;
 const SITE_TOML = new URL("../../site.toml", import.meta.url).pathname;
 
-function run(dir: string, toml = SITE_TOML) {
-  const r = spawnSync("node", [BUILD, "--data", dir, "--site-toml", toml, "--base-url", "https://improve.blue"], { encoding: "utf8" });
+function run(dir: string, toml = SITE_TOML, extra: string[] = []) {
+  const r = spawnSync("node", [BUILD, "--data", dir, "--site-toml", toml, "--base-url", "https://improve.blue", ...extra], { encoding: "utf8" });
   return { code: r.status, err: r.stderr };
 }
 
@@ -246,4 +246,56 @@ test("a bad record.json warns and leaves the box out", () => {
     assert.match(r.err, /^web: warning: demo-one\/record\.json: .+\n$/);
     assert.ok(!readFileSync(join(dir, "demo-one/index.html"), "utf8").includes('id="record-export"'));
   }
+});
+
+test("--root is optional and changes nothing without history", () => {
+  const over = { state: "open", baseline: { value: 2, at: "2026-12-01T00:00:00Z" } };
+  // snapshot() without the mtimes, which differ between two builds.
+  const files = (d: string): Record<string, string> =>
+    Object.fromEntries(Object.entries(snapshot(d)).map(([k, v]) => [k, v.slice(v.indexOf(":") + 1)]));
+  const a = fixture(over);
+  const r = run(a);
+  assert.equal(r.code, 0, r.err);
+  const empty = mkdtempSync(join(tmpdir(), "web-root-"));
+  const noHistory = mkdtempSync(join(tmpdir(), "web-root-"));
+  mkdirSync(join(noHistory, "demo-one"));
+  for (const root of [empty, noHistory]) {
+    const b = fixture(over);
+    const s = run(b, SITE_TOML, ["--root", root]);
+    assert.equal(s.code, 0, s.err);
+    assert.equal(s.err, "");
+    assert.deepEqual(files(b), files(a));
+  }
+});
+
+test("a renderer receives the rounds", () => {
+  const cfg = loadSiteConfig(SITE_TOML);
+  const root = mkdtempSync(join(tmpdir(), "web-root-"));
+  const v1 = join(root, "demo-one/history/v1");
+  mkdirSync(v1, { recursive: true });
+  writeFileSync(join(v1, "round.toml"), 'title = "Round 1"\nname = "n"\nsummary = "s"\nmetric = "m"\ndirection = "maximise"\n');
+  writeFileSync(join(v1, "results.jsonl"), JSON.stringify({ at: "2026-12-01T00:00:00Z", slug: "demo-one", stage: "baseline", status: "baseline", value: 1 }) + "\n");
+  const saw: unknown[] = [];
+  const saved = pages.slice();
+  try {
+    pages.push((_d, _c, _b, _p, _e, rounds) => {
+      saw.push(rounds);
+      return [];
+    });
+    build(fixture(), cfg, "https://improve.blue", root);
+    build(fixture(), cfg, "https://improve.blue");
+  } finally {
+    pages.splice(0, pages.length, ...saved);
+  }
+  assert.equal(saw.length, 2);
+  assert.ok(saw[0] instanceof Map);
+  assert.deepEqual([...(saw[0] as Map<string, unknown>).keys()], ["demo-one"]);
+  assert.ok(saw[1] instanceof Map);
+  assert.equal((saw[1] as Map<string, unknown>).size, 0);
+});
+
+test("an unknown flag still fails", () => {
+  const r = run(fixture(), SITE_TOML, ["--rooot", "x"]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^web: .*--rooot/);
 });

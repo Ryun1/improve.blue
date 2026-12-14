@@ -11,10 +11,3 @@ join = "scripts/join.sh"
 wordmark = """
 █ █▀▄▀█ █▀█ █▀█ █▀█ █ █ █▀▀   █▄▄ █   █ █ █▀▀
 █ █ ▀ █ █▀▀ █▀▄ █▄█ ▀▄▀ ██▄ ▄ █▄█ █▄▄ █▄█ ██▄"""
-
-[[upcoming]]
-slug = "zkposp-guest-cycles"
-title = "Cheaper key-ownership proofs in OpenVM (CIP-0197)"
-one_line = "Cut the zkVM execution cost of proving you own a Cardano key without revealing it."
-when = "Later"
-link = "https://github.com/Ryun1/auto-research-challenge-builder/issues/123"
