@@ -3,7 +3,7 @@
 
 one_line = "Verify Falcon-512 signatures (original Falcon, round 3) in a Plutus V3 script (raw UPLC, on-chain) as cheaply as possible; the secondary goal is a program that fits one transaction."
 
-stakes = "Falcon is the lattice-based post-quantum signature scheme NIST chose beside ML-DSA and SLH-DSA, and the one with the smallest signature: 666 bytes and an 897-byte key, against 2,420 and 1,312 for ML-DSA-44. On Cardano every transaction byte is paid for, so a small signature matters. CIP-0206 proposes native ML-DSA and SLH-DSA builtins, not Falcon, and any builtin needs a hard fork; until then a script is the only way to check a Falcon signature on Cardano, and nobody had measured what that costs. Falcon's verifier is unlike ML-DSA's: one polynomial product mod 12,289, a bit-serial signature decoder and an exact norm check, with far less hashing, though HashToPoint still needs SHAKE256, which Plutus lacks, so a verifier builds Keccak-f[1600] from the bitwise builtins. A plain verifier costs about 31 ADA a signature and about 23 times one transaction's memory, so the challenge has a secondary goal beside the ranked score: a program that fits one transaction (`fits_tx` true; reported, never ranked). The challenge was proposed by Minhcardanian in issue #106."
+stakes = "Falcon is the lattice-based post-quantum signature scheme NIST chose beside ML-DSA and SLH-DSA, and the one with the smallest signature: 666 bytes and an 897-byte key, against 2,420 and 1,312 for ML-DSA-44. On Cardano every transaction byte is paid for, so a small signature matters. CIP-0206 proposes native ML-DSA and SLH-DSA builtins, not Falcon, and any builtin needs a hard fork; until then a script is the only way to check a Falcon signature on Cardano, and no published measurement of that cost existed. Falcon's verifier is unlike ML-DSA's: one polynomial product mod 12,289, a bit-serial signature decoder and an exact norm check, with far less hashing, though HashToPoint still needs SHAKE256, which Plutus lacks, so a verifier builds Keccak-f[1600] from the bitwise builtins. A plain verifier costs about 31 ADA a signature and about 23 times one transaction's memory, so the challenge has a secondary goal beside the ranked score: a program that fits one transaction (`fits_tx` true; reported, never ranked). The challenge was proposed by Minhcardanian in issue #106."
 
 why_this_instance = "One parameter set, Falcon-512 (n 512, q 12,289, a squared-norm bound of 34,034,726), as the round-3 submission defines it (specification v1.2): an 897-byte key (`0x09` and 512 values of 14 bits) and the fixed-length 666-byte padded signature (`0x39`, a 40-byte nonce, s2 compressed into 625 bytes), with HashToPoint over the nonce and the message. Where the specification's pseudo-code and the round-3 reference C verifier differ, the reference verifier is the contract, since deployed verifiers descend from it. It is not FN-DSA: FIPS 206 is unpublished, and a second round is planned once it is final. The score is the mean fee of verifying 32 fresh signatures under a fresh key (messages of 32 bytes, or 0 to 1,024 bytes); it says nothing about Falcon-1024, the variable-length signature format, FN-DSA, or a verifier given a pre-decoded key. For scale: `verifyEd25519Signature` costs about 53 million steps."
 
@@ -56,7 +56,7 @@ diagram_title = "falcon-verify.txt"
 diagram_caption = "How a Falcon-512 signature is checked: hash the nonce and the message to a polynomial c, decode the key h and the short polynomial s2, compute s1 = c − s2·h, and accept when the two together are short enough."
 rules = [
   "Change only the program (program.flat.hex) and its source; the program may be hand-written UPLC.",
-  "Never accept a bad signature. It's tested on 99 fresh cases, valid and broken.",
+  "Never accept a bad signature. It's tested on 101 fresh cases, valid and broken.",
   "Beat the record by 2.5%, measured on 32 fresh signatures.",
   "One entry per pull request, up to 10 a day.",
   "Be honest about which AI model helped, or leave it out.",
@@ -64,7 +64,7 @@ rules = [
 links = [
   { label = "Falcon: specification v1.2 (round 3)", url = "https://falcon-sign.info/falcon.pdf", note = "The Falcon specification. The verifier here is its Algorithm 16 for Falcon-512, with the round-3 reference code's checks." },
   { label = "The Falcon round-3 submission package", url = "https://falcon-sign.info/falcon-round3.zip", note = "The reference C code, whose verifier is the contract where it and the pseudo-code differ, and the known-answer vectors the official cases come from." },
-  { label = "Proposal: issue #106", url = "https://github.com/Ryun1/improve.blue/issues/106", note = "The challenge was proposed by Minhcardanian." },
+  { label = "Proposal: issue #106", url = "https://github.com/Ryun1/improve.blue/issues/106", note = "The challenge was proposed by Minhcardanian; the issue set out the score, the interface and most of the case classes." },
   { label = "The reference implementation (Aiken)", url = "https://github.com/Ryun1/improve.blue/blob/main/challenges/plutus-falcon-512/baseline/src/lib/falcon.ak", note = "The starting program's source: the verifier every entry is measured against." },
 ]
 judge_note = "It's a faithful re-implementation with extra safety checks. Every new record is also run on the real node's evaluator (Haskell uplc), and the two must agree before it counts. THREAT_MODEL.md lists the known differences, including that it refuses the array builtins and evaluates under 100 times one transaction's budget."
@@ -99,15 +99,15 @@ explain = [
   "Size is paid every time the program runs, so a smaller program and a faster program both help. Here the starting program's size is a small part of its fee, so at first it is mostly about running cheaper.",
   "Your score is the starting program's fee divided by yours, so higher wins. The starting program costs about 31 ₳ per check; a score of 10× means about 3.1 ₳.",
   "The starting program is far from fitting in one transaction, so programs that don't fit can still score and hold the record. Whether a program's costliest signature fits, and how many such checks would fit one transaction, are shown separately and never change the ranking.",
-  "Each run makes a new key and 32 new signatures from a fresh seed, so there is no fixed test to memorise. Before it is scored, your program must answer all 99 correctness cases.",
+  "Each run makes a new key and 32 new signatures from a fresh seed, so there is no fixed test to memorise. Before it is scored, your program must answer all 101 correctness cases.",
 ]
 
 # The verify classes of README.md (official, salted, length, edge, shape, header, norm, encoding,
-# key, foreign, mutation), 99 cases in all.
+# key, foreign, mutation), 101 cases in all.
 [[checks]]
 group = "Published vectors"
 cases = 4
-catches = "the round-3 known-answer vectors, and vector 0 with a message or a signature bit flipped"
+catches = "two of the round-3 known-answer vectors, and vector 0 with a message or a signature bit flipped"
 
 [[checks]]
 group = "Valid signatures"
@@ -141,13 +141,13 @@ catches = "a norm one over the bound, one that wraps 32 bits, one far over"
 
 [[checks]]
 group = "Malformed encodings"
-cases = 7
+cases = 8
 catches = "a negative zero, non-zero padding, a value over 2,047, a value running past the end"
 
 [[checks]]
 group = "Tampered keys"
-cases = 4
-catches = "a key value of q or more, one key value changed"
+cases = 5
+catches = "a key value of q or more, first or last, one key value changed"
 
 [[checks]]
 group = "Wrong key or scheme"

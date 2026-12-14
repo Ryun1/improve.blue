@@ -10,7 +10,7 @@ model.
 
 Not by being right only on cases it has seen. Every run draws a fresh seed
 and fresh keys, so there is no fixed test set beyond two published
-vectors. Each of the 99 cases belongs to a class that exists to catch one
+vectors. Each of the 101 cases belongs to a class that exists to catch one
 kind of shortcut:
 
 | Class | Cases | Expects | Catches |
@@ -20,10 +20,10 @@ kind of shortcut:
 | `length` | 6 | `True` | message handling that assumes a length (0, 1 and 4,096 bytes, and 95, 96 and 97, around the first SHAKE256 block) |
 | `edge` | 9 | `True` | bounds off by one: a norm exactly at the bound, s2 values of ±2,047, s1 values of ±5,833, an s2 filling all 625 bytes, HashToPoint's threshold on both sides, a hash with many rejections |
 | `shape` | 6 | `False` or an error | accepting truncated, extended or empty keys and signatures |
-| `header` | 6 | `False` | ignoring the key's or the signature's header byte |
+| `header` | 6 | `False` | ignoring the key's or the signature's header byte, or half of the key's |
 | `norm` | 3 | `False` | a norm bound one too high, a norm kept in 32 bits, no norm check |
-| `encoding` | 7 | `False` | a lax s2 decoder: a negative zero, non-zero padding, a value over 2,047, a value that runs past the end (which must give `False`, not an error) |
-| `key` | 4 | `False` | a key value of q or more read mod q; reading only part of the key |
+| `encoding` | 8 | `False` | a lax s2 decoder: a negative zero, non-zero padding (including the unused bits of the last, partly used byte), a value over 2,047, a value that runs past the end in its unary part or in its low bits (which must give `False`, not an error) |
+| `key` | 5 | `False` | a key value of q or more read mod q, at the start or at the end; reading only part of the key |
 | `foreign` | 3 | `False` | not binding the key or the message; accepting FN-DSA's draft hashing |
 | `mutation` | 35 | `False` | skipping any part of the check (one bit flipped in each region of the 32 scored signatures, and in the message); answering `True` early on a cheap test of the inputs |
 
@@ -31,14 +31,14 @@ Every expectation is checked three ways: by the generator (the `fn-dsa`
 crate, in original-Falcon mode), by a second Falcon-512 written from the
 specification and the reference code, and by an independent Python
 verifier. All three accept the two official vectors (and, in the maker's
-measurements, all 100 of the known-answer file). Where the
-specification's pseudo-code and the round-3 reference C verifier differ,
-the reference verifier is the contract, and the cases check its four extra
-rejections. As evidence that the classes bite, nine real broken programs
-(the baseline with one shortcut each, in `preflight/broken/`) must each
-fail verify, and of 22 wrong verifiers modelled in Python, 21 fail a case
-on every seed from 1 to 8; the other is listed as not caught, with the
-reason ([THREAT_MODEL.md](THREAT_MODEL.md))
+measurements, all 100 of the known-answer file). Where the specification's
+pseudo-code and the round-3 reference C verifier differ, the reference
+verifier is the contract, and the cases check its four extra rejections.
+As evidence that the classes bite, nine real broken programs (the baseline
+with one shortcut each, in `preflight/broken/`) must each fail verify, and
+of 26 wrong verifiers modelled in Python, 25 fail a case on every seed
+from 1 to 8 and on seed 23; the other is listed as not caught, with the
+reason ([THREAT_MODEL.md](THREAT_MODEL.md)).
 
 One shortcut can't be caught by any case a run can afford, so a person
 checks it: squeezing a fixed 9 blocks of SHAKE256 in HashToPoint (wrong

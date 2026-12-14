@@ -25,4 +25,4 @@ This challenge takes the padded form (3.11.3, the reference code's `FALCON_SIG_P
 
 ## Use
 
-These two are the `official` verify class (`judge/harness/src/iface.rs`), the same in every run, with a message bit flip and a signature bit flip of `kat0` expecting `False`, and also self-tests of the judge: the crate's verifier, the from-spec module and the Python reference are checked against them by `cargo test` (`judge/harness/tests/falcon_gen.rs`). As verify cases they catch only a misread of the standard, since a fixed input adds nothing against a program that can memorise it; the salted classes carry the weight.
+These two are the `official` verify class (`judge/harness/src/iface.rs`), the same in every run, with a message bit flip and a signature bit flip of `kat0` expecting `False`, and also self-tests of the judge: the crate's verifier, the from-spec module and the Python reference are checked against them by `cargo test` (`judge/harness/tests/falcon_gen.rs`). As verify cases they catch only a misread of the specification, since a fixed input adds nothing against a program that can memorise it; the salted classes carry the weight.

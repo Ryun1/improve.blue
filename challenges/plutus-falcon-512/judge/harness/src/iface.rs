@@ -102,8 +102,8 @@ use uplc_kit::watchdog::TimeLimits;
 ///
 /// **The budget does not bound real time.** The evaluation cap is 100 x a
 /// transaction's (1e12 steps, 1.65e9 memory), and the time a program takes
-/// per unit of it varies about 60-fold (`tests/time_limits.rs`, CPU seconds
-/// to the cap on the Mac):
+/// per unit of it varies by a factor of several hundred
+/// (`tests/time_limits.rs`, CPU seconds to the cap on the Mac):
 /// - loops over the builtins, the bitwise and conversion ones included
 ///   (`xorByteString`, `rotateByteString`, `integerToByteString`,
 ///   `byteStringToInteger`, `sliceByteString`, ...), integer division on
@@ -126,7 +126,8 @@ use uplc_kit::watchdog::TimeLimits;
 /// **So a correct program much slower in real time than the baseline is
 /// cut off by the watchdog** and refused with a time-limit verdict (`time
 /// limit exceeded at <class>[i]` from verify, `time limit exceeded at
-/// workload[i]` from bench), never a job timeout. In round numbers that is
+/// workload[i]` from bench), rather than a job timeout. In round numbers
+/// that is
 /// a program about 3 x slower than the baseline over a whole run (1,029 s
 /// against the baseline's 358 s on a runner for verify, 408 s against 131 s
 /// for a workload phase), or 20 x slower on one case (90 s against 4.7 s).

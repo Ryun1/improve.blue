@@ -1,4 +1,4 @@
-//// Plain Falcon-512 verifier (Falcon round 3, specification v1.2), the spike baseline, written
+//// Plain Falcon-512 verifier (Falcon round 3, specification v1.2), the challenge's baseline, written
 //// for clarity, not speed. verify(pk, msg, sig) -> Bool: Algorithm 16 (Verify) on the 897-byte
 //// public key and the 666-byte padded signature, one step at a time.
 //// Polynomials are lists of 512 coefficients.

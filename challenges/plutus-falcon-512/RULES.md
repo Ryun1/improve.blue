@@ -32,7 +32,7 @@
 - Per case: 1,000,000,000,000 cpu and 1,650,000,000 mem (100 times one
   transaction, not the kit's 10, because the plain baseline's costliest
   verify case uses 28.4 times one transaction's memory), and 90 s of
-  wall time. A verify run: 120 s + 9 s per case (1,011 s). Scoring: 120 s + 9 s
+  wall time. A verify run: 120 s + 9 s per case (1,029 s). Scoring: 120 s + 9 s
   per case for each program (408 s). A correct program that is much
   slower in real time than the baseline is refused at these limits even
   inside the budget. The judge itself is capped at 4 GiB; going over it,

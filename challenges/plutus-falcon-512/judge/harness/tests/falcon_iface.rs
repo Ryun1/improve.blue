@@ -3,7 +3,7 @@
 //! independent Python reference; the edge and norm cases have the shapes they are named for, and each
 //! header, encoding and key-range case is refused by exactly the check it targets; the workload is 32
 //! valid signatures of mixed lengths and its 32 twins cover the signature's four regions; the sets
-//! are functions of the seed; the baseline is the spike's program; the `cases` binary prints the
+//! are functions of the seed; the baseline's hex is pinned and is the reference's; the `cases` binary prints the
 //! kit's format; and (ignored, a few minutes) the baseline passes every case of seed 1.
 
 use harness::falcon::spec::{self, Lax, Poly, N};
@@ -620,7 +620,7 @@ fn unhex(text: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn baseline_is_the_spike_program() {
+fn baseline_hex_is_pinned_and_equals_the_reference() {
     let flat = unhex(BASE);
     assert_eq!(flat.len(), 10771);
     assert_eq!(

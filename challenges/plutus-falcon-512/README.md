@@ -26,7 +26,8 @@ section "plutus-falcon-512" below describes the interface, the cases, the
 baseline and its costs; the paragraphs of the kit's that described its toy
 now describe plutus-falcon-512.
 
-The challenge was proposed by Minhcardanian in issue #106. Falcon has the
+The challenge was proposed by Minhcardanian in issue #106, which set out
+the score, the interface and most of the case classes. Falcon has the
 smallest signature of NIST's three post-quantum signature schemes (666
 bytes, against 2,420 for ML-DSA-44 in plutus-ml-dsa-44), and on Cardano
 every transaction byte is paid for. Its verifier is also unlike
@@ -102,24 +103,25 @@ evaluation error`.
 ### The cases
 
 `judge/harness/src/iface.rs` builds every case from `CB_SEED` with one
-ChaCha20 stream (seeded with the seed xor `0x4641_4c43_4f4e`, "FALCON")
-and four fresh keys, plus the workload's own key for the 32 twins in
-`mutation` and for the `encoding` cases that alter workload signatures.
-Keys and valid signatures are made by the `fn-dsa` crate 0.2.0 (Thomas
-Pornin) in its original-Falcon mode (`HASH_ID_ORIGINAL_FALCON`, which
-0.4.0 removed; `judge/harness/src/falcon.rs`), built with its `no_avx2`
-feature on all five of its crates so that every machine signs on the same
-portable path (a test pins the bytes of seed 1's cases). Signing draws its
-nonce and its sampler's seeds from the same stream. The cases that need a
-shape a signer cannot give (a norm exactly at the bound, an s2 value of
-±2,047 or ±2,048, a compressed s2 of exactly 5,000 or 5,001 bits) are
-constructed by `judge/harness/src/falcon/spec.rs`, a Falcon-512 written
-from the specification and the reference code in integer Rust: since
-HashToPoint does not involve the key, it picks s1 and s2 and solves for
-the key, h = (c − s1) · s2⁻¹, which a verifier cannot tell from a real
-one. Every case is still checked by the crate as it is made. Verify runs
-99 cases in these eleven classes, in this order, and stops at the first
-failing case, so the order fixes what a wrong program reports:
+ChaCha20 stream (seeded with the seed xor `0x4641_4c43_4f4e`, "FALCON") and
+four fresh keys, plus the workload's own key for the 32 twins in `mutation`
+and for the `encoding` cases that alter workload signatures. Keys and valid
+signatures are made by the `fn-dsa` crate 0.2.0 (Thomas Pornin) in its
+original-Falcon mode (`HASH_ID_ORIGINAL_FALCON`, which 0.4.0 removed;
+`judge/harness/src/falcon.rs`), built with its `no_avx2` feature on all
+five of its crates so that every machine signs on the same portable path (a
+test pins the bytes of seed 1's cases and of seed 1000's workload). Signing
+draws its nonce and its sampler's seeds from the same stream. The cases
+that need a shape a signer cannot give (a norm exactly at the bound, an s2
+value of ±2,047 or ±2,048, a compressed s2 of exactly 5,000 bits, or of
+5,001 or 5,005 bits cut to 5,000) are constructed by
+`judge/harness/src/falcon/spec.rs`, a Falcon-512 written from the
+specification and the reference code in integer Rust: since HashToPoint
+does not involve the key, it picks s1 and s2 and solves for the key,
+h = (c − s1) · s2⁻¹, which a verifier cannot tell from a real one. Every case is
+still checked by the crate and by the from-spec module as it is made.
+Verify runs 101 cases in these eleven classes, in this order, and stops at
+the first failing case, so the order fixes what a wrong program reports:
 
 | Class | Cases | Expect | What |
 |---|---|---|---|
@@ -128,10 +130,10 @@ failing case, so the order fixes what a wrong program reports:
 | `length` | 6 | `True` | key 0, messages of 0, 1, 4,096, 95, 96 and 97 bytes (with the 40-byte nonce, 95 bytes is the longest message absorbed in one SHAKE256 block of 136 bytes; 96 and 97 need two) |
 | `edge` | 9 | `True` | signatures at the edge of a check, six constructed and three with a searched nonce (below) |
 | `shape` | 6 | `False` or an evaluation error | `salted[0]`'s signature cut to 665 bytes, extended to 667 and empty; its key cut to 896 bytes, extended to 898 and empty |
-| `header` | 6 | `False` | `salted[0]` with the signature's header `0x29` (the NIST API's inner header), `0x59`, `0x3A` and `0x00`, then with the key's header `0x0A` and `0x00` |
+| `header` | 6 | `False` | `salted[0]` with the signature's header `0x29` (the NIST API's inner header), `0x59`, `0x3A` and `0x00`, then with the key's header `0x0A` and `0x19` (the right low nibble, the wrong high one) |
 | `norm` | 3 | `False` | constructed: a squared norm of exactly 34,034,727; one of 2^32 + 20,000,000, whose low 32 bits are within the bound; and one far over it |
-| `encoding` | 7 | `False` | encodings of s2 the decoder must refuse (below) |
-| `key` | 4 | `False` | `salted[0]` under its key with one value re-encoded as itself + q; then with value 0, a random one of 1 to 510, and value 511 changed by +1 mod q |
+| `encoding` | 8 | `False` | encodings of s2 the decoder must refuse (below) |
+| `key` | 5 | `False` | `salted[0]` under its key with one value re-encoded as itself + q; then with value 0, a random one of 1 to 510, and value 511 changed by +1 mod q; then `salted[0]`'s message under another fresh key with value 511 re-encoded as itself + q |
 | `foreign` | 3 | `False` | `salted[0]`'s signature under key 1; `salted[0]`'s signature over `salted[4]`'s message; `salted[0]`'s message signed in the FN-DSA draft's mode (`HASH_ID_RAW`), which the crate's FN-DSA verifier accepts |
 | `mutation` | 35 | `False` | the 32 workload twins (below); then one bit flipped in `salted[0]`'s message, in its first byte, a random byte and its last byte (3) |
 
@@ -154,26 +156,36 @@ at most 279):
 | `edge[7]` `h2p_61445_rejected` | a nonce whose HashToPoint draws 61,445, which is rejected | a rejection threshold one too high |
 | `edge[8]` `h2p_max_rejections` | the nonce with the most HashToPoint rejections of 256 (48 to 58 in the maker's measurements, 9 SHAKE256 blocks) | squeezing too little |
 
-The seven `encoding` cases. Four alter workload signatures, so they are
+The eight `encoding` cases. Four alter workload signatures, so they are
 fresh every run: `neg_zero` (the first workload signature with a zero s2
-value, its sign bit set; about 72% of signatures have one), and, on
-`workload[0]`, `pad_first_bit` (the first bit after the last value set),
-`pad_first_byte` (the first bit of the first byte that holds no value bit
-set) and `sig_last_bit` (the signature's last bit set). Three are
-constructed: `mag_pos2048` and `mag_neg2048`, an s2 value of ±2,048 with
-the norm within the bound, so that only the magnitude cap refuses it, and
+value, its sign bit set; about 72% of signatures have one), `pad_first_bit`
+(the first bit after the last value set, on the first workload signature
+whose s2 does not end on a byte boundary, about 7 in 8, so that the bit is
+one of the unused bits of the last, partly used byte), and, on
+`workload[0]`, `pad_first_byte` (the first bit of the first byte that holds
+no value bit set) and `sig_last_bit` (the signature's last bit set). Four
+are constructed: `mag_pos2048` and `mag_neg2048`, an s2 value of ±2,048
+with the norm within the bound, so that only the magnitude cap refuses it;
 `terminator_past_end`, an s2 whose compressed form needs 5,001 bits, cut to
-5,000, so that the last value's terminating 1 is missing. A decoder that
-reads past the end, or treats the missing bit as a 1, accepts it; one that
-fails with an evaluation error there fails the case too, since it expects
-an exact `False`.
+5,000, so that the last value's terminating 1 is missing; and
+`value_past_end`, an s2 whose last value is 0 and whose compressed form
+needs 5,005 bits, cut to 5,000, so that the bits run out inside that
+value's low bits: its sign bit and the 3 high bits of its 7 low bits fit,
+all zero, and its 4 low bits and its terminator do not. A decoder that
+reads past the end, treats the missing terminator as a 1 or reads the
+missing low bits as zeros accepts one of the two (it reads exactly the s2
+the key was solved for); one that fails with an evaluation error there
+fails the case too, since each expects an exact `False`.
 
 The `key` cases. `plus_q` takes the first value of h that is at most 4,094
 and writes it as itself + q (14 bits hold up to 16,383): a decoder that
 reduces mod q instead of refusing reads the same key, and the signature
-verifies. The other three change one value by +1 mod q in the first, a
+verifies. The next three change one value by +1 mod q in the first, a
 random and the last position, for a verifier that reads only part of the
-key.
+key. `plus_q_last` does what `plus_q` does to value 511, for a range check
+that misses the last value: `salted[0]`'s key allows it only when its value
+511 is at most 4,094 (about one key in three), so this case draws fresh keys
+until one does and signs `salted[0]`'s message with it.
 
 The workload twins. `cb` gives verify and bench the same seed in a run, so
 verify builds the 32 signatures bench is about to score, and each appears
@@ -190,9 +202,10 @@ the workload saves nothing.
 The workload `bench` scores is 32 valid signatures under another fresh key
 (`ChaCha20Rng::seed_from_u64(seed)`), drawn as plutus-ml-dsa-44's are: the
 message is 32 bytes for even cases and 0 to 1,024 bytes (uniform) for odd
-ones. Every one expects `True`. Seed 1000's workload and verify cases are
-byte for byte those the maker's unpublished prototype measured, so its
-costs below are the judge's. The
+ones. Every one expects `True`. Seed 1000's workload, and its verify cases
+but the three added or changed after review (`header[5]`, `encoding[7]`,
+`key[4]`), are byte for byte those the maker's unpublished prototype
+measured, so its costs below are the judge's. The
 workload is 32 signatures, as in plutus-ml-dsa-44, because one baseline
 case takes about 2 s to evaluate ("Time limits" below). `judge/bin/cases
 --seed N --set verify|workload [--raw]` prints either set as a cases file
@@ -238,18 +251,26 @@ All but `partial` and `constant` pass the first 35 cases (`official`,
 `salted`, `length` and `edge`, 33 of them valid) before they are refused,
 so the slow test takes minutes.
 
-And `judge/crosscheck/falcon_mutants.py` is a second Falcon-512 verifier
-in Python, written apart from `falcon_ref.py`, with 22 switches, each a
+And `judge/crosscheck/falcon_mutants.py` is a second Falcon-512 verifier in
+Python, written apart from `falcon_ref.py`, with 26 switches, each a
 shortcut a cheaper verifier might take. The test
 `every_shortcut_fails_a_case_on_every_seed` (`falcon_mutants.rs`) requires
-the unmutated model to pass every case and 21 of the switches to fail a
-verify case on every seed from 1 to 8. The nine that mirror the from-spec
+the unmutated model to pass every case and 25 of the switches to fail a
+verify case on every seed from 1 to 8 and on seed 23 (whose `workload[0]`
+has an s2 that ends on a byte boundary). The nine that mirror the from-spec
 module's relaxations fail exactly their own cases and nothing else:
-`key_range` (`key[0]`), `neg_zero` (`encoding[0]`), `padding`
+`key_range` (`key[0]` and `key[4]`), `neg_zero` (`encoding[0]`), `padding`
 (`encoding[1..3]` and the eight padding twins), `magnitude`
 (`encoding[4..5]`), `norm32` (`norm[1]`), `bound_plus1` (`norm[0]`),
 `bound_lt` (`edge[0]`), `header` (the six `header` cases and the eight
-header twins) and `eof` (`encoding[6]`). The rest are caught wherever they
+header twins) and `eof` (`encoding[6]`). Four more each take a shortcut
+that an earlier version of the cases missed, and each fails exactly the
+case added for it: `padding_whole_bytes` (checks the bytes after the last
+value but not the unused bits of its last, partly used byte;
+`encoding[1]`), `eof_low_zero` (reads bits missing inside a value's sign or
+low bits as zeros; `encoding[7]`), `header_low_nibble` (checks only the key
+header's low nibble; `header[5]`) and `key_range_but_last` (range-checks
+every key value but the last; `key[4]`). The rest are caught wherever they
 first go wrong: an evaluation error for running out of bits, a HashToPoint
 threshold of 61,446 or 61,444, HashToPoint over the first 32 message bytes
 or without the nonce, the norm of s2 alone, a fixed 8-block squeeze, a
@@ -356,7 +377,9 @@ targets `two-checks-per-tx` (31.10), `four-checks-per-tx` (53.54) and
 one transaction, each run held to a half, a quarter or an eighth of its
 limits. They are necessary, not sufficient: the score is a mean over the
 workload and fitting is about the worst case, so a program can score above
-them and still not fit; `fits_tx` and `checks_per_tx` decide.
+them and still not fit; `fits_tx` and `checks_per_tx` decide. Each target
+is rounded up to two decimals (16.919, 31.099, 53.531 and 83.728 exactly),
+so a program that fits can score up to 0.01 below its target.
 
 Fitting will not come from the baseline's shape. The three 512-point
 transforms are 6,912 butterflies; at the 5,571 memory a butterfly that
@@ -640,7 +663,7 @@ brackets), which `cb preflight` (from `cb` 0.2.0) reports as a placeholder.
 | `judge/harness/src/iface.rs` | The adapter: which cases run and what each must return, the time limits, and the wrapper's cases (`wrapper_cases`) | the maker |
 | `judge/wrapper/` | `wrapper.uplc` and `wrapper.flat.hex`: the spending validator `bench` runs the candidate inside, for `fidelity_wrapper_fee`: plutus-falcon-512's stateless lock (see "Fidelity") | the maker: replace or delete |
 | `judge/harness/tests/falcon_gen.rs`, `falcon_iface.rs`, `differential_files.rs`, `judge_bounds.rs`, `falcon_mutants.rs`, `falcon_broken.rs`, `falcon_wrapper.rs` | The adapter's tests: the generator, the constructions, the reference-code checks and the official vectors, and the bytes of seed 1's cases; the cases and their cross-check; the differential's inputs; the run scripts' bounds; the modelled wrong verifiers, the broken patches, the wrapper and its cases | the maker |
-| `judge/crosscheck/` | The independent Python verifier every expectation is checked against (`falcon_ref.py`) and the modelled wrong verifiers (`falcon_mutants.py`, 22 switches, 21 of which the classes must catch on every seed tried), standard library only | the maker |
+| `judge/crosscheck/` | The independent Python verifier every expectation is checked against (`falcon_ref.py`) and the modelled wrong verifiers (`falcon_mutants.py`, 26 switches, 25 of which the classes must catch on every seed tried), standard library only | the maker |
 | `judge/harness/tests/time_limits.rs` | The time-limit measurements (ignored tests) and the check that the limits fit the job | the maker |
 | `judge/cost-model/` | `plutusv3-costs.json` and `mainnet.json` (the pinned mainnet cost model and prices), `SOURCE.md`, `NODE_LIMITS.md`, `check-koios.sh` | only to re-pin (below) |
 | `judge/differential/` | The Haskell differential: `uplc.pin`, `fetch-uplc.sh`, `run-ci.sh`, `report.pl`, `toy-cases.json`, `programs/`, `probes/`, `divergence/`, `divergence-probes.txt`, `sample/` | the maker: `toy-cases.json`, `programs/`, `sample/` and the toy's results in `run-ci.sh` |
@@ -801,35 +824,37 @@ wrapper case <i>`, still exit 0 with the score.
 
 plutus-falcon-512 raises its limits in the adapter (`iface::TIME_LIMITS`),
 to plutus-ml-dsa-44's values: 90 s per case, and in total 120 s + 9 s per
-case. So verify's limit is 1,011 s (99 cases), each program's bench limit
+case. So verify's limit is 1,029 s (101 cases), each program's bench limit
 408 s (32 cases), and the wrapper's phase 156 s (4 cases). The kit's
 defaults are sized for cases far below the evaluation cap; here an honest
-case takes seconds, not milliseconds: about 2 s a valid case on the
-maker's Mac. The limits are sized for the baseline with a margin, inside
-`cb`'s 3,600 s and the 45-minute Submission score job (2,700 s with the
-build). Measured in CPU time (user + sys) on the maker's Mac (Apple
-Silicon, release build), with other jobs keeping its load average near
-20, the baseline's `verifier/run` (CB_SEED=1) took 178.8 s (200.1 s of
-wall time) and its `bench/run` (CB_SEED=1000) 171.3 s (190.3 s of wall
-time) for its 68 evaluations; one workload phase took 65.7 s and the
-slowest case 2.35 s. Taking a 2-vCPU GitHub runner as twice as slow, the
-baseline uses about 358 s of verify's 1,011 s (35%), 131 s of a workload
-phase's 408 s (32%) and 4.7 s of a case's 90 s. These have not been
-measured on the ubuntu-24.04 runner; the runner figures are estimates. In
-all, verify has 1,011 s and bench 408 + 408 + 156 = 972 s, inside `cb`'s
-3,600 s; the binding limit is the 45-minute Submission score job
-(Accept's score job has 75 minutes); the worst case is 1,983 s of limits
-(73% of the job) plus the build. `tests/time_limits.rs`
-(`the_limits_fit_the_job_and_cover_the_baseline`) checks these sums.
+case takes seconds, not milliseconds: about 2 s a valid case on the maker's
+Mac. The limits are sized for the baseline with a margin, inside `cb`'s
+3,600 s and the 45-minute Submission score job (2,700 s with the build).
+Measured in CPU time (user + sys) on the maker's Mac (Apple Silicon,
+release build), with other jobs keeping its load average near 20, the
+baseline's `verifier/run` (CB_SEED=1) took 178.8 s (200.1 s of wall time)
+on the 99 cases the set then had (152.5 s on its 101 cases at a load
+average near 5; the larger figure is used here) and its `bench/run`
+(CB_SEED=1000) 171.3 s (190.3 s of wall time) for its 68 evaluations; one
+workload phase took 65.7 s and the slowest case 2.35 s. Taking a 2-vCPU
+GitHub runner as twice as slow, the baseline uses about 358 s of verify's
+1,029 s (35%), 131 s of a workload phase's 408 s (32%) and 4.7 s of a
+case's 90 s. These have not been measured on the ubuntu-24.04 runner; the
+runner figures are estimates. In all, verify has 1,029 s and bench
+408 + 408 + 156 = 972 s, inside `cb`'s 3,600 s; the binding limit is the
+45-minute Submission score job (Accept's score job has 75 minutes); the
+worst case is 2,001 s of limits (74% of the job) plus the build.
+`tests/time_limits.rs` (`the_limits_fit_the_job_and_cover_the_baseline`)
+checks these sums.
 
 The budget does not bound real time. How long the judge's evaluator takes
-per unit of budget varies about 60-fold with what a program does. So a
-correct program much slower in real time than the baseline is refused
-with a time-limit verdict (`time limit exceeded at <class>[i]` from verify,
-`time limit exceeded at workload[i]` from bench), never a job timeout: in
-round numbers, a program about 3 times slower than the baseline over a
-whole run, or 20 times slower on one case. Measured as CPU seconds on the
-maker's Mac to spend the whole 100× budget:
+per unit of budget varies by a factor of several hundred with what a
+program does. So a correct program much slower in real time than the
+baseline is refused with a time-limit verdict (`time limit exceeded at
+<class>[i]` from verify, `time limit exceeded at workload[i]` from bench),
+rather than a job timeout: in round numbers, a program about 3 times slower
+than the baseline over a whole run, or 20 times slower on one case.
+Measured as CPU seconds on the maker's Mac to spend the whole 100× budget:
 
 - loops over the builtins, the bitwise and conversion ones included
   (`xorByteString`, `rotateByteString`, `integerToByteString`,
@@ -884,9 +909,10 @@ its own `case` and `per_case` in its adapter:
 `judge/harness/src/iface.rs` (trusted code). `uplc-judge eval` always uses
 `TimeLimits::DEFAULT`, whatever the adapter sets (it is a maker's tool and
 does not read the adapter): with raised limits, a case that verify and bench
-allow can still trip `eval`. Here it does: the full verify set of 99
-cases takes about 146 s of evaluation with the baseline on the maker's
-Mac, and `eval`'s default allows 60 + 0.8 × 99 = 139.2 s. Participants should check the full set with
+allow can still trip `eval`. Here it does: the full verify set of 101
+cases takes about 149 s of evaluation with the baseline on the maker's
+Mac (146 s for the 99 cases the set first had), and `eval`'s default
+allows 60 + 0.8 × 101 = 140.8 s. Participants should check the full set with
 `cb score`, which uses the challenge's limits, and give `eval` a few cases
 at a time.
 
@@ -957,7 +983,7 @@ read.
 | Entry point | Output |
 |---|---|
 | `setup.sh` | `{"ok": true, "judge": "<16-hex key>", "cached": bool, "secs": n}`, or `{"ok": false, "detail": …}` with exit 1 |
-| `verifier/run` | Exit 0: `{"ok": true, "detail": "N cases passed: <class> n, …", "cases": N}` (plutus-falcon-512: `"99 cases passed: official 4, salted 16, length 6, edge 9, shape 6, header 6, norm 3, encoding 7, key 4, foreign 3, mutation 35"`, 99). Exit 1, the candidate failed: `{"ok": false, "detail": "<class>[i]: expected …, got …", "cases": N}`, `{"ok": false, "detail": "program refused (<code>): …"}`, `{"ok": false, "detail": "cannot read candidate/program.flat.hex"}`, `{"ok": false, "detail": "time limit exceeded at <class>[i]"}`, `{"ok": false, "detail": "memory-limit: …"}` or `{"ok": false, "detail": "judge-died: …"}`. Exit 2, the judge or its environment: `{"ok": false, "infra": true, "detail": …}` (a missing or bad `CB_SEED`, the cost model, a case argument past a node limit, a time limit before the first case, a judge fault) |
+| `verifier/run` | Exit 0: `{"ok": true, "detail": "N cases passed: <class> n, …", "cases": N}` (plutus-falcon-512: `"101 cases passed: official 4, salted 16, length 6, edge 9, shape 6, header 6, norm 3, encoding 8, key 5, foreign 3, mutation 35"`, 101). Exit 1, the candidate failed: `{"ok": false, "detail": "<class>[i]: expected …, got …", "cases": N}`, `{"ok": false, "detail": "program refused (<code>): …"}`, `{"ok": false, "detail": "cannot read candidate/program.flat.hex"}`, `{"ok": false, "detail": "time limit exceeded at <class>[i]"}`, `{"ok": false, "detail": "memory-limit: …"}` or `{"ok": false, "detail": "judge-died: …"}`. Exit 2, the judge or its environment: `{"ok": false, "infra": true, "detail": …}` (a missing or bad `CB_SEED`, the cost model, a case argument past a node limit, a time limit before the first case, a judge fault) |
 | `bench/run` | Exit 0: `{"metrics": {"fee_ratio", "exec_fee_ratio", "ref_script_fee_lovelace", "cpu_mean", "mem_mean", "cpu_max", "mem_max", "script_bytes", "fits_tx", "checks_per_tx", "fidelity_wrapper_fee", "fidelity_wrapper_exec_fee"[, "fidelity_wrapper_error"]}, "n", "reference": {"cpu_mean", "mem_mean", "cpu_max", "mem_max", "script_bytes", "ref_script_fee_lovelace"}}`. Exit 1: `{"error": "workload[i]: …" \| "program refused (<code>): …" \| "time limit exceeded at workload[i]" \| "exceeds-tx-limits: …" \| "memory-limit: …" \| "judge-died: …" \| …}`. Exit 2: `{"error": …, "infra": true}` (a missing or bad `CB_SEED`, the cost model, or a reference that is missing, refused, wrong or over its time limit). A missing candidate is exit 1, `cannot read candidate/program.flat.hex` |
 | `judge/bin/uplc-judge version` | `{"kit": "uplc", "uplc_crate": "1.1.24", "protocol_major": 11, "plutus_v3_params": 350, "plutus_v3_sha256": …}` |
 | `judge/bin/uplc-judge check F` | `{"ok": true, "script_bytes", "version"}`, or `{"ok": false, "refusal": <code>, "detail"}` with exit 1 |

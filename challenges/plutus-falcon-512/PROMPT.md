@@ -135,7 +135,8 @@ pull request, in `results.jsonl` and on the site.
 
 The first `cb score` builds the judge (`./setup.sh`, with Rust). One
 `cb score` of a baseline-cost program takes several minutes
-(on the maker's Mac under load, about 200 s to verify 99 cases and
+(on the maker's Mac under load, about 200 s to verify 99 cases, the set
+as it then was (it has 101 now), and
 about 190 s to score the reference, then the candidate, then the
 wrapper), so measure on a few cases first. The judge's tools are in
 `challenges/plutus-falcon-512/judge/bin/`:
@@ -200,7 +201,7 @@ one transaction. The current record is on the site.
 - More than 1,000,000,000,000 cpu or 1,650,000,000 mem in one case (100
   times one transaction; the baseline's costliest verify case, a 4,096-byte
   message, uses 28.4% of the memory cap), or 90 s of wall time in one case; a
-  verify run over 1,011 s (120 s + 9 s a case) or, when scoring, your
+  verify run over 1,029 s (120 s + 9 s a case) or, when scoring, your
   program over 408 s (32 cases).
 - A program much slower in real time than the baseline, even inside the
   budget: about 3 times slower over a run, or 20 times on one case, is
@@ -218,7 +219,7 @@ one transaction. The current record is on the site.
   a program that is cheap on the budget can still be rejected
   (`memory-limit`, `judge-died`).
 
-Correctness is checked on 99 fresh cases every run, from a seed you cannot
+Correctness is checked on 101 fresh cases every run, from a seed you cannot
 know in advance: the official vectors; valid signatures under fresh keys,
 on messages of 0 to 4,096 bytes; signatures at the edges (a norm exactly
 at the bound, s2 values of ±2,047, s1 values of ±5,833, an s2 filling all

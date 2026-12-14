@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (judge, `uplc =1.1.24`, `fn-dsa =0.2.0`, ChaCha20), Aiken v1.1.21 (baseline only), Python 3 stdlib (cross-check), bash.
 
-**Spec:** `docs/superpowers/specs/2026-12-14-plutus-falcon-512-design.md` (its "Spike results" section wins over the text above it), with the spike: `/Users/ryan/auto-research/plutus-falcon-512-spike/RESULTS-A.md` (signer, reference code, vectors, classes) and `RESULTS-B.md` (baseline, cost, spread). The model for every file is `challenges/plutus-ml-dsa-44/` and the plan that built it, `docs/superpowers/plans/2026-12-09-plutus-ml-dsa-44.md`.
+**Spec:** `docs/superpowers/specs/2026-12-14-plutus-falcon-512-design.md` (its "Spike results" section wins over the text above it), with the spike's unpublished write-ups: `RESULTS-A.md` (signer, reference code, vectors, classes) and `RESULTS-B.md` (baseline, cost, spread). The model for every file is `challenges/plutus-ml-dsa-44/` and the plan that built it, `docs/superpowers/plans/2026-12-09-plutus-ml-dsa-44.md`.
 
 ## Decisions
 
@@ -23,7 +23,7 @@
 
 ## Global Constraints
 
-- Work in the worktree `/Users/ryan/auto-research/cardano-pq-falcon512` on branch `plutus-falcon-512`. Commit per task. Never push, open a pull request, comment on GitHub or dispatch a workflow: the coordinator does those.
+- Work in a sibling worktree on branch `plutus-falcon-512`. Commit per task. Never push, open a pull request, comment on GitHub or dispatch a workflow: the coordinator does those.
 - Never write `[skip ci]`, `[skip actions]` or any skip marker in a commit message, even quoted.
 - `rm` is blocked by a hook: use `git rm`, `git mv`, `mv` to the session scratch folder, or overwrite.
 - Pins: Aiken v1.1.21; `uplc =1.1.24`; the five `fn-dsa` crates `=0.2.0`; the cost model files are byte copies of plutus-ml-dsa-44's; `runs-on: ubuntu-24.04`.
@@ -31,7 +31,7 @@
 - Fee per run = 0.0577 × mem + 0.0000721 × cpu + 15 × script bytes (lovelace), the kit's formula, unchanged.
 - Falcon-512 sizes: pk 897 B (`0x09 ‖ 512 × 14 bits`), sig 666 B (`0x39 ‖ r (40 B) ‖ compressed s2 (625 B, zero padded)`), q = 12,289, bound 34,034,726, HashToPoint threshold 61,445.
 - `judge/kit/`, `judge/cost-model/`, `judge/wrapper/`, `judge/differential/{divergence,probes,uplc.pin,fetch-uplc.sh,report.pl,run-ci.sh}` stay byte-identical to plutus-ml-dsa-44's.
-- Spike sources to copy from: `/Users/ryan/auto-research/plutus-falcon-512-spike/` (`eval/falcon/src/{spec.rs,lib.rs,cases.rs,bin/gen.rs}`, `py/falcon_ref.py`, `refs/provenance.txt`, `aiken/lib/{keccak,util,ntt,encode,falcon,keccak_tests,ntt_tests,shake_long_tests}.ak`, `py/b_gen_aiken.py`, `py/b_ntt.ak.in`; not the `*_v1*` or `*_bench*` files). Do not copy the downloaded specification, reference C code or the full known-answer file into the repository.
+- Spike sources to copy from (the maker's unpublished prototype): (`eval/falcon/src/{spec.rs,lib.rs,cases.rs,bin/gen.rs}`, `py/falcon_ref.py`, `refs/provenance.txt`, `aiken/lib/{keccak,util,ntt,encode,falcon,keccak_tests,ntt_tests,shake_long_tests}.ak`, `py/b_gen_aiken.py`, `py/b_ntt.ak.in`; not the `*_v1*` or `*_bench*` files). Do not copy the downloaded specification, reference C code or the full known-answer file into the repository.
 - The machine is shared and often heavily loaded: time limits come from CPU time (`/usr/bin/time -l`, user + sys), not wall time, and no task runs more than one heavy job at once.
 - Wording in docs: plain sentences in the style of plutus-ml-dsa-44's docs. Credit: the README says the challenge was proposed by Minhcardanian in issue #106.
 
@@ -202,3 +202,16 @@
 ### After the tasks (coordinator)
 
 Whole-branch review; push and open the draft-challenge pull request; merge when CI passes; dispatch Preflight; dispatch Accept to record the baseline; open the activation pull request (`status = "open"`, the `[[upcoming]]` entry removed) and stop there for Ryan. The reply on issue #106 waits for Ryan.
+
+## Amendments during execution
+
+Where this plan and the committed challenge differ, the challenge is right:
+
+- Broken patches: nine, not eight. `norm-off-by-one` is named `off-by-one`, and `partial` (the norm of s2 only) was added, because `cb preflight` requires `constant`, `off-by-one` and `partial`.
+- Time limits: plutus-ml-dsa-44's values (90 s a case; 120 s + 9 s a case in total). The rule "verify total ≥ 2.5 × (99 × t_cap)" in Review Focus 1 and Task 4 was dropped: a program that spends its budget slowly is refused with a time-limit verdict before it reaches the cap (README, "Time limits"; `tests/time_limits.rs`).
+- Targets: the notes use the 10,774 bytes the judge charges (10,771 of flat plus a 3-byte CBOR header), so they read 15 × 10,774, not 15 × 10,771. The targets are set from the reference's mean fee on the seed-1000 workload; the pull request that opens the challenge does not change them.
+- `judge/wrapper/`: `wrapper.flat.hex` is byte-identical to plutus-ml-dsa-44's; `wrapper.uplc`'s comments are reworded for Falcon.
+- The root README has a table row for the challenge, not a section of its own.
+- The spike's sources and write-ups (`RESULTS-A.md`, `RESULTS-B.md`) are the maker's unpublished prototype and are not in the repository.
+- The fee targets are rounded up to two decimals (exactly 16.919, 31.099, 53.531, 83.728 and 16.475); each note, the README, SCORING and THREAT_MODEL say so.
+- The verify set is 101 cases, not 99: `encoding` 8 and `key` 5. A whole-branch review found two gaps: on about one seed in eight `workload[0]`'s s2 ends on a byte boundary, so `pad_first_bit` set the first bit of a free byte and no case set an unused bit of a partly used byte; and no case ran out of bits inside a value's sign or low bits. So `pad_first_bit` is taken from the first workload signature whose s2 does not end on a byte boundary, `encoding.value_past_end` was added (an s2 of 5,005 bits cut to 5,000, its last value 0), and so were `key.plus_q_last` (value 511 re-encoded as itself + q, under a fresh key drawn until its value 511 allows it) and the key header `0x19` in place of `0x00` (the right low nibble). The new draws come after all the others, so no other case changed; the workload did not change. Verify's limit is 1,029 s, and verify plus bench 2,001 s.

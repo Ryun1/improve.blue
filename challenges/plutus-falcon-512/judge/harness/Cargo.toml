@@ -31,7 +31,7 @@ rand_core = "0.6"
 # The Falcon-512 test-case generator (harness::falcon): keys and signatures
 # from fn-dsa in its original-Falcon (round 3) mode, which 0.4.0 removed.
 # fn-dsa does not forward no_avx2 to its sub-crates, so all five are named
-# and all five take it (on only some the build breaks): every machine then
+# and all five take it (naming it on only some of them breaks the build): every machine then
 # signs on the same portable path.
 fn-dsa = { version = "=0.2.0", features = ["no_avx2"] }
 fn-dsa-comm = { version = "=0.2.0", features = ["no_avx2"] }

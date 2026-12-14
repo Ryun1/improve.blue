@@ -20,7 +20,7 @@ score  = "./bench/run"       # JSON {metrics: {...}}
 
 [objective]
 expr                 = "fee_ratio"   # reference fee / candidate fee on the same salted workload
-min_improvement_bips = 250           # measured with the judge's bench on 10 seeds (1000-1009, 32 cases each), the baseline against a variant with lazy reduction in the NTT (fee_ratio 1.01686 to 1.01696, mean 1.01691): range 1.0 bip, five times it 5. Modelled, not measured, by the maker's unpublished prototype (the spike): between two cheap-hash programs, range 3 bips, five times it 15; only the first cheap-Keccak entry against the baseline models above 250 (range 53 bips, five times it about 267), a step that itself gains about 815 to 873 bips (fee_ratio 1.0815 to 1.0873). So the 250 floor is the bar
+min_improvement_bips = 250           # measured with the judge's bench on 10 seeds (1000-1009, 32 cases each), the baseline against a variant with lazy reduction in the NTT (fee_ratio 1.01686 to 1.01696, mean 1.01691): range 1.0 bip, five times it 5. Modelled, not measured, by the maker's unpublished prototype: between two cheap-hash programs, range 3 bips, five times it 15; only the first cheap-Keccak entry against the baseline models above 250 (range 53 bips, five times it about 267), a step that itself gains about 815 to 873 bips (fee_ratio 1.0815 to 1.0873). So the 250 floor is the bar.
 
 [inputs]
 salted = true
@@ -32,7 +32,7 @@ source     = "Mainnet limits and prices (judge/cost-model/mainnet.json) and the 
 status     = "derived"
 comparable = "comparable"
 value      = 16.92
-note       = "A program whose worst case fits one transaction (10,000,000,000 steps, 16,500,000 memory) costs at most 1,673,050 lovelace to run, plus its script bytes. The score is then at least 31,041,259 (the reference's mean) / (1,673,050 + 15 x 10,774), for a program of the baseline's size (10,771 bytes of flat plus a 3-byte header, as the judge charges); each extra 1,000 bytes lowers it by about 0.14. Necessary, not sufficient: a higher score does not mean the program fits; fits_tx says."
+note       = "A program whose worst case fits one transaction (10,000,000,000 steps, 16,500,000 memory) costs at most 1,673,050 lovelace to run, plus its script bytes. The score is then at least 31,041,259 (the reference's mean) / (1,673,050 + 15 x 10,774), for the baseline's size (10,771 bytes of flat plus a 3-byte header, as charged); each extra 1,000 bytes lowers it by about 0.14. Necessary, not sufficient: a higher score does not mean it fits; fits_tx says. The value is rounded up to two decimals."
 
 [[targets]]
 id         = "two-checks-per-tx"
@@ -41,7 +41,7 @@ source     = "Mainnet limits and prices (judge/cost-model/mainnet.json) and the 
 status     = "derived"
 comparable = "comparable"
 value      = 31.10
-note       = "Two runs of the worst case in one transaction leave each at most half the transaction's limits, 836,525 lovelace to run, plus its script bytes: 31,041,259 / (1,673,050 / 2 + 15 x 10,774) for a program of the baseline's size (10,771 bytes of flat plus a 3-byte header, as the judge charges). Necessary, not sufficient: a higher score does not mean two checks fit; checks_per_tx says."
+note       = "Two runs of the worst case in one transaction leave each at most half the transaction's limits, 836,525 lovelace to run, plus its script bytes: 31,041,259 / (1,673,050 / 2 + 15 x 10,774) for a program of the baseline's size (10,771 bytes of flat plus a 3-byte header, as the judge charges). Necessary, not sufficient: a higher score does not mean two checks fit; checks_per_tx says. The value is rounded up to two decimals."
 
 [[targets]]
 id         = "four-checks-per-tx"
@@ -50,7 +50,7 @@ source     = "Mainnet limits and prices (judge/cost-model/mainnet.json) and the 
 status     = "derived"
 comparable = "comparable"
 value      = 53.54
-note       = "Four runs of the worst case in one transaction leave each at most a quarter of the transaction's limits, 418,262.5 lovelace to run, plus its script bytes: 31,041,259 / (1,673,050 / 4 + 15 x 10,774) for a program of the baseline's size (10,771 bytes of flat plus a 3-byte header, as the judge charges). Necessary, not sufficient: a higher score does not mean four checks fit; checks_per_tx says."
+note       = "Four runs of the worst case in one transaction leave each at most a quarter of the transaction's limits, 418,262.5 lovelace to run, plus its script bytes: 31,041,259 / (1,673,050 / 4 + 15 x 10,774) for a program of the baseline's size (10,771 bytes of flat plus a 3-byte header, as the judge charges). Necessary, not sufficient: a higher score does not mean four checks fit; checks_per_tx says. The value is rounded up to two decimals."
 
 [[targets]]
 id         = "eight-checks-per-tx"
@@ -59,7 +59,7 @@ source     = "Mainnet limits and prices (judge/cost-model/mainnet.json) and the 
 status     = "derived"
 comparable = "comparable"
 value      = 83.73
-note       = "Eight runs of the worst case in one transaction leave each at most an eighth of the transaction's limits, 209,131.25 lovelace to run, plus its script bytes: 31,041,259 / (1,673,050 / 8 + 15 x 10,774) for a program of the baseline's size (10,771 bytes of flat plus a 3-byte header, as the judge charges). Necessary, not sufficient: a higher score does not mean eight checks fit; checks_per_tx says."
+note       = "Eight runs of the worst case in one transaction leave each at most an eighth of the transaction's limits, 209,131.25 lovelace to run, plus its script bytes: 31,041,259 / (1,673,050 / 8 + 15 x 10,774) for a program of the baseline's size (10,771 bytes of flat plus a 3-byte header, as the judge charges). Necessary, not sufficient: a higher score does not mean eight checks fit; checks_per_tx says. The value is rounded up to two decimals."
 
 [[targets]]
 id         = "all-in-vs-ml-dsa-44"
@@ -68,4 +68,4 @@ source     = "The last promoted line of challenges/plutus-ml-dsa-44/results.json
 status     = "composite"
 comparable = "different"
 value      = 16.48
-note       = "The score at which a check's fee plus 44 lovelace a byte of key and signature (897 + 666) is the ML-DSA-44 record's plus 44 x (1,312 + 2,420). The record costs 114,225,659 / 63.85947530046373 = 1,788,703 lovelace; the bytes add 44 x 2,169 = 95,436: 31,041,259 / (1,788,703 + 95,436) = 16.48. 44 lovelace a byte is mainnet's per-byte fee. A key held in a datum is not paid for in each transaction: with both keys there, 31,041,259 / (1,788,703 + 44 x 1,754) = 16.64."
+note       = "The score at which a check's fee plus 44 lovelace a byte of key and signature (897 + 666) is the ML-DSA-44 record's plus 44 x (1,312 + 2,420). The record costs 114,225,659 / 63.85947530046373 = 1,788,703 lovelace; the bytes add 44 x 2,169 = 95,436: 31,041,259 / (1,788,703 + 95,436) = 16.48. 44 lovelace a byte is mainnet's fee. A key held in a datum is not paid for in each transaction: with both keys there, 31,041,259 / (1,788,703 + 44 x 1,754) = 16.64. The value is rounded up to two decimals."

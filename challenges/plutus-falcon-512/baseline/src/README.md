@@ -2,7 +2,7 @@
 
 `lib/falcon.ak` is the baseline program: a plain Falcon-512 verifier
 (original Falcon, round 3, specification v1.2), written for clarity, from
-the maker's unpublished prototype (the spike). `verify(pk, msg, sig)`
+the maker's unpublished prototype. `verify(pk, msg, sig)`
 returns `True` when the 666-byte padded signature (`0x39 ‖ r ‖ compressed
 s2`) is valid for the message under the 897-byte key (`0x09 ‖ 512 × 14
 bits`), HashToPoint taken over r ‖ msg, and `False` otherwise, including

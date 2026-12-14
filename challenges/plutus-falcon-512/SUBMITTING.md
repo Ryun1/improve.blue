@@ -139,7 +139,8 @@ program fits one transaction is in `score.json` as `metrics.fits_tx`.
 
 Scoring is slow here, because every case is expensive to evaluate:
 with the baseline as the candidate, on the maker's Mac whose load average
-was near 20 from other jobs, verify (99 cases) took 200.1 s and scoring
+was near 20 from other jobs, verify (99 cases, as the set then was; it
+has 101 now) took 200.1 s and scoring
 (the reference, then the candidate, 32 cases each, then the wrapper's 4)
 190.3 s: about 6.5 minutes in all. A cheaper program is usually also a
 faster one to judge, but not always: the budget does not bound real time
@@ -259,7 +260,7 @@ Each case runs with a budget of 1,000,000,000,000 cpu and 1,650,000,000 mem
 (100 times one transaction, not the kit's 10: the plain baseline's
 costliest verify case needs 28.4 times; README, "The evaluation cap"), and
 at most 90 s of wall time. A verify run may take
-at most 120 s + 9 s per case, 1,011 s for its 99 cases,
+at most 120 s + 9 s per case, 1,029 s for its 101 cases,
 and when scoring, your program gets its own
 120 s + 9 s per case, 408 s for its 32 cases
 (the reference is timed separately). Running out of any of these fails the

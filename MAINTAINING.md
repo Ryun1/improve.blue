@@ -226,7 +226,8 @@ or the dispatch. What is shared, or still written for one challenge:
   plutus-falcon-512`, I = 1 to 5). Leg I takes the challenges at positions
   I-1, I+4, ... of `challenges/*/`, so a new challenge always lands in some
   leg; with five challenges each leg has one, and the job takes as long as
-  the slowest judge (about 17 minutes on 2026-12-11), not all of them in a
+  the slowest judge (about 17 minutes on 2026-12-11; plutus-falcon-512's leg
+  is estimated at about 20), not all of them in a
   row. With three legs, mldsa44-verify's arrival put aiken-lms and
   plutus-slh-dsa in one leg (21 minutes), and with four legs
   plutus-falcon-512's arrival would have done the same: add a leg to the
@@ -287,8 +288,9 @@ or the dispatch. What is shared, or still written for one challenge:
   application under many enclosing bindings, a list rebuilt on every
   cons). The judge's watchdog gives such a program a time-limit verdict
   (`time limit exceeded at ...` from verify or bench), well inside the
-  jobs' limits: its time limits (`iface::TIME_LIMITS`, verify 1,011 s,
-  bench 408 + 408 + 156 s) fit 0.85 of Submission's 45-minute score job.
+  jobs' limits: its time limits (`iface::TIME_LIMITS`, verify 1,029 s,
+  bench 408 + 408 + 156 s) add up to 2,001 s, 74% of Submission's
+  45-minute score job (`tests/time_limits.rs` allows at most 85%).
   A score job that reaches its `timeout-minutes` instead is the sign that
   those limits need looking at.
 - `scripts/dev/rehearse.sh` rehearses aiken-lms only (its slug is fixed in

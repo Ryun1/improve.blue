@@ -1,6 +1,6 @@
 # plutus-falcon-512: design
 
-2026-12-14. Status: awaiting Ryan's approval. Nothing is built yet.
+2026-12-14. Status: approved and built as `challenges/plutus-falcon-512/`; the last section, "Spike results", records what the spike settled and wins over the text above it.
 
 Each decision below is marked **(Ryan)** when Ryan made it in the design
 conversation and **(my call)** when Claude filled it in; my calls are
@@ -279,8 +279,8 @@ note, in the style of plutus-ml-dsa-44's.
 
 ## Order of work
 
-1. **Spike**, in `/Users/ryan/auto-research/plutus-falcon-512-spike/`
-   (throwaway, results written up as the ML-DSA spike's were). It settles:
+1. **Spike**, in a throwaway local prototype (unpublished; results
+   written up as the ML-DSA spike's were). It settles:
    every **(confirm in spike)** above; the signer choice; that each case
    class can be generated and how long its search takes; the Aiken
    baseline and its cost per case; the spread over 10 seeds and so the
@@ -307,8 +307,7 @@ note, in the style of plutus-ml-dsa-44's.
 - `rm` is blocked by a hook; use `mv` or `git rm`.
 - Pins: Aiken v1.1.21, `uplc =1.1.24`, the signer crate at an exact
   version, `runs-on: ubuntu-24.04`.
-- Work in a sibling worktree (for example
-  `/Users/ryan/auto-research/cardano-pq-falcon512`), not in the main clone.
+- Work in a sibling worktree, not in the main clone.
 
 ## Left to the builder
 
@@ -323,9 +322,9 @@ note, in the style of plutus-ml-dsa-44's.
 
 ## Spike results (2026-12-14)
 
-The spike is in `/Users/ryan/auto-research/plutus-falcon-512-spike/`
-(`RESULTS-A.md`, `RESULTS-B.md`). Where it and the text above disagree,
-this section wins.
+The spike is the maker's unpublished local prototype; its write-ups
+(`RESULTS-A.md`, `RESULTS-B.md`) are not in the repository. Where it and
+the text above disagree, this section wins.
 
 - **Signer:** `fn-dsa` =0.2.0 with its four sub-crates pinned to the same
   version, in `HASH_ID_ORIGINAL_FALCON` mode. The mode was removed in

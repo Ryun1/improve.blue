@@ -30,7 +30,7 @@ now as about the baseline's fee divided by the record's `fee_ratio`.
 Each scoring run draws a fresh seed, a fresh key, and 32 valid signatures
 on random messages (32 bytes, or 0 to 1,024 bytes), made by the `fn-dsa`
 signer in original-Falcon mode. Your fee and the baseline's are totalled
-over the same 32. Before it is scored, the program must pass all 99
+over the same 32. Before it is scored, the program must pass all 101
 correctness cases of the same seed ([SAFETY.md](SAFETY.md)).
 
 The workload is 32 signatures, as in plutus-ml-dsa-44, because each case
@@ -111,7 +111,8 @@ Checked in this order:
   `four-checks-per-tx` at 53.54 and `eight-checks-per-tx` at 83.73 (the
   same for 2, 4 and 8 checks in one transaction), and `all-in-vs-ml-dsa-44`
   at 16.48 (as cheap per check as plutus-ml-dsa-44's record once each
-  transaction's key and signature bytes are counted).
+  transaction's key and signature bytes are counted). Each is rounded up to
+  two decimals.
 - The size fee of the transaction that carries the signature (666 bytes,
   29,304 lovelace, about 0.03 ₳ at 44 lovelace a byte) and, if it carries
   it, the key (897 bytes, 39,468 lovelace, about 0.04 ₳) is in no metric.
