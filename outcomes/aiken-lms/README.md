@@ -1,0 +1,416 @@
+# A one-time signature, used one leaf at a time, on Cardano
+
+This entry puts the cheapest LMS verifier written for the
+[aiken-lms challenge](https://improve.blue/aiken-lms/index.html) on
+improve.blue, byte for byte as it won, into a contract on Cardano's
+preview testnet: a lock whose datum carries a counter, spent again and
+again, each spend signed at a fresh leaf of a hash-based, post-quantum key.
+"Results" below is generated from the recorded evidence: it says whether
+the demo has run on preview yet and, once it has, links every transaction.
+
+> **Warning.** Nothing here is audited. The contract is a demonstration on
+> a test network with test ada (tADA), and the challenge's own README says
+> of it: "Do not deploy it." It is not safe for real funds: do not use it
+> on mainnet or build a product on it. What it checks, and what it does
+> not, is listed under "The contract" below.
+
+## Where to look
+
+Under "Results":
+
+- **Transactions**: lock A, three spends of it in a chain, lock B (whose
+  counter starts ahead of the key), the spend of B, and the spend that
+  closes A, each with the leaf it was signed at, its size and its fee
+  taken apart.
+- **Leaves of the key**: every leaf that signed, what it signed for, and
+  the leaves skipped. Each leaf signed one message.
+- **Refused, never submitted**: five tampered spends (a flipped bit, outputs
+  changed after signing, a published signature replayed, a counter that
+  does not advance, and a leaf behind the counter), each refused by the
+  judge's evaluator and by the chain's own evaluator.
+
+Every table under "Results" is generated from [`results/`](results/) by
+[`src/report.ts`](src/report.ts).
+
+## LMS, and what "one-time" means for a signer
+
+LMS (Leighton-Micali signatures, [RFC 8554](https://www.rfc-editor.org/rfc/rfc8554))
+is a signature scheme built from a hash function alone, SHA-256 here. Its
+security rests on the hash, not on factoring or discrete logarithms, so a
+quantum computer does not break it the way it would break Ed25519.
+
+An LMS key is a Merkle tree. Each of its leaves is a one-time key (an
+LM-OTS key): a signature at a leaf gives away part of that leaf's secret,
+chosen by the message. One signature at a leaf is safe. Two signatures of
+two different messages at the same leaf give away enough that anyone can
+forge a third. The public key is the root of the tree, and a signature
+carries its leaf's index, the one-time signature and the path to the root.
+
+The parameters here are those of the challenge: HSS with one level,
+`LMS_SHA256_M32_H10` (a tree of height 10, so 1,024 leaves) and
+`LMOTS_SHA256_N32_W4`. That gives a 60-byte public key and a 2,512-byte
+signature. The key signs at most 1,024 times, ever.
+
+So the signer has state, and the state is the part that must be right. It
+is [`src/signer.ts`](src/signer.ts), and it keeps, beside the key's seed
+(`lms.seed`) in the keys directory, a state file (`lms.state.json`): the
+first leaf not yet used, and for every leaf used, the message it is bound
+to. Its rules, each pinned by a test in [`test/signer.test.ts`](test/signer.test.ts):
+
+1. The state is written to disk and flushed before a signature is
+   returned. A crash between the two leaves the leaf bound to its message,
+   never free.
+2. Asked to sign the message the last leaf is bound to, it returns that
+   same signature again (signing is deterministic: the randomizer of each
+   signature is derived from the seed and the leaf, as RFC 8554 Appendix A
+   derives the private keys). Asked to sign any other message, it binds the
+   next leaf to it, writes the state, and only then signs.
+3. It never signs at a leaf earlier than its state, never signs two
+   messages at one leaf, and refuses when the 1,024 leaves are used. It
+   refuses a seed whose state file is missing, a state older than what the
+   results file records, and a new key where the results file records
+   leaves.
+4. It can skip forward to a later leaf (see "The counter"), never back.
+5. Neither the seed nor the state is printed, logged, written to the
+   results or put in git. The results file records which leaf each
+   transaction and each refusal used, which is public anyway: every
+   signature carries its leaf.
+6. One process at a time: while a run uses the signer it holds a lock file,
+   `lms.lock`, in the keys directory, so two runs cannot both sign at the
+   same next leaf. A lock left by a process that has ended is taken over.
+
+The LMS code, [`src/lms.ts`](src/lms.ts), is checked against both test
+cases of RFC 8554 Appendix F (one of whose trees uses exactly this
+parameter set: the tree generated from its published seed has the published
+root and signs byte for byte as published), against the challenge judge's
+217 verify cases, and against the record itself, which returns the right
+leaf for its signatures.
+
+## What the challenge did
+
+The aiken-lms challenge asked for the cheapest LMS verifier in Plutus V3,
+written in Aiken and priced at mainnet fees by a judge. Its baseline costs
+643,118 lovelace (about 0.643 ₳) per verification on the judge's workload
+([`README.md`](../../challenges/aiken-lms/README.md) of the challenge).
+
+Between 5 and 7 December 2026, 3 people sent 10 submissions
+([`results.jsonl`](../../challenges/aiken-lms/results.jsonl)). The
+record is [`cardanochest-marker-byte`](https://github.com/Ryun1/improve.blue/pull/42) by cardanochest,
+which builds on cardanochest's
+[`cardanochest-one-stride`](https://github.com/Ryun1/improve.blue/pull/38),
+[`cardanochest-mask-helper`](https://github.com/Ryun1/improve.blue/pull/36)
+and [`cardanochest-try-20261206`](https://github.com/Ryun1/improve.blue/pull/34),
+which build in turn on thenic95's
+[`thenic95-try-20261206`](https://github.com/Ryun1/improve.blue/pull/30),
+which builds on the baseline. It holds the record with a `fee_ratio`
+(the baseline's fee divided by the entry's) of 6.88; its two scoring runs
+measured 6.88 and 6.88. At that ratio a verification costs about 0.093 ₳.
+
+The verifier used here is the record's program unchanged, 1,193 bytes of
+flat. [`verifier/PROVENANCE.md`](verifier/PROVENANCE.md) says where it
+came from, and [`verifier/check.sh`](verifier/check.sh) rebuilds it from
+the challenge's baseline and the record's patch and compares every byte.
+
+## The counter, and what the chain of spends shows
+
+The record does not answer yes or no: given a key, a message and a
+signature, it returns the signature's leaf index, or −1 if the signature
+is not valid. The challenge's example contract uses that index as a
+counter. An output locked there carries the datum `Constr 0 [B pk, I next]`:
+the key, and the first leaf the lock will still accept. A spend is valid
+only if the signature is valid, at a leaf `q` with `q ≥ next`, and the
+transaction's first output carries the datum `Constr 0 [B pk, I (q + 1)]`.
+
+So a lock is a chain: each spend continues it with the counter past the
+leaf just used, and a leaf that has spent it once can never spend it again.
+This is the chain shown under "Results": lock A starts at counter 0, and
+each spend pays 1 tADA to the operator, pays its fee out of the lock, and
+continues the lock with the rest.
+
+**Skipping leaves is allowed; going back is not.** A spend may use any leaf
+at or past the counter, so a signer whose next leaf is behind a lock's
+counter skips forward to it, and the leaves in between are never used.
+Lock B shows this: it is made with its counter 8 past the signer's next
+leaf, as if those leaves had been used elsewhere. A fresh leaf behind that
+counter signs a spend of B, and the contract refuses it; only then does the
+signer skip to B's counter and spend B there.
+
+## The order of leaves
+
+On a run in which every step is first tried as a dry run and then
+submitted, the leaves go:
+
+| Leaf | Used for |
+| ---: | --- |
+| 0 | `spend:1`; the `flipped-bit` and `outputs-changed` refusals present this same signature, tampered; the `replay` refusal presents it again, after it is on chain, against the lock `spend:1` made |
+| 1 | the `wrong-counter` refusal (a fresh leaf: its outputs are not `spend:2`'s) |
+| 2 | `spend:2` |
+| 3 | `spend:3` |
+| 4 | the `leaf-behind-counter` refusal against lock B, whose counter is 12 |
+| 5 to 11 | skipped, never used |
+| 12 | `ahead:spend`, the spend of lock B |
+| 13 | `close`, the last spend of lock A |
+
+The table "Leaves of the key" under "Results" shows the leaves the run
+actually used. The rules above make the order safe however a step is
+interrupted or re-run:
+
+- A dry run signs. Its spend is then built the same way when the step is
+  run with `--submit` (same outputs, same fee), so the signer gives back
+  the same leaf and signature. A dry run whose spend differs from the last
+  one signed (outputs, fee) takes a new leaf; that leaf is lost, never
+  reused.
+- A refusal recorded with `--submit` is not built or signed again.
+- `flipped-bit` and `outputs-changed` reuse the signature of the spend
+  about to be made; no other leaf signs for them.
+- `wrong-counter` and `leaf-behind-counter` each bind one fresh leaf to
+  their own outputs; a re-run before they are recorded asks for the same
+  message, and gets the same leaf back while nothing else has signed since.
+- The signer skips to lock B's counter only after the `leaf-behind-counter`
+  refusal is recorded, so a dry run never skips.
+- A step stopped after its leaf is bound and before its transaction is
+  submitted (an evaluation that fails, a network error) gets the same leaf
+  back when run again. A transaction refused on submission keeps its leaf
+  bound to its message, and the re-run signs the same message at it again.
+  A transaction that may have reached the chain stays recorded as pending,
+  with its leaf, until the next run finds it on chain or sees it expire.
+
+[`test/steps.test.ts`](test/steps.test.ts) runs the whole demo on an
+offline copy of preview (real transactions, real evaluation, the real
+signer; only the chain is faked), and these interruptions, and checks
+after each that no leaf is bound to two messages.
+
+## The contract
+
+> **Warning, again.** This is a demonstration, not audited and not a
+> recommended design. It ran on a testnet only.
+
+**Vault** (1,400 bytes). The challenge's own example contract,
+[`judge/wrapper/wrapper.uplc`](../../challenges/aiken-lms/judge/wrapper/wrapper.uplc),
+unchanged, applied to the record by
+[`contracts/build.ts`](contracts/build.ts); the built script is in
+[`contracts/build/`](contracts/build/). It is exactly what the challenge's
+`fidelity_wrapper_fee` prices, so its cost on chain can be set beside the
+judge's number. It computes the message itself: the blake2b-256 hash of
+the spent output's reference and all the transaction's outputs.
+
+- Checks: the signature is valid for the datum's key over that message, at
+  a leaf at or past the counter (never on the verifier's −1), and the first
+  output's inline datum is the key with the counter past that leaf.
+- Does not check: the first output's address or value, the other outputs,
+  the other inputs, or the validity range.
+
+**The first output's datum, not where it goes.** The contract asks only
+that the first output carry the right datum. In the chain spends that
+output goes back to the vault and continues the lock, because the signed
+outputs say so. The spends of lock B and the last spend of lock A send
+everything to the operator's own address instead, in one output that
+carries the datum `Constr 0 [B pk, I (q + 1)]`: the contract accepts it,
+and the lock ends there. That output is an ordinary output of the
+operator's key, datum and all. Nobody else can do this: the signature
+covers every output, and only the key's holder can sign.
+
+**The counter is per output, not per key.** This is the judge's own
+caveat. Nothing ties two locks under one key together: each accepts any
+leaf at or past its own counter. A spend of one lock and a spend of another
+need two signatures, at two leaves or at one. At one leaf they are two
+messages (each signature covers its own output's reference), which is
+exactly what an LMS leaf must never do: after that, anyone can forge at
+that leaf against any lock whose counter is at most that leaf. And one
+transaction can spend two locks with one leaf and one continuing output
+(the contract does not check values). The challenge's advice is to keep
+one lock per key, or to bind the lock with a thread token.
+
+This demo has two locks under one key, A and B, on purpose. That is safe
+here only because the signer never signs two messages at one leaf, whatever
+lock the message is for: every leaf, on either lock, is used once, and the
+results show which. The safety comes from the signer, not from the
+contract.
+
+**`LMS_SHA256_M32_H10` has 1,024 leaves.** A lock whose counter reaches
+1,024 can never be spent again.
+
+## Why there is no account or mint here
+
+The ML-DSA entry also signs a whole transaction from a withdrawal script,
+and mints a token under a policy only its key can use
+([`../plutus-ml-dsa-44/`](../plutus-ml-dsa-44/)). Both are stateless: they
+accept any valid signature by the key. For a one-time scheme that is not
+enough. A stateless script cannot remember which leaves were used, so it
+would accept a signature at any leaf, used or not; if a leaf were ever used
+twice, a forgery at that leaf would be accepted too. The lock's counter is
+the chain remembering, and it is why the challenge's contract is a lock. A
+mint or an account for LMS would need such state of its own (a counter
+kept in an output the script also checks), which is another contract, not
+this record's wrapper.
+
+## Fee first
+
+The signed message covers the outputs, and every spend pays its fee out of
+the lock, so the fee is in the signed outputs. The fee depends on the
+transaction's size and its declared execution units, so both must be fixed
+before the one signature is made:
+
+1. **Declared units** come from [`results/headroom.json`](results/headroom.json):
+   the largest units any of its spends used, plus 5%. Every vault spend
+   declares that same bound, whatever its signature will cost.
+2. **The fee**: a draft of the spend with a signature-sized placeholder and
+   the longest counter datum gives the size, and the ledger's minimum fee
+   for that size and those units is the fee.
+3. **The signature**: with the fee fixed, the outputs are fixed, and the
+   signer signs them once.
+4. **The checks**: the signed transaction must succeed locally within its
+   declared units, its minimum fee must not be more than its fee, and
+   Ogmios (the ledger's evaluator) must give exactly the local units. Only
+   then, and only with `--submit`, is it signed with the operator's key and
+   submitted.
+
+If a spend's units were ever over what it declared, the step would stop
+before submitting it; the leaf would stay used. The study's margin makes
+that very unlikely. The results record, for each spend, the fee paid, the
+minimum fee of the transaction as signed, the units declared and the units
+used.
+
+## Results
+
+<!-- results:begin -->
+<!-- Generated by `node src/report.ts` from results/preview.json, results/headroom.json and the challenge's results.jsonl. Do not edit by hand. -->
+
+### On preview
+
+Not yet run on preview: `results/preview.json` records no transaction and no refusal.
+
+### Headroom: 1,000 spends, 50 keys × 20 leaves
+
+Over the limits: 0 of 2,000 evaluations. Every vault spend declares the larger maximum of the two shapes plus 5.00%: 949,823 memory and 542,537,181 steps.
+
+| Transaction | Units | Min | Median | 99th percentile | Max | Declared by every spend | Limit | Max of limit |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| chain spend (lock continues, operator paid) | memory | 745,051 | 822,507 | 883,269 | 900,971 | 949,823 | 16,500,000 | 5.46% |
+| chain spend (lock continues, operator paid) | steps | 387,957,924 | 452,162,463 | 501,013,455 | 516,702,077 | 542,537,181 | 10,000,000,000 | 5.17% |
+| last spend (one output, to the operator) | memory | 754,096 | 823,613 | 884,275 | 904,593 | 949,823 | 16,500,000 | 5.48% |
+| last spend (one output, to the operator) | steps | 384,148,976 | 440,617,671 | 489,265,845 | 505,737,235 | 542,537,181 | 10,000,000,000 | 5.06% |
+<!-- results:end -->
+
+## Headroom
+
+A transaction may use at most 16,500,000 memory units and 10,000,000,000
+steps. The record's verification uses a small part of that, but its cost
+changes with every signature, and the demo must declare its units before
+it signs. [`src/headroom.ts`](src/headroom.ts) measures it locally with the
+judge's evaluator over 1,000 spends: 50 keys, 20 leaves each,
+each spend evaluated in both of the demo's shapes (a chain spend, and a
+last spend to the operator). The bound every spend declares is the larger
+maximum of the two, plus 5%. The table at the end of "Results" has the
+distribution; the samples are in
+[`results/headroom.json`](results/headroom.json).
+
+## What this demo could not do
+
+- **Every transaction still carries one Ed25519 signature.** A transaction
+  that runs scripts must offer collateral, and collateral must be an output
+  locked by a key, not by a script. So each transaction here is also signed
+  by the operator's ordinary Ed25519 key. The operator also paid for the
+  transactions that run no script (collateral, publishing, the two locks);
+  the vault spends paid their fees out of the locks. The LMS signature
+  decides who may spend the locks; it does not make the transaction free of
+  Ed25519.
+- **The signature cannot cover the transaction id.** The id is the hash of
+  the transaction body, which includes a hash of the redeemers, and the
+  signature sits in a redeemer. The contract signs the spent reference and
+  the outputs instead.
+- **The key wears out.** 1,024 signatures, then a new key is needed, and a
+  lock under the old key whose counter has reached 1,024 is stuck.
+- **The state is the key's safety.** Losing `lms.state.json`, or restoring
+  an old copy, is the one way this signer could be made to reuse a leaf. It
+  refuses to start without its state, and refuses a state older than the
+  results file, but a backup restored over a newer state with no results
+  recorded since would not be caught. Keep it with the seed, and never
+  roll it back.
+
+## Check it yourself
+
+From this directory, with the tools of "Replay" below installed:
+
+- `node --test "test/*.test.ts"` runs this entry's tests (the LMS code
+  against RFC 8554 and the judge, the signer's rules, the whole demo on an
+  offline copy of preview, and the check that these tables match the
+  results files); `npm test` in `outcomes/` runs them together with the
+  tests of the shared library, [`../lib/`](../lib/).
+- `node src/report.ts --check` says whether the tables are current.
+- `./verifier/check.sh` proves the verifier is the record, byte for byte.
+- `node src/headroom.ts --keys 50 --leaves 20 --out /tmp/headroom.json`
+  reruns the headroom study (a minute or two on several cores), and
+  `cmp /tmp/headroom.json results/headroom.json` shows it is the same file
+  byte for byte.
+
+## Replay
+
+The demo is a dry run unless told otherwise: `node demo.ts <step>` builds
+the next transaction of the step, evaluates it locally and through Ogmios,
+prints it and stops, without signing with the operator's key, submitting or
+recording anything. **A dry run does sign with the LMS key**, and its leaf
+is recorded in the state (see "The order of leaves"). `node demo.ts <step>
+--submit` signs with the operator's key, submits and records.
+
+You need:
+
+- Node 24, `cardano-cli` 11.0.0.0 and `aiken` 1.1.21 on your `PATH`;
+- the judge's binaries: run `challenges/aiken-lms/setup.sh` from the
+  repository root (it builds them with Rust);
+- `npm ci --ignore-scripts` in `outcomes/`, the parent directory (one
+  package for every entry and the shared library);
+- a keys directory, `~/.config/improve-blue/preview-demo/` (or set
+  `PQ_DEMO_KEYS`), holding `operator.skey`, `operator.vkey` and
+  `operator.addr` for a preview (`addr_test…`) address funded from the
+  preview faucet, about 50 tADA. The LMS seed, `lms.seed`, and its state,
+  `lms.state.json`, are made there together on first use. Keep this
+  directory out of git, and never delete or roll back the state.
+- a new results file: set `PQ_DEMO_RESULTS` to a path outside the
+  repository. The committed `results/preview.json`, once there is one, is
+  the record of the run on preview; with other keys the demo refuses to use
+  it and says so before building anything.
+
+Then, from this directory, each step first as a dry run and then for real:
+
+```sh
+export PQ_DEMO_RESULTS=$HOME/preview-demo-lms-results.json
+node demo.ts status
+node demo.ts setup --submit
+node demo.ts publish && node demo.ts publish --submit
+node demo.ts lock && node demo.ts lock --submit
+node demo.ts spend && node demo.ts spend --submit
+node demo.ts ahead && node demo.ts ahead --submit
+node demo.ts close && node demo.ts close --submit
+```
+
+`setup` gives the operator a 10 tADA output to use as collateral, if it has
+none; every other step stops and says so until it exists. `all` runs the
+six steps in order and skips what the results file lists as confirmed; a
+step that was interrupted picks up where it stopped, with the leaves it had
+already bound.
+
+## Files
+
+| Path | What it is |
+| --- | --- |
+| [`verifier/`](verifier/) | the record's program, where it came from, and a check that it is unchanged |
+| [`contracts/`](contracts/) | the build script, and the built vault with its hash |
+| [`demo.ts`](demo.ts), [`src/steps/`](src/steps/) | the demo and its steps, and the fee-first settling of a vault spend (`src/steps/common.ts`) |
+| [`src/lms.ts`](src/lms.ts), [`src/signer.ts`](src/signer.ts) | LMS (RFC 8554) with SHA-256, and the stateful signer |
+| [`src/`](src/) | also the vault's transaction shapes, the entry's description for the library, headroom and this report |
+| [`../lib/`](../lib/) | shared with the other entries: the transaction model, script context, chain access (Koios), results, and their tests |
+| [`results/headroom.json`](results/headroom.json) | the headroom study, and the units every spend declares |
+| `results/preview.json` | the run on preview, once made: transactions with their leaves, units, fees, refusals, the script, the public key, the judge's numbers |
+| [`test/`](test/) | the tests |
+
+## Credits and licence
+
+The verifier is cardanochest's
+[`cardanochest-marker-byte`](https://github.com/Ryun1/improve.blue/pull/42),
+which builds on cardanochest's `cardanochest-one-stride`,
+`cardanochest-mask-helper` and `cardanochest-try-20261206`, and on
+thenic95's `thenic95-try-20261206`, which builds on the challenge's
+baseline; the vault is the challenge judge's example wrapper. Everything
+here, the verifier included, is under the Apache-2.0 licence of the
+repository ([`LICENSE`](../../LICENSE)).
