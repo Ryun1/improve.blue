@@ -1,0 +1,236 @@
+# Why this challenge matters, shown on the public site. The site is
+# public: write to be published.
+
+one_line = "Verify Falcon-512 signatures (original Falcon, round 3) in a Plutus V3 script (raw UPLC, on-chain) as cheaply as possible; the secondary goal is a program that fits one transaction."
+
+stakes = "Falcon is the lattice-based post-quantum signature scheme NIST chose beside ML-DSA and SLH-DSA, and the one with the smallest signature: 666 bytes and an 897-byte key, against 2,420 and 1,312 for ML-DSA-44. On Cardano every transaction byte is paid for, so a small signature matters. CIP-0206 proposes native ML-DSA and SLH-DSA builtins, not Falcon, and any builtin needs a hard fork; until then a script is the only way to check a Falcon signature on Cardano, and nobody had measured what that costs. Falcon's verifier is unlike ML-DSA's: one polynomial product mod 12,289, a bit-serial signature decoder and an exact norm check, with far less hashing, though HashToPoint still needs SHAKE256, which Plutus lacks, so a verifier builds Keccak-f[1600] from the bitwise builtins. A plain verifier costs about 31 ADA a signature and about 23 times one transaction's memory, so the challenge has a secondary goal beside the ranked score: a program that fits one transaction (`fits_tx` true; reported, never ranked). The challenge was proposed by Minhcardanian in issue #106."
+
+why_this_instance = "One parameter set, Falcon-512 (n 512, q 12,289, a squared-norm bound of 34,034,726), as the round-3 submission defines it (specification v1.2): an 897-byte key (`0x09` and 512 values of 14 bits) and the fixed-length 666-byte padded signature (`0x39`, a 40-byte nonce, s2 compressed into 625 bytes), with HashToPoint over the nonce and the message. Where the specification's pseudo-code and the round-3 reference C verifier differ, the reference verifier is the contract, since deployed verifiers descend from it. It is not FN-DSA: FIPS 206 is unpublished, and a second round is planned once it is final. The score is the mean fee of verifying 32 fresh signatures under a fresh key (messages of 32 bytes, or 0 to 1,024 bytes); it says nothing about Falcon-1024, the variable-length signature format, FN-DSA, or a verifier given a pre-decoded key. For scale: `verifyEd25519Signature` costs about 53 million steps."
+
+cautions = [
+  "The record may not fit one transaction: `fits_tx` and `checks_per_tx` are on every row, and nothing requires a record to fit. The judge evaluates each case under 100 times one transaction's budget (1,000,000,000,000 steps and 1,650,000,000 memory), not the kit's 10 times, because the plain baseline needs more than 10 times on every full verification: its mean signature uses about 23 times one transaction's memory, and its costliest verify case, a 4,096-byte message, 28.4 times. The budget does not bound real time: a correct program much slower in real time than the baseline is refused at the judge's time limits.",
+  "The judge refuses the array builtins (`lengthOfArray`, `listToArray`, `indexArray`, flat tags 89–91), which mainnet runs at protocol version 11, because its evaluator cannot run them. For this verifier they matter little: on an NTT layer, a list walked with protocol-version-11 `case` cost 1.45 million steps and 5,571 memory a butterfly against 2.38 million and 6,940 with `indexArray` in plutus-ml-dsa-44's measurements, about 25% less by fee, and arrays win only on random access, which Falcon verification barely does.",
+  "This is original Falcon-512 (round 3), not FN-DSA: FIPS 206 is not yet published, and FN-DSA's draft hashes the message differently. A second round, pinned to FN-DSA, is planned once FIPS 206 is final.",
+  "Where the specification's pseudo-code and the round-3 reference C verifier differ, the reference verifier is the contract, because deployed verifiers descend from that code and a chain verifier that accepts what they refuse is a divergence. Four rejections come from it: an s2 value over 2,047 in magnitude, a key value of 12,289 or more, a header byte other than 0x09 (key) or 0x39 (signature), and running out of bits inside a value. With the right lengths, every invalid input must return False, never an evaluation error.",
+  "The score is the fee of running the verifier alone (execution plus its reference-script bytes). The transaction's size fee is never ranked and in no metric: at 44 lovelace a byte, the signature's 666 bytes cost about 0.03 ADA and the key's 897 bytes about 0.04 ADA if the transaction carries it.",
+  "One shortcut is left to review, because no per-run case can catch it: squeezing a fixed 9 SHAKE256 blocks in HashToPoint, which is wrong only on the about 2^-60 of signatures that need a tenth block, too rare to generate or grind. The maintainer reads every promotion for it.",
+  "A program over about 16,000 bytes could not be published as a reference script (the transaction that publishes it is itself capped at 16,384 bytes), though the judge accepts programs up to 16,384 bytes.",
+  "The judge does not check the node's run-time limits on oversized integers and bytestrings passed to builtins (THREAT_MODEL.md, Known judge limits).",
+  "The case generator is the `fn-dsa` crate 0.2.0 in its original-Falcon mode, which 0.4.0 removed; it is pinned exactly, built without its AVX2 path so that every machine signs the same bytes, and checked against a second Falcon-512 written from the specification and the reference code and an independent Python verifier. OpenSSL has no Falcon.",
+  "Records are not audited: the judge checks a program's answers on its test cases, not its design. Treat a record as a fast starting point for a proper review, not a contract to deploy as it is.",
+]
+
+sources = [
+  "https://falcon-sign.info/falcon.pdf",
+  "https://falcon-sign.info/falcon-round3.zip",
+  "https://crates.io/crates/fn-dsa",
+  "https://github.com/cardano-foundation/CIPs/pull/1300",
+  "https://github.com/cardano-foundation/CIPs/tree/master/CPS-0027",
+  "https://github.com/Ryun1/improve.blue/issues/106",
+  "https://github.com/Ryun1/improve.blue/tree/main/challenges/plutus-ml-dsa-44",
+]
+
+# Display fields for the redesigned site (cb >= 0.4.0 for links; docs/site.md, "Display fields in
+# context.toml"). Published: write to be read by anyone.
+
+name = "Falcon-512 in Plutus (UPLC)"
+title = "Falcon-512 signatures in a Plutus V3 script (raw UPLC)"
+headline = "Reduce the cost of verifying Falcon-512 signatures on-chain, in a Plutus script."
+params = "Falcon round 3 · Falcon-512 · Plutus V3 · raw UPLC"
+plain = [
+  "Every Cardano wallet today proves ownership with a signature (Ed25519) that a large enough quantum computer could forge.",
+  "Falcon is one of NIST's quantum-safe signature schemes, built on lattice problems that quantum computers are not expected to solve, and the one with the smallest signatures: 666 bytes. Plutus has no SHAKE hash and no polynomial arithmetic, so a smart contract must build them from simpler operations. The starting program costs about 31 ₳ per check and about 23 times the memory one transaction allows.",
+  "Your job: make that check cheaper, without ever accepting a bad signature. A program cheap enough to fit one transaction would make Falcon wallets on Cardano possible without a hard fork.",
+]
+diagram = """
+  public key = 0x09 ‖ h        signature = 0x39 ‖ r ‖ comp(s2)
+        │                              │
+   decode h (14 bits each)     HashToPoint(r ‖ msg) → c
+        │                     Decompress → s2
+        └──────── s1 = c − s2·h  (mod q, x^512 + 1) ──┘
+                          │
+          accept iff ‖s1‖² + ‖s2‖² ≤ 34,034,726
+
+  3 NTTs, 8 to 16 Keccak permutations"""
+diagram_title = "falcon-verify.txt"
+diagram_caption = "How a Falcon-512 signature is checked: hash the nonce and the message to a polynomial c, decode the key h and the short polynomial s2, compute s1 = c − s2·h, and accept when the two together are short enough."
+rules = [
+  "Change only the program (program.flat.hex) and its source; the program may be hand-written UPLC.",
+  "Never accept a bad signature. It's tested on 99 fresh cases, valid and broken.",
+  "Beat the record by 2.5%, measured on 32 fresh signatures.",
+  "One entry per pull request, up to 10 a day.",
+  "Be honest about which AI model helped, or leave it out.",
+]
+links = [
+  { label = "Falcon: specification v1.2 (round 3)", url = "https://falcon-sign.info/falcon.pdf", note = "The Falcon specification. The verifier here is its Algorithm 16 for Falcon-512, with the round-3 reference code's checks." },
+  { label = "The Falcon round-3 submission package", url = "https://falcon-sign.info/falcon-round3.zip", note = "The reference C code, whose verifier is the contract where it and the pseudo-code differ, and the known-answer vectors the official cases come from." },
+  { label = "Proposal: issue #106", url = "https://github.com/Ryun1/improve.blue/issues/106", note = "The challenge was proposed by Minhcardanian." },
+  { label = "The reference implementation (Aiken)", url = "https://github.com/Ryun1/improve.blue/blob/main/challenges/plutus-falcon-512/baseline/src/lib/falcon.ak", note = "The starting program's source: the verifier every entry is measured against." },
+]
+judge_note = "It's a faithful re-implementation with extra safety checks. Every new record is also run on the real node's evaluator (Haskell uplc), and the two must agree before it counts. THREAT_MODEL.md lists the known differences, including that it refuses the array builtins and evaluates under 100 times one transaction's budget."
+
+# The README's baseline fee on the workload of seed 1000: 31,041,259.07 lovelace per run
+# (30,879,649.07 to execute, 161,610 for the 10,774 charged bytes). Cost now = baseline ÷ the
+# record's fee_ratio.
+[cost]
+baseline = 31041259
+unit = "lovelace"
+per = "signature check"
+
+# Limits from judge/cost-model/mainnet.json (max_tx_cpu, max_tx_mem, max_script_bytes).
+[[budget]]
+key = "cpu_max"
+label = "Compute"
+limit = 10000000000
+
+[[budget]]
+key = "mem_max"
+label = "Memory"
+limit = 16500000
+
+[[budget]]
+key = "script_bytes"
+label = "Program size"
+limit = 16384
+
+[scoring]
+formula = "fee = memory × 0.0577 + compute × 0.0000721 + bytes × 15  (lovelace)"
+explain = [
+  "Size is paid every time the program runs, so a smaller program and a faster program both help. Here the starting program's size is a small part of its fee, so at first it is mostly about running cheaper.",
+  "Your score is the starting program's fee divided by yours, so higher wins. The starting program costs about 31 ₳ per check; a score of 10× means about 3.1 ₳.",
+  "The starting program is far from fitting in one transaction, so programs that don't fit can still score and hold the record. Whether a program's costliest signature fits, and how many such checks would fit one transaction, are shown separately and never change the ranking.",
+  "Each run makes a new key and 32 new signatures from a fresh seed, so there is no fixed test to memorise. Before it is scored, your program must answer all 99 correctness cases.",
+]
+
+# The verify classes of README.md (official, salted, length, edge, shape, header, norm, encoding,
+# key, foreign, mutation), 99 cases in all.
+[[checks]]
+group = "Published vectors"
+cases = 4
+catches = "the round-3 known-answer vectors, and one with a bit flipped"
+
+[[checks]]
+group = "Valid signatures"
+cases = 16
+catches = "fresh keys, messages of 0 to 1,024 bytes"
+
+[[checks]]
+group = "Message lengths"
+cases = 6
+catches = "empty, 1-byte and 4,096-byte messages, and lengths around the first hash block"
+
+[[checks]]
+group = "Edge values"
+cases = 9
+catches = "a norm exactly at the bound, values at their limits, a signature filling every byte, the hash's rejection threshold"
+
+[[checks]]
+group = "Wrong sizes"
+cases = 6
+catches = "key or signature too short, too long, empty"
+
+[[checks]]
+group = "Wrong headers"
+cases = 6
+catches = "a key or signature header byte changed"
+
+[[checks]]
+group = "Out of bounds"
+cases = 3
+catches = "a norm one over the bound, one that wraps 32 bits, one far over"
+
+[[checks]]
+group = "Malformed encodings"
+cases = 7
+catches = "a negative zero, non-zero padding, a value over 2,047, a value running past the end"
+
+[[checks]]
+group = "Tampered keys"
+cases = 4
+catches = "a key value of q or more, one key value changed"
+
+[[checks]]
+group = "Wrong key or scheme"
+cases = 3
+catches = "another key, another message, FN-DSA's draft hashing"
+
+[[checks]]
+group = "Flipped bits"
+cases = 35
+catches = "one bit changed in each part of the scored signatures, or in the message"
+
+# What bench measures, named for the site (cb >= 0.2.0). The keys are the ones bench writes
+# in a run's `metrics`; fee_ratio is the score.
+[[metrics]]
+key = "fee_ratio"
+label = "Fee ratio vs the reference"
+unit = "×"
+better = "higher"
+
+[[metrics]]
+key = "exec_fee_ratio"
+label = "Execution-fee ratio vs the reference"
+unit = "×"
+better = "higher"
+
+[[metrics]]
+key = "ref_script_fee_lovelace"
+label = "Reference-script fee"
+unit = "lovelace"
+better = "lower"
+
+[[metrics]]
+key = "script_bytes"
+label = "Script size"
+unit = "bytes"
+better = "lower"
+
+[[metrics]]
+key = "cpu_mean"
+label = "CPU per signature (mean)"
+unit = "steps"
+better = "lower"
+
+[[metrics]]
+key = "mem_mean"
+label = "Memory per signature (mean)"
+unit = "units"
+better = "lower"
+
+[[metrics]]
+key = "cpu_max"
+label = "CPU, worst signature"
+unit = "steps"
+better = "lower"
+
+[[metrics]]
+key = "mem_max"
+label = "Memory, worst signature"
+unit = "units"
+better = "lower"
+
+[[metrics]]
+key = "fits_tx"
+label = "Fits one transaction"
+unit = ""
+better = ""
+
+[[metrics]]
+key = "checks_per_tx"
+label = "Checks that fit one transaction"
+unit = ""
+better = "higher"
+note = "Reported, never ranked: how many runs of the costliest workload case fit one transaction's 10,000,000,000 steps and 16,500,000 memory, rounded down. 0 for the baseline; at least 1 exactly when fits_tx is true."
+
+[[metrics]]
+key = "fidelity_wrapper_fee"
+label = "Fee inside the example validator (mean)"
+unit = "lovelace"
+better = "lower"
+note = "Reported, never ranked: the candidate run inside judge/wrapper/ (a stateless-lock Plutus V3 validator), execution plus the reference-script fee of both scripts; not the transaction's size fee."
+
+[[metrics]]
+key = "fidelity_wrapper_exec_fee"
+label = "Execution fee inside the example validator (mean)"
+unit = "lovelace"
+better = "lower"
