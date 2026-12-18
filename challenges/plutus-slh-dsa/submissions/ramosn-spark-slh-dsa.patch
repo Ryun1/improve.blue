@@ -1,0 +1,979 @@
+Challenge: plutus-slh-dsa
+Builds-on: baseline
+Model: GPT-6
+Harness: Codex
+Summary: SPARK for Cardano shares WOTS+ checksum prefixes and signature slices in the SLH-DSA verifier
+
+diff --git a/program.flat.hex b/program.flat.hex
+--- a/program.flat.hex
++++ b/program.flat.hex
+@@ -1,52 +1 @@
+-0101002229800aba2aba1aba0aab9faab9eab9a9bae0039bae0024888888896600330013370e6e34
+-0092040a50a51400d14a1198009180418049804980498049804800c8c020c024c024c0240066e312
+-0009b87480026e0120019ba54800244b30010018a400113370066e05201e375a6012002660040046
+-014002803a6e0120029b824808266e2a60029469001520005e48cdc54c00528d2002a4000bc9000c
+-dd7004a44444444445300130094808244b3001300a0018a40051337049002198010011804800a020
+-911918049980a180a8009980a180a980b0009980a1ba8002330144c1010000330144c10100003301
+-44c10100004bd7018089baa0029802802a4444664530012229800801c00a002802a4453001003801
+-40050054888ca6002003002a400148002900020022222259800980b002452f5c115980099b880020
+-078cc004016009301200399b800024804266e00cdc1000a41000866e3802000d00544c8cc080dd41
+-9b8633706004601400260140113001006980b002c012003002401866e0400801d01c20389114c004
+-00e0050014014911119192cc006600266e1cdc6806a41c0f54a14a280d2294226644646645300198
+-00cc0052020a41805b0125c62660349015001cc05ccc089301010000330223750004660449810103
+-0033022375000266044981010000330224c10100004bd7024453001008991919180e998141814801
+-99814181480119814181480099814181098131baa004302a302a0013029001302800130233754660
+-2400290044ca60020039800801d2018a4038806a9000400a910100400444444b30010048800c4c8c
+-a600200f302e006980f802c00666e2800e60033001301e301f3370400a900d52080038052e31002a
+-400148063300100f800e6002603c66e08015201aa404100a5c61015403e002808900719191918119
+-9817181780199817181780119817181780099817181798180009981726010100003302e375066e00
+-cdc1003980c2403000897ae0302f001302e001302937540066eb4c0ac011029201a4c05ccc089301
+-01000033022375000466044981010000330224c1010000330224c1010000330224c10100004bd706
+-6002907016d20804d8092e3091119b8f329800800d20028036600200b3301e482002c00a00900980
+-1a014801a002222225980099b870044803a2005132329800803cc07c01a005980099b86005301648
+-04b30013370400c904005d20800b8042e31004807c00501040050071810198159ba80053302b3750
+-002605a605a60526ea8008cdc1801980a24024813801c66e18cde52519800a40554803a002b8c180
+-5240d866e18cde52519800a407148012002b8c1805240246464653001001a4001489004004444b30
+-0133712901e1b8d00189980e2407800319800801cc05c00a66e28004dc919b8a0049800a51a40110
+-025e4900320423371400266e2800cdc919b8a0013371400666e28008044c03803cc0300666002901
+-05202080cae3080d088888ca600330014838022905001401571880352000a402533229800802cc8c
+-8c8c070cc09cc0a000ccc09cc0a0008cc09cc0a0004cc09cc080c094dd5003181498148009814000
+-981380098111baa330110034800a653001001991919800800802112cc00400620071330283029001
+-33002002302a001409d30019800a51a4009337046022004601e90042f254802290032018a4001004
+-a44100400444444b30010048800c4ca600200d302c005980e802400666e28008ca60020039800980
+-e802d2020804ae31375a605800c80088896600266e1c005201e880146600200798008074c8c8c8c8
+-c098cc0c4c0c8010cc0c4c0c800ccc0c4c0c8008cc0c4c0c8004cc0c4c0c8c0cc004cc0c4dd4002a
+-5eb80c0c8004c0c4004c0c0004c0acdd500240090164c080005003205440186464646460446605a6
+-05c0086605a605c0066605a605c0046605a605c0026605a6ea001cc0bcc0bc004c0b8004c0b4004c
+-0b0004c09cdd50012050403066034907004002cc004012900452040402500399191919180d998131
+-8138021981318138019981318138011981318138009981318139814000998131ba800a4bd7018138
+-009813000981280098101baa3300f00148011007191919180c998121812801998121812801198121
+-812800998121ba80083026302600130250013024001301f37546601c00290001111111194c004006
+-00d004801200222225980099b87003008880144cc8966002603e66e18cdc18061809002a40091329
+-800803cc07001b3001009800ccdc5002801201e800a00e3232323230213302c302d0043302c302d0
+-033302c302d0023302c302d0013302c302d302e0013302c375066e0cdd6981318151baa006480112
+-f5c0605a00260580026056002604c6ea800a2653001007980e0036600201300199b8a002005403d0
+-01401c64646464604266058605a00866058605a00666058605a00466058605a00266058605a605c0
+-02660586ea0cdc198111bad3026302a375400c900225eb80c0b4004c0b0004c0ac004c098dd50012
+-04a32323232301f3302a302b0043302a302b0033302a302b0023302a302b0013302a3750603a00e6
+-058605800260560026054002605200260486ea80066002603000748082016b8c204611118039b923
+-371466e2800e60029469030520005e48cdc519b8a9800a51a4005375a6032602c6ea800979233715
+-30014a3480426eb4c064c068c058dd50012f2466e2a600294690014dd6980c980d180d180b1baa00
+-25e48cdc54c00528d20089bad301130163754004bc919b8a9800a51a4011375a6032603460346034
+-6034602c6ea80097929800a51a4011375a6024602c6ea80097920013003003100301
++0101002223332229800a400148012900852020a41c0f5379a9426e3120a0039bd1481026f2d28cdc6240009111111111499b87371a01600d4a1980099bd1482880402a600200f2337180020109114c004cdc6005004ccdc6241001601333718900600652211410000f30000f50000f70000f90000fb0000fd00000980299b8a3006483580ccde8a418002904c014c0112006980298032403d30044802260040073714007337189060018054c01c02666e3002c02666e312080040099802a450101009800a40813001481826002904000cc00520a0019800a4180033001483800660029040014c00520a00299b8c483000802a66e3120e00200a99b8c482000c02a600e0149111111111111111111111111114c004cdc51bce01301398101bce337a6602a0309003cdc5180e814cc0740ae66e2c09c04e66e2d200601399b8b4802004e66e2c09804e6e2804d2222222229800980b002cc0580126058007302c00299b8a009009980f80e4dc919b8a3007006337146e48cdc5180399b8a034302201c033301d01c9814804a4444444530013303148902003f00333718901401b8014c01401e600c019337140080093714007300600d9803003cdc519b8a00e3009300902448888888a60030010409981e180c19bd200a4801cc0c00c58008204cc0f00c4c060cde900501fa604c666e31203804000a9b8a3001337160820113371400a00b3714605e01f3714605e02b3714605e0293714605e0273714605e0053714605e0073714605e00d3714605e0253714605e00e911111111111114c00488ca600260066002043304d300102698269800812cc134c004092609a6002027304d30010149826980080bcc134c0040612222222232222293002003918031b92300e30023724601860046e48c034c008dc9180518011b92300b30023724601060046e48c024c008c0140064600c6e48c038c008dc9180618011b92300d30023724601460046e48c02cc008dc9180418011802800c8c018dc9180718011b92300c30023724601a60046e48c028c008dc9180598011802800c8c018dc9180718011b92300c30023724601a60046e48c028c008c0140064600c6e48c038c008dc9180618011b92300d30023005001918031b92300e3002372460186004600a003230063724601c6004600a003230063005001911b92300f30013724601a60026e48c038c004dc9180598009b92300c30013724601260026e48c028c004c01800a446e48c03cc004dc9180698009b92300e30013724601660026e48c030c004dc9180498009803001488dc9180798009b92300d30013724601c60026e48c02cc004dc9180618009803001488dc9180798009b92300d30013724601c60026e48c02cc004c01800a446e48c03cc004dc9180698009b92300e30013006002911b92300f30013724601a6002600c005223724601e6002600c0052230293006002111b92300a30013724601060026e48c024c004dc9180318009b92300730013724600860026e48c014c004dc9180198008010dc5181d981e800c88888c124dc9180299b8a3006300248044e4c01014a466e28004c0c000a6e28c0bc00460926e48c014cdc5180398012401e726008900748cdc500098188014dc518180008c124dc9180299b8a3008300248034e4c011200c919b8a00130320029b8a303100118249b923005337146012600490059c98022401523371400260660053714606400230493724600a66e28c028c009200939300448022466e28004c0d000a6e28c0cc00460926e48c014cdc5180598012400e726008900348cdc5000981a8014dc5181a0008c124dc9180299b8a300c300248014e4c01014e466e28004c0d800a6e28c0d400460926e48c014cdc51806980124006726008900148cdc5000981b8014dc5181b0008c124dc9180299b8a300e3002480064c01015266e2800cc0dc00666e28c0dc00400d30473371466e2802802809e6e28c02cc01ccdc500600ca444464646530013330030280380559b8a3004489030c000000981e820cccc00c090c12814c14e666006604403007e90074c01801266600603006c90034ccc00cc0880a00c1200c99801025a410009333003027034480226e28c0100826e28c011221030a0000009800829cdc51802245030b0000009998019811015019240153300204b0569800a40053304d05402a4888888888888888888c8c8c8c8cdc7cc004006067029999b8c48380b41a01b60d94bd60814120d08854313061372466e28c0a0cdc5181181480a1999801001181e03683625eb041a19128c47a48400460be0de4444446447200798008044cde9003a4023305830640079832802a0108342600260b200b3371400266f4c00520079b8a300230363371400c07a9114c004c8dea183319b8a001001379c66e2800800a60c60058009b8a3001488105200000000600982e001cdc51800a4505200000000e002445300137146010025379e019306e372466e28c020cdc518198060109983a1814198084004dc718360014dc5180224505000000000600805cdc5180224505000000000e00198084004dc7183618300014dc51802245051000000006008034dc5180224505100000000e0019b8a9001980d9b840034800cc05cdc28018c124c0a0cc0420026e3800a6e28c011221050100000006009836005cdc5180224505010000000e00198084004dc718300014dc518022450511000000060098360034dc5180224505110000000e004800cc080dc299b840030764de90064c17c01902906e28c0c4cdc580100291114c00640b66e30009003cc00640b26e300093056003c800ccc010010c158c15800e910100200c401846e28cdc519b8a3371520030054800c01066e2a400602890018070cdc519b8a9001805a400600c33715200300d4800c0404464646e28c184dc9180a99b8a30014805ce4c0092016919b8a00130560049b8a305500318309b923009337146002900a9c980124029233714002608c0093714608a00630613724601666e28c00520133930024804a466e28004c11c0126e28c11800d300100298309b92300c3371400860a0007001801a02237a40066f3c008660040520726600a460989066008119802027000dd70019bae002375c003
+\ No newline at end of file
+diff --git a/src/spark/README.md b/src/spark/README.md
+new file mode 100644
+--- /dev/null
++++ b/src/spark/README.md
+@@ -0,0 +1,22 @@
++# SPARK for Cardano experiment
++
++The entry point is `src/verify.adb`. The experimental `spc --target challenge-uplc`
++checks the Ada and emits the three Data conversions around a dedicated
++verifier generated by `generate.py`. The package bodies here are the
++independent native reference used for differential tests. This is a
++specialized lowering. Native proof results do not certify the generated UPLC.
++
++To compare the generated program to the included bytes, run
++`python3 -B src/spark/rebuild.py` from the directory containing
++`program.flat.hex`, with Plutus `uplc` 1.73.0.0 on PATH. The script
++reproduces this entry point's lowering without requiring the modified
++compiler. The baseline Aiken files do not generate this program.
++
++The generators adapt landed improve.blue work and local optimization
++experiments. The source headers name the prior implementations.
++
++> improve.blue
++>
++> Copyright 2026 the improve.blue contributors
++>
++> Licensed under the Apache License, Version 2.0.
+diff --git a/src/spark/cardano-slh_dsa.adb b/src/spark/cardano-slh_dsa.adb
+new file mode 100644
+--- /dev/null
++++ b/src/spark/cardano-slh_dsa.adb
+@@ -0,0 +1,268 @@
++--  SPDX-License-Identifier: Apache-2.0
++--  Unit: Cardano.SLH_DSA (body)
++--  Abstract: Rebuilds the FORS public key and seven XMSS roots of an
++--    SLH-DSA-SHA2-128s signature using the SHA-256 functions in Cardano.Crypto.
++
++with Cardano.Crypto;
++with Interfaces;
++
++package body Cardano.SLH_DSA with SPARK_Mode is
++   use type Contexts.Bytes;
++   subtype Octet is Interfaces.Unsigned_8;
++
++   N            : constant := 16;
++   FORS_Trees   : constant := 14;
++   FORS_Height  : constant := 12;
++   XMSS_Height  : constant := 9;
++   WOTS_Chains  : constant := 35;
++   Layers       : constant := 7;
++   FORS_Stride  : constant := (1 + FORS_Height) * N;
++   FORS_Size    : constant := FORS_Trees * FORS_Stride;
++   WOTS_Size    : constant := WOTS_Chains * N;
++   XMSS_Size    : constant := WOTS_Size + XMSS_Height * N;
++
++   subtype Node is Bytes (1 .. N);
++   subtype Raw_Key is Bytes (1 .. Public_Key_Size);
++   subtype Raw_Signature is Bytes (1 .. Signature_Size);
++   subtype Digest is Bytes (1 .. 30);
++   subtype FORS_Signature is Bytes (1 .. FORS_Size);
++   subtype XMSS_Signature is Bytes (1 .. XMSS_Size);
++   subtype WOTS_Signature is Bytes (1 .. WOTS_Size);
++   subtype Tree_Index is Long_Long_Integer range 0 .. 2 ** 54 - 1;
++   subtype Leaf_Index is Natural range 0 .. 2 ** XMSS_Height - 1;
++   subtype Layer_Index is Natural range 0 .. Layers - 1;
++   subtype Node_Index is Natural range 0 .. FORS_Trees * 2 ** FORS_Height - 1;
++
++   type Location is record
++      Layer : Layer_Index;
++      Tree  : Tree_Index;
++      Leaf  : Leaf_Index;
++   end record;
++
++   --  FIPS 205, Table 1. The type's position is the domain byte in ADRSc.
++   type Domain is (WOTS_Hash, WOTS_PK, XMSS_Tree, FORS_Tree, FORS_Roots);
++   subtype Tree_Domain is Domain range XMSS_Tree .. FORS_Tree;
++   subtype Word is Bytes (1 .. 4);
++   subtype Tree_Bytes is Bytes (1 .. 8);
++   subtype Address is Bytes (1 .. 22);
++
++   ------------
++   -- Encode --
++   ------------
++   function Encode (Value : Node_Index) return Word is
++     (0, 0, Octet (Value / 256), Octet (Value mod 256));
++
++   -----------------
++   -- Encode_Tree --
++   -----------------
++   function Encode_Tree (Tree : Tree_Index) return Tree_Bytes is
++      T : Tree_Index := Tree;
++   begin
++      return Result : Tree_Bytes := (others => 0) do
++         for I in reverse Result'Range loop
++            Result (I) := Octet (T mod 256);
++            T := T / 256;
++         end loop;
++      end return;
++   end Encode_Tree;
++
++   -----------
++   -- Tweak --
++   -----------
++   function Tweak
++     (Seed : Node; Pos : Location; Kind : Domain; Height_Or_Chain, Index_Or_Step : Node_Index;
++      Data : Bytes) return Node
++     with Pre => Data'Length in N | 2 * N | FORS_Trees * N | WOTS_Size
++   is
++      --  SHA2-128s uses one padded seed block and a 22-byte compressed
++      --  address for F, H and T. XMSS tree addresses clear the keypair.
++      Padding : constant Bytes (1 .. 64 - N) := (others => 0);
++      Keypair : constant Leaf_Index := (if Kind = XMSS_Tree then 0 else Pos.Leaf);
++      ADRSc   : constant Address :=
++        Octet (Pos.Layer) & Encode_Tree (Pos.Tree) & Octet (Domain'Pos (Kind))
++        & Encode (Keypair) & Encode (Height_Or_Chain) & Encode (Index_Or_Step);
++   begin
++      return Crypto.SHA2_256 (Seed & Padding & ADRSc & Data) (1 .. N);
++   end Tweak;
++
++   --------------------
++   -- Message_Digest --
++   --------------------
++   function Message_Digest (R : Node; Pk : Raw_Key; Message : Bytes) return Digest is
++      --  Pure mode with empty context prepends two zero bytes. MGF1
++      --  needs only the first 30 bytes of the block with counter zero.
++      Inner : constant Crypto.Digest_256 :=
++        Crypto.SHA2_256_Prefixed (R & Pk & Bytes'(0, 0), Message);
++   begin
++      return Crypto.SHA2_256 (R & Pk (1 .. N) & Inner & Word'(others => 0)) (1 .. 30);
++   end Message_Digest;
++
++   --------------------
++   -- First_Location --
++   --------------------
++   function First_Location (D : Digest) return Location
++     with Global => null
++   is
++      --  After the 21 FORS bytes, retain the low 54 bits of the next
++      --  seven bytes and the low nine bits of the final two bytes.
++      subtype Octets_3 is Long_Long_Integer range 0 .. 16#FF_FFFF#;
++      High : constant Long_Long_Integer range 0 .. 63 := Long_Long_Integer (D (22)) mod 64;
++      Mid  : constant Octets_3 :=
++        Long_Long_Integer (D (23)) * 65_536 + Long_Long_Integer (D (24)) * 256
++        + Long_Long_Integer (D (25));
++      Low  : constant Octets_3 :=
++        Long_Long_Integer (D (26)) * 65_536 + Long_Long_Integer (D (27)) * 256
++        + Long_Long_Integer (D (28));
++   begin
++      return (Layer => 0, Tree => High * 2 ** 48 + Mid * 2 ** 24 + Low,
++              Leaf => (Natural (D (29)) mod 2) * 256 + Natural (D (30)));
++   end First_Location;
++
++   ------------------
++   -- Authenticate --
++   ------------------
++   function Authenticate
++     (Seed : Node; Pos : Location; Kind : Tree_Domain; Index : Node_Index;
++      Value : Node; Path : Bytes) return Node
++     with Pre => Path'Length = N * (if Kind = FORS_Tree then FORS_Height else XMSS_Height)
++   is
++      Auth   : constant Bytes (1 .. Path'Length) := Path;
++      Number : Node_Index := Index;
++      Root   : Node := Value;
++   begin
++      for Level in 1 .. Auth'Length / N loop
++         declare
++            Sibling : constant Node := Auth ((Level - 1) * N + 1 .. Level * N);
++            Parent  : constant Node_Index := Number / 2;
++         begin
++            if Number mod 2 = 0 then
++               Root := Tweak (Seed, Pos, Kind, Level, Parent, Root & Sibling);
++            else
++               Root := Tweak (Seed, Pos, Kind, Level, Parent, Sibling & Root);
++            end if;
++            Number := Parent;
++         end;
++      end loop;
++      return Root;
++   end Authenticate;
++
++   -----------------
++   -- FORS_Public --
++   -----------------
++   function FORS_Public (Seed : Node; Pos : Location; D : Digest; Sig : FORS_Signature)
++     return Node
++   is
++      Roots : Bytes (1 .. FORS_Trees * N) := (others => 0);
++   begin
++      for I in 0 .. FORS_Trees - 1 loop
++         declare
++            --  Each pair of 12-bit leaf numbers occupies three bytes.
++            P : constant Positive := 1 + 3 * (I / 2);
++            Selected : constant Natural range 0 .. 4_095 :=
++              (if I mod 2 = 0 then Natural (D (P)) * 16 + Natural (D (P + 1)) / 16
++               else (Natural (D (P + 1)) mod 16) * 256 + Natural (D (P + 2)));
++            Index : constant Node_Index := I * 2 ** FORS_Height + Selected;
++            Start : constant Natural := I * FORS_Stride;
++            Leaf  : constant Node :=
++              Tweak (Seed, Pos, FORS_Tree, 0, Index, Sig (Start + 1 .. Start + N));
++         begin
++            Roots (I * N + 1 .. (I + 1) * N) :=
++              Authenticate (Seed, Pos, FORS_Tree, Index, Leaf,
++                            Sig (Start + N + 1 .. Start + FORS_Stride));
++         end;
++      end loop;
++      return Tweak (Seed, Pos, FORS_Roots, 0, 0, Roots);
++   end FORS_Public;
++
++   type Chain_Positions is array (0 .. WOTS_Chains - 1) of Natural range 0 .. 15;
++
++   ------------------
++   -- Chain_Starts --
++   ------------------
++   function Chain_Starts (Value : Node) return Chain_Positions is
++      Starts : Chain_Positions := (others => 0);
++      Sum    : Natural range 0 .. 30 * N := 0;
++   begin
++      --  WOTS+ uses 32 big-endian base-16 digits followed by the three
++      --  base-16 digits of the sum of their complements.
++      for I in Value'Range loop
++         pragma Loop_Invariant (Sum <= 30 * (I - 1));
++         declare
++            High : constant Natural := Natural (Value (I)) / 16;
++            Low  : constant Natural := Natural (Value (I)) mod 16;
++         begin
++            Starts (2 * I - 2) := High;
++            Starts (2 * I - 1) := Low;
++            Sum := Sum + (30 - High - Low);
++         end;
++      end loop;
++      Starts (32) := Sum / 256;
++      Starts (33) := Sum / 16 mod 16;
++      Starts (34) := Sum mod 16;
++      return Starts;
++   end Chain_Starts;
++
++   -----------------
++   -- WOTS_Public --
++   -----------------
++   function WOTS_Public (Seed : Node; Pos : Location; Value : Node; Sig : WOTS_Signature)
++     return Node
++   is
++      Starts : constant Chain_Positions := Chain_Starts (Value);
++      Ends   : WOTS_Signature := (others => 0);
++   begin
++      for I in Starts'Range loop
++         declare
++            Chain : Node := Sig (I * N + 1 .. (I + 1) * N);
++         begin
++            for Step in Starts (I) .. 14 loop
++               Chain := Tweak (Seed, Pos, WOTS_Hash, I, Step, Chain);
++            end loop;
++            Ends (I * N + 1 .. (I + 1) * N) := Chain;
++         end;
++      end loop;
++      return Tweak (Seed, Pos, WOTS_PK, 0, 0, Ends);
++   end WOTS_Public;
++
++   ---------------
++   -- XMSS_Root --
++   ---------------
++   function XMSS_Root (Seed : Node; Pos : Location; Value : Node; Sig : XMSS_Signature)
++     return Node
++   is
++      Leaf : constant Node := WOTS_Public (Seed, Pos, Value, Sig (1 .. WOTS_Size));
++   begin
++      return Authenticate
++        (Seed, Pos, XMSS_Tree, Pos.Leaf, Leaf, Sig (WOTS_Size + 1 .. XMSS_Size));
++   end XMSS_Root;
++
++   --------------------
++   -- Verify_SLH_DSA --
++   --------------------
++   function Verify_SLH_DSA (Key, Message, Signature : Bytes) return Boolean is
++   begin
++      if Key'Length /= Public_Key_Size or else Signature'Length /= Signature_Size then
++         return False;
++      end if;
++      declare
++         Pk   : constant Raw_Key := Key;
++         Sig  : constant Raw_Signature := Signature;
++         Seed : constant Node := Pk (1 .. N);
++         D    : constant Digest := Message_Digest (Sig (1 .. N), Pk, Message);
++         Pos  : Location := First_Location (D);
++         Root : Node := FORS_Public (Seed, Pos, D, Sig (N + 1 .. N + FORS_Size));
++      begin
++         for Layer in Layer_Index loop
++            declare
++               Start : constant Natural := N + FORS_Size + Layer * XMSS_Size;
++            begin
++               Pos.Layer := Layer;
++               Root := XMSS_Root (Seed, Pos, Root, Sig (Start + 1 .. Start + XMSS_Size));
++               Pos.Leaf := Natural (Pos.Tree mod 2 ** XMSS_Height);
++               Pos.Tree := Pos.Tree / 2 ** XMSS_Height;
++            end;
++         end loop;
++         return Root = Pk (N + 1 .. Public_Key_Size);
++      end;
++   end Verify_SLH_DSA;
++end Cardano.SLH_DSA;
+diff --git a/src/spark/cardano-slh_dsa.ads b/src/spark/cardano-slh_dsa.ads
+new file mode 100644
+--- /dev/null
++++ b/src/spark/cardano-slh_dsa.ads
+@@ -0,0 +1,19 @@
++--  SPDX-License-Identifier: Apache-2.0
++--  Unit: Cardano.SLH_DSA (spec)
++--  Abstract: Exposes pure FIPS 205 SLH-DSA-SHA2-128s verification for an
++--    empty context and raw public keys and signatures.
++
++with Cardano.Contexts;
++
++package Cardano.SLH_DSA with SPARK_Mode is
++   subtype Bytes is Contexts.Bytes;
++   Public_Key_Size : constant := 32;
++   Signature_Size  : constant := 7_856;
++
++   --  Message is the original byte sequence, without the pure-mode prefix.
++   --  All three arguments may be slices with a lower bound other than one.
++   function Verify_SLH_DSA (Key, Message, Signature : Bytes) return Boolean
++     with Global => null,
++          Post => (if Verify_SLH_DSA'Result then
++                     Key'Length = Public_Key_Size and Signature'Length = Signature_Size);
++end Cardano.SLH_DSA;
+diff --git a/src/spark/generate.py b/src/spark/generate.py
+new file mode 100644
+--- /dev/null
++++ b/src/spark/generate.py
+@@ -0,0 +1,527 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: Apache-2.0
++# File: generate.py
++# Abstract: Generate the byte-string SLH-DSA-SHA2-128s intrinsic for the
++#   experimental SPARK for Cardano challenge target.
++#
++# Adapted from the local improve.blue attempt 17 and cardanochest-shared-prefix,
++# based on ryun1-try-20261206 and thenic95-uplc-simd-bitpack (Apache-2.0).
++# Use a fixed nine-level Merkle ladder and one WOTS+ suffix at 7.
++# WOTS+ endpoints are truncated in two interleaved batches of even and
++# odd chains. Addresses and schedules use only FIPS 205 dimensions. The Ada
++# frontend emits the three Data conversions separately from this term.
++
++# --- Minimal UPLC 1.1.0 AST helpers ---
++
++def lam(name: str, body: str) -> str:
++    return f"(lam {name} {body})"
++
++def lams(names, body: str) -> str:
++    for n in reversed(names):
++        body = lam(n, body)
++    return body
++
++def app(f: str, *args: str) -> str:
++    res = f
++    for a in args:
++        res = f"[{res} {a}]"
++    return res
++
++def ccall(f: str, *args: str) -> str:
++    """Multi-argument application via Constr+Case: saves (k - 2) Apply CEK steps for k >= 3."""
++    return f"(case (constr 0 {' '.join(args)}) {f})"
++
++def let(name: str, val: str, body: str) -> str:
++    return app(lam(name, body), val)
++
++def lets(bindings, body: str) -> str:
++    for name, val in reversed(bindings):
++        body = let(name, val, body)
++    return body
++
++def par_lets(bindings, body: str, min_n: int = 4) -> str:
++    """Independent bindings fused into one Constr+Case when len >= min_n."""
++    if len(bindings) >= min_n:
++        names = [n for n, _ in bindings]
++        vals = [v for _, v in bindings]
++        return f"(case (constr 0 {' '.join(vals)}) {lams(names, body)})"
++    return lets(bindings, body)
++
++def indices(values):
++    return "(con (list integer) [" + ", ".join(map(str, values)) + "])"
++
++
++def con_int(n: int) -> str:
++    return f"(con integer {n})"
++
++def con_bs(hex_str: str) -> str:
++    return f"(con bytestring #{hex_str})"
++
++def con_bool(b: bool) -> str:
++    return f"(con bool {'True' if b else 'False'})"
++
++def bi(name: str) -> str:
++    return f"(builtin {name})"
++
++def case(scrut: str, *branches: str) -> str:
++    return f"(case {scrut} {' '.join(branches)})"
++
++def cat(a: str, b: str) -> str:
++    return app(bi("appendByteString"), a, b)
++
++def sha2(x: str) -> str:
++    return app(bi("sha2_256"), x)
++
++def thash16(cat_prefix: str, payload: str) -> str:
++    """Trunc_16(SHA-256(prefix || payload)) using pre-applied s16 and cat_prefix."""
++    return app("s16", sha2(app(cat_prefix, payload)))
++
++def sl_var(k: int) -> str:
++    return "s16" if k == 0 else f"sl{k}"
++
++
++# --- Shared constants and parameter order ---
++
++SHARED_INTS = (0, 2, 8, 16, 7856)
++CLIMB_ORDER = ("cP", "rb", "cn0", "sh", "au")
++HTL_ORDER = ("self", "tr", "lf", "xs", "k", "layers")
++
++VPAR_ORDER = ("evW", "odW", "lf0", "cpL0")
++
++
++def wots_dispatch():
++    """Select a starting step using the digit at a fixed chain position.
++
++    Each mask installs the chain residue and step and truncates the input
++    to its first 16 bytes. Return the last digest at its full 32-byte width.
++    For digit 15 no hash is due. Pad the original 16 bytes with 16 zeros.
++    The caller takes the first half of every result in two batches.
++    """
++    def run(first, end=15, entry=True):
++        node = app("project", "x") if entry else "x"
++        for j in range(first, end):
++            key = j ^ (6 if j < 7 else 14)
++            node = sha2(app(f"o{key}", app("early" if j < 7 else "p", node)))
++        return node
++
++    # The signature window sits between the two prefixes in the tuple.
++    # Each group supplies prefixes ending in 6 and 14, in that order.
++    # Digits below 7 use the first prefix and pass their result to the
++    # suffix. Digit 7 enters it directly. Later digits skip the first
++    # prefix and start inside the second range.
++    arms = [lam("x", app("suffix", run(j, 7))) for j in range(7)]
++    arms.append(lam("x", app("suffix", app("project", "x"))))
++    arms.extend(lams(["x", "p"], run(j)) for j in range(8, 15))
++    arms.append(lams(["x", "p"], app("pad32", app("project", "x"))))
++    dispatch = case(app("ix", "offset"), *arms)
++    helper = lams(["x", "p"], run(7, entry=False))
++    return let("suffix", helper, lams(["project", "offset", "ix", "early"], dispatch))
++
++
++def build_climb9(ic) -> str:
++    """
++    Shared 9-level Merkle tree climb for BOTH FORS (levels 1..9) and XMSS (all 9 levels).
++    Note: for XMSS, lf is 9 bits (0..511), so `shiftByteString lf -9` == 0x0000, matching ADRS.
++    """
++    # Bind the first node directly. Later levels choose a continuation
++    # before evaluating the previous node, so its hash occurs exactly once.
++    node = "cn0"
++    for j in range(9):
++        word = app(f"h{j+1}", app("sh", ic(-j-1)))
++        node = thash16("cP", cat(word, children(j, "au", node, ic)))
++    return lams(CLIMB_ORDER, node)
++
++
++def children(j, path, node, ic):
++    # Both windows start three 16-byte words before the first sibling.
++    # XMSS starts at the first checksum chain. FORS starts two words
++    # before its secret, after adding one zero word before R.
++    sibling = app(sl_var(j + 3), path)
++    bit = app("rb", ic(j))
++    if j == 0:
++        return case(bit, cat(node, sibling), cat(sibling, node))
++    join = case(bit, lam("n", cat("n", sibling)), app(bi("appendByteString"), sibling))
++    return app(join, node)
++
++
++def call_climb9(arg_map) -> str:
++    return ccall("climb9", *[arg_map[k] for k in CLIMB_ORDER])
++
++
++def build_g8():
++    # The eight even residues 0..14 fit under a single base. All eight
++    # positions unpack the same digit reader, signature window and two prefixes.
++    # Joining pairs of equal length limits repeated copying of endpoints.
++    items = [case("arg", f"run{j}") for j in range(8)]
++
++    def bal(x):
++        if len(x) == 1:
++            return x[0]
++        h = len(x) // 2
++        return cat(bal(x[:h]), bal(x[h:]))
++
++    # Return a function that prepends these eight endpoints to the tail.
++    return lam("arg", app(bi("appendByteString"), bal(items)))
++
++
++def build_xmss_layer(ic) -> str:
++    """xmss(cpL, lf, xs, m) -> 16-byte XMSS root for one hypertree layer."""
++    def pfx(q, step):
++        suffix = con_bs(f"{q:02x}000000{step:02x}")
++        return app(bi("appendByteString"), app("cP81", suffix))
++
++    # In each copy of m2 a nibble occurs once in each half of a byte,
++    # since the second word is rotated by four bits. After complementing,
++    # the masks below count each bit of (15 - digit) with its place value.
++    csum_expr = let(
++        "m4",
++        app(bi("complementByteString"), cat("m2", "m2")),
++        app(bi("countSetBits"), app("mCS", cat("m4", "m4"))),
++    )
++    # Chain 32 starts 512 bytes into the layer. The three checksum
++    # chains share both prefixes and this signature window. Each reader
++    # supplies one digit using the divisor in the corresponding offset.
++    checksum_window = app("sG3", "s16b")
++    ch32 = case("final", app("run8", app(bi("quotientInteger"), "cs")))
++    middle = app(bi("remainderInteger"), app(bi("quotientInteger"), "cs", ic(16)))
++    ch33 = case("final", app("run9", middle))
++    ch34 = case("final", app("run10", app(bi("remainderInteger"), "cs")))
++
++    def group(base, window, ix):
++        return app("G8", f"(constr 0 {ix} {pfx(base, 6)} {window} {pfx(base, 14)})")
++
++    def index(buf):
++        return app(bi("indexByteString"), buf)
++
++    # Low nibbles drive odd chains and high nibbles drive even chains.
++    low0 = group(1, app("sFau", "xs"), index("buf"))
++    low1 = group(17, app("sFau", "s16b"), index(app("dG1", "buf")))
++    high0 = group(0, "xs", index(app("sFau", "buf")))
++    high1 = group(16, "s16b", index(app("sFau", app("dG1", "buf"))))
++    # Joining the two checksum endpoints first reduces the total number
++    # of bytes copied when assembling the even chains.
++    even = app(high0, app(high1, cat(ch32, ch34)))
++    odd = app(low0, app(low1, ch33))
++
++    # Even results occupy 18 * 32 = 576 bytes. Odd results start
++    # 16 bytes later and span 16 + 17 * 32 = 560 bytes. XOR with
++    # truncation leaves exactly the 35 chain endpoints in order.
++    packed = app("xorF", app("keepHeads", even), app("delay16", app("keepHeads", odd)))
++    prefix = app("cpL", cat(app("h1", "lf"), "z8"))
++    wots_pk_expr = app("s16", sha2(cat(prefix, packed)))
++
++    root_expr = call_climb9({
++        "cP": app(bi("appendByteString"), app("cpL", "t8")),
++        "rb": app(bi("readBit"), "lf"),
++        "sh": app(bi("shiftByteString"), "lf"),
++        "au": checksum_window,
++        "cn0": wots_pk_expr,
++    })
++
++    pair_m = cat("nd", app(bi("rotateByteString"), "nd", ic(-4)))
++    final = f"(constr 0 {pfx(32, 6)} {checksum_window} {pfx(32, 14)})"
++    body = par_lets(
++        [
++            ("cs", csum_expr),
++            ("buf", app("m0f", "m2")),
++            ("final", final),
++        ],
++        root_expr,
++        min_n=3,
++    )
++    body = par_lets(
++        [
++            ("s16b", app("sG3", "xs")),
++            ("m2", pair_m),
++            ("cP81", app(bi("appendByteString"), app("cpL", app("h0", cat("lf", "z3"))))),
++        ],
++        body,
++        min_n=3,
++    )
++    return body  # inlined into the hypertree loop (params cpL, lf, xs, nd)
++
++
++def build_fors_tree(ic) -> str:
++    """
++    The outer binding groups supply cPfb and the per-tree prefixes.
++    ftree(w0, tr, tail) prepends the root to tail. The secret starts at byte 32 of tr.
++    At level 12 (j == 11), `w0 >> 12` is `0x00 || ti`, eliminating explicit tree index tracking.
++    """
++    leaf = thash16("cPf0", cat("w0", app("sl2", "tr")))
++    node = ccall("climbF", "rb", leaf, "sh", "tr")
++    for j in range(9, 12):
++        word = app("sh", ic(-j-1))
++        node = thash16(f"cPf{j+1}", cat(word, children(j, "tr", node, ic)))
++    return lams(["w0", "tr"], lets([
++        ("rb", app(bi("readBit"), "w0")),
++        ("sh", app(bi("shiftByteString"), "w0")),
++    ], app(bi("appendByteString"), node)))
++
++
++def default_stages():
++    # The first stage binds integers and partial applications of builtins.
++    # None of them reads an input. Keep all slices and hashes after the
++    # signature length check. Term order also affects Flat literal padding.
++    # The last three chain residues use y2, y4 and y6 with flip8.
++    return [
++        [f"c{n}" for n in SHARED_INTS] + ["xorF", "tail208", "rep32", "andT", "sl0"],
++        ["zeros81", "s16", "slicer"],
++        ["sFau", "s704", "sLf", "oddMask", "mCS", "s3", "m0f", "s4",
++         "Z16", "z81", "sl14", "s208", "dG1", "sG3", "m1ff"]
++        + [f"sl{k}" for k in range(2, 14)],
++        ["tile1", "fAnd", "R", "pkS", "y2", "y3", "y4", "y8", "delay16"],
++        ["y0", "y1", "flip4", "flip8", "tile2", "z3", "dg", "pad32"],
++        ["tr0", "y9", "y7", "tile4", "h0", "y6", "y5", "cSd"],
++        list(VPAR_ORDER) + ["tile8"] + [f"h{j}" for j in range(1, 10)],
++        ["wchT", "climb9", "keepHeads", "cPfb"],
++        ["normal", "wch0"],
++        ["wch1"],
++        ["run2", "cPf12", "z8", "run9", "run7", "climbF", "run3", "run6", "run8",
++         "run4", "cPf0", "cPf10", "run10", "cPf11", "run5", "run0", "run1", "t8"],
++        ["ftree", "G8"],
++        ["fl", "htl"],
++    ]
++
++
++def build_program(shared_ints=SHARED_INTS) -> str:
++    shared_set = set(shared_ints)
++
++    def ic(n: int) -> str:
++        if n in shared_set:
++            return f"c{'m' if n < 0 else ''}{abs(n)}"
++        return con_int(n)
++
++    dispatcher = wots_dispatch()
++
++    def build_T():
++        # The chain base clears bits 1..3. Insert the chain residue and
++        # correct the prefix step with a single truncating XOR. The two
++        # ranges share eight corrections, including zero at steps 6 and 14.
++        keys = sorted({j ^ (6 if j < 7 else 14) for j in range(15)})
++        masks = [
++            (f"o{key}", app("finish" if key == 0 else "xorF", app("zv", f"y{key}")))
++            for key in keys
++        ]
++        return par_lets(masks, dispatcher)
++
++    bf = con_bool(False)
++    bt = con_bool(True)
++    cLen = ic(7856)
++
++    # Each pair of 12-bit FORS indices occupies three bytes of the digest.
++    # Clear the upper nibble of each two-byte window, then insert the tree
++    # number. The first 32 bytes of mCS clear bit 4 of every odd tree
++    # number while preserving the upper three bits at offsets 0, 3, ..., 18.
++    # Align the high and low indices by shifting dg right four bits
++    # or left eight bits. Only the first 20 bytes are needed.
++    # In oddMask each unused third byte holds 0x0f. The padding AND
++    # with 32 copies of 0x0f isolates those nibbles and supplies 0x0f
++    # at bytes 20..31. Rotating right four bits wraps byte 31 into
++    # byte 0. Complementing gives 0fffff repeated through byte 19.
++    # XOR affects only disjoint fields in the two bytes read per pair.
++    # The final XOR may truncate because the last FORS pair reads
++    # offsets 18 and 19, and both inputs contain at least 20 bytes.
++    odd_or_hex = "".join(f"{2*g+1:x}0000f" for g in range(7))[:40]
++    first, rest = 0xeb, 0x8c
++    assert [b & first for b in bytes.fromhex(odd_or_hex)[::3]] == list(range(0, 208, 32))
++
++    # Each 32-byte mask covers both nibble positions. The first pair
++    # sees E and B. The remaining three pairs each see 8 and C.
++    masks = (first, rest, rest, rest)
++    assert [sum((m >> bit & 1) + (m >> (bit + 4) & 1) for m in masks)
++            for bit in range(4)] == [1, 2, 4, 8]
++
++    all_defs = {f"c{'m' if n < 0 else ''}{abs(n)}": con_int(n) for n in shared_ints}
++    all_defs["z3"] = app("s3", "Z16")
++    all_defs["sl0"] = app(bi("sliceByteString"), con_int(0))
++    all_defs["andT"] = app(bi("andByteString"), bt)
++    all_defs["rep32"] = app(bi("replicateByte"), ic(32))
++    all_defs["s3"] = app("sl0", ic(3))
++    all_defs["s4"] = app("sl0", ic(4))
++    all_defs["tail208"] = app(bi("sliceByteString"), ic(208))
++    all_defs["s16"] = app("sl0", ic(16))
++    all_defs["m0f"] = app("andT", app("rep32", ic(15)))
++    all_defs["mCS"] = app(
++        "andT",
++        cat(app("rep32", con_int(first)), app(bi("replicateByte"), ic(96), con_int(rest))),
++    )
++    # Share the slice length for positions 1..9. For the remaining
++    # positions direct applications save work during verifier setup.
++    all_defs["slicer"] = lam("i", app(bi("sliceByteString"), "i", ic(16)))
++    for k in range(2, 10):
++        all_defs[f"sl{k}"] = app("slicer", ic(16 * k))
++    for k in range(10, 15):
++        all_defs[f"sl{k}"] = app(bi("sliceByteString"), ic(16 * k), ic(16))
++    all_defs["sG3"] = app(bi("sliceByteString"), ic(256), cLen)
++    all_defs["dG1"] = app(bi("sliceByteString"), ic(8), cLen)
++    all_defs["sFau"] = app(bi("sliceByteString"), ic(16), cLen)
++    all_defs["sLf"] = app(bi("sliceByteString"), ic(6), ic(2))
++    all_defs["s208"] = app(bi("sliceByteString"), con_int(208), cLen)
++    all_defs["s704"] = app(bi("sliceByteString"), con_int(704), cLen)
++    for h in range(1, 10):
++        all_defs[f"h{h}"] = app(bi("appendByteString"), app("s3", f"y{h}"))
++    all_defs["m1ff"] = app(bi("andByteString"), bt, con_bs("01"))
++    all_defs["oddMask"] = con_bs(odd_or_hex)
++    nibble_mask = app(bi("rotateByteString"), app("m0f", "oddMask"), ic(-4))
++    all_defs["fAnd"] = app(bi("andByteString"), bt, app(bi("complementByteString"), nibble_mask))
++    # The second half of Z16 and the first half of y2 yield the two eight-byte tails.
++    all_defs["z8"] = app("dG1", "Z16")
++    all_defs["t8"] = app("sl0", ic(8), "y2")
++    all_defs["h0"] = app(bi("appendByteString"), "z3")
++    all_defs["climb9"] = build_climb9(ic)
++
++    # Each table stores the width and bytes together. Applying the two
++    # fields to sliceByteString(boff) reads the complete 16-bit address
++    # without a per-pair binding for the shared slice function.
++    def index(name):
++        return case(name, app(bi("sliceByteString"), "boff"))
++
++    tail = case(
++        "offsets",
++        app("self", "self", app("s208", app("s208", "fs"))),
++        con_bs(""),
++    )
++    odd = ccall("ftree", index("odW"), app("s208", "fs"), tail)
++    fors_loop_fn = lams(
++        ["self", "fs", "boff", "offsets"],
++        ccall("ftree", index("evW"), "fs", odd),
++    )
++    # The loop entry runs once. Ordinary application saves a Flat byte.
++    fors_call = app("fl", "fl", app("delay16", "sig"), ic(0), indices(range(3, 19, 3)))
++
++    cpf_defs = {
++        "climbF": app("climb9", "cPfb"),
++        "cPf0": app(bi("appendByteString"), app("cPfb", "z3")),
++        "cPf10": app(bi("appendByteString"), app("cPfb", con_bs("0a0000"))),
++        "cPf11": app(bi("appendByteString"), app("cPfb", con_bs("0b0000"))),
++        "cPf12": app(bi("appendByteString"), app("cPfb", con_bs("0c0000"))),
++    }
++    all_defs["cPfb"] = app(bi("appendByteString"), app("cpL0", app("h3", cat("lf0", "z3"))))
++    all_defs.update(cpf_defs)
++    all_defs["ftree"] = build_fors_tree(ic)
++    fors_prefix = app("cpL0", cat(app("h4", "lf0"), "z8"))
++    fors_pk_expr = app("s16", sha2(cat(fors_prefix, fors_call)))
++
++    # A nonempty layer list supplies the next layer number and tail to
++    # the recursive call. The current XMSS root supplies its last argument.
++    # Build each prefix in the receiving layer so the shifted tree index
++    # can pass directly from one call to the next.
++    next_layer = ccall(
++        "self", "self",
++        app(bi("shiftByteString"), "tr", ic(-9)),
++        app("m1ff", app("sLf", "tr")),
++        app("s704", "xs"),
++    )
++    prefix = app(bi("appendByteString"), app("cSd", app(bi("consByteString"), "k", "tr")))
++    # The last XMSS root already has exactly 16 bytes.
++    continuation = case("layers", next_layer, "s16")
++    ht_loop_fn = lams(
++        HTL_ORDER,
++        let("cpL", prefix, lam("nd", app(continuation, build_xmss_layer(ic)))),
++    )
++
++    vpar_defs = {
++        "tr0": app(bi("andByteString"), bt, con_bs("003f"), app(bi("sliceByteString"), con_int(20), ic(8), "dg")),
++        "lf0": app("m1ff", app(bi("sliceByteString"), con_int(28), ic(2), "dg")),
++        # Prepend two zero words to Z16 for the 48-byte SHA-256 padding.
++        "cSd": app(bi("appendByteString"), cat("pkS", app("delay16", app("delay16", "Z16")))),
++        "evW": app("xorF", app("fAnd", app(bi("shiftByteString"), "dg", ic(-4))), app("mCS", "oddMask")),
++        "odW": app("xorF", "oddMask", app("fAnd", app(bi("shiftByteString"), "dg", ic(8)))),
++    }
++    for name in ("evW", "odW"):
++        vpar_defs[name] = f"(constr 0 {ic(2)} {vpar_defs[name]})"
++    all_defs.update(vpar_defs)
++
++    ht_init = ccall(
++        "htl", "htl", "tr0", "lf0", app(bi("sliceByteString"), con_int(2928), cLen, "sig"),
++        ic(0), indices(range(1, 7)), fors_pk_expr,
++    )
++
++    all_defs["pkS"] = app("s16", "pk")
++    # Both message hashing and MGF1 prepend the same randomizer.
++    all_defs["R"] = app(bi("appendByteString"), app("s16", "sig"))
++    # The two-byte leaf slice of Z16 supplies the pure-mode and empty
++    # context bytes. The four-byte MGF1 counter also starts at zero.
++    msg_hash = sha2(cat(app("R", cat("pk", app("sLf", "Z16"))), "msg"))
++    all_defs["dg"] = sha2(cat(app("R", "pkS"), cat(msg_hash, app("s4", "Z16"))))
++    all_defs["cpL0"] = app(bi("appendByteString"), app("cSd", app(bi("consByteString"), ic(0), "tr0")))
++    all_defs["fl"] = fors_loop_fn
++    all_defs["htl"] = ht_loop_fn
++    checked_body = app(bi("equalsByteString"), ht_init, app("sFau", "pk"))
++
++    all_defs["zeros81"] = app(bi("replicateByte"), con_int(81), ic(0))
++    # Reuse the same partial append for the eight even residues and 1.
++    all_defs["z81"] = app(bi("appendByteString"), "zeros81")
++    all_defs["Z16"] = app("s16", "zeros81")
++    all_defs["xorF"] = app(bi("xorByteString"), con_bool(False))
++    # Each y field is one step byte followed by sixteen zeros. The
++    # padded #01 mask keeps the low bit of 2 or 3 and preserves the
++    # trailing zeros. XOR with y4 or y8 then sets one previously clear
++    # bit of the first byte. The remaining bytes stay zero throughout.
++    for j in (2, 3, 4, 8):
++        all_defs[f"y{j}"] = app(bi("consByteString"), ic(j), "Z16")
++    all_defs["y0"] = app("m1ff", "y2")
++    all_defs["y1"] = app("m1ff", "y3")
++    all_defs["flip4"] = app("xorF", "y4")
++    all_defs["flip8"] = app("xorF", "y8")
++    for j in range(5, 8):
++        all_defs[f"y{j}"] = app("flip4", f"y{j - 4}")
++    all_defs["y9"] = app("flip8", "y1")
++    all_defs["wchT"] = lams(
++        ["finish", "zc"],
++        let("zv", app(bi("appendByteString"), app("z81", app("s4", "zc"))), build_T()),
++    )
++
++    # Bind the 16-byte projection and digit offset outside the seven
++    # layers. Chain 2 and checksum chain 34 read bytes 32..47 in their
++    # respective windows. They share the same residue and projection.
++    # For residue zero a zero correction leaves only truncation to the
++    # 86-byte prefix plus 16 payload bytes. Other residues still use XOR.
++    all_defs["normal"] = app("wchT", "xorF")
++    all_defs["wch0"] = app("wchT", lam("ignore", app("sl0", ic(102))), "y0")
++    all_defs["wch1"] = app("normal", "y2", "sl2")
++    all_defs["run0"] = app("wch0", "s16", ic(0))
++    all_defs["run1"] = app("wch1", ic(1))
++    # The last three fields have a single use, so construct them in place.
++    for j in range(2, 8):
++        field = f"y{2 * j}" if j < 5 else app("flip8", f"y{2 * j - 8}")
++        all_defs[f"run{j}"] = app("normal", field, sl_var(2 * j), ic(j))
++    # The shared base of 32 needs residues 0, 1 and 2. Only the first
++    # has a zero correction at steps 6 and 14.
++    all_defs["run8"] = app("wch0", "s16", ic(256))
++    all_defs["run9"] = app("normal", "y1", app("slicer", ic(16)), ic(16))
++    all_defs["run10"] = app("wch1", ic(16))
++    all_defs["G8"] = build_g8()
++
++    # Match whole bracketed applications before assembling the binding stages.
++    for name in ("andT", "rep32", "tail208"):
++        for key in all_defs:
++            if key != name:
++                all_defs[key] = all_defs[key].replace(all_defs[name], name)
++        checked_body = checked_body.replace(all_defs[name], name)
++    # tile1 has 16 bytes of 0xff followed by 16 zero bytes. AND with padding
++    # extends a 16-byte chain unchanged through the first half.
++    # The 17 tiles cover all odd nodes and the first 17 even nodes.
++    # Padded AND preserves the entire last even node. The truncating
++    # XOR with the shifted odd nodes discards the last 16 bytes.
++    all_defs["tile1"] = cat(app(bi("complementByteString"), "Z16"), "Z16")
++    all_defs["tile2"] = cat("tile1", "tile1")
++    all_defs["tile4"] = cat("tile2", "tile2")
++    all_defs["tile8"] = cat("tile4", "tile4")
++    all_defs["pad32"] = app("andT", "tile1")
++    all_defs["keepHeads"] = app("andT", cat(cat("tile8", "tile8"), "tile1"))
++    all_defs["delay16"] = app(bi("appendByteString"), "Z16")
++    st = default_stages()
++    body = checked_body
++    for names in reversed(st[1:]):
++        body = par_lets([(k, all_defs[k]) for k in names], body, min_n=3)
++    # The whole suffix after PK.seed is compared with a 16-byte root.
++    # Its length min(7856, max(0, len(pk)-16)) is 16 iff len(pk)=32.
++    # Keep the separate signature guard before all hash and slice work.
++    ok = app(bi("equalsInteger"), app(bi("lengthOfByteString"), "sig"), cLen)
++    body = par_lets([(k, all_defs[k]) for k in st[0]], case(ok, bf, body), min_n=3)
++    return lams(["pk", "msg", "sig"], body)
++
++
++if __name__ == "__main__":
++    print(build_program())
+diff --git a/src/spark/rebuild.py b/src/spark/rebuild.py
+new file mode 100644
+--- /dev/null
++++ b/src/spark/rebuild.py
+@@ -0,0 +1,31 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: Apache-2.0
++# File: rebuild.py
++# Abstract: Reproduce one closed verifier without the Ada toolchain. Check
++#   that the three Data conversions and the generated intrinsic reproduce
++#   exactly the bytes emitted by the SPARK for Cardano experiment.
++
++import hashlib
++from pathlib import Path
++import subprocess
++import sys
++
++
++def main():
++    here = Path(__file__).resolve().parent
++    term = subprocess.check_output([sys.executable, "-B", here / "generate.py"],
++                                   cwd=here, text=True).strip()
++    # Mirror the lowering of Verify (Key, Message, Signature). Each argument
++    # is decoded once with Cardano.Data.As_Bytes before the call.
++    source = ("(program 1.1.0 (lam v0 (lam v1 (lam v2 [" + term +
++              " [(builtin unBData) v0] [(builtin unBData) v1] [(builtin unBData) v2]]))))\n")
++    flat = subprocess.check_output(["uplc", "convert", "--if", "textual", "--of", "flat"],
++                                   input=source.encode("ascii"))
++    target = here.parents[1] / "program.flat.hex"
++    if flat != bytes.fromhex(target.read_text(encoding="ascii")):
++        raise SystemExit(f"Flat mismatch in {target.parent.name}")
++    print(target.parent.name, len(flat), hashlib.sha256(flat).hexdigest())
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/src/verify.adb b/src/verify.adb
+new file mode 100644
+--- /dev/null
++++ b/src/verify.adb
+@@ -0,0 +1,18 @@
++--  SPDX-License-Identifier: Apache-2.0
++--  Unit: Verify (body)
++--  Abstract: Check a detached SLH-DSA signature on three Data byte strings.
++
++with Cardano.Data;
++with Cardano.Crypto;
++
++------------
++-- Verify --
++------------
++function Verify (Key, Message, Signature : Cardano.Data.Value) return Boolean
++  with SPARK_Mode
++is
++begin
++   return Cardano.Crypto.Verify_SLH_DSA
++     (Cardano.Data.As_Bytes (Key), Cardano.Data.As_Bytes (Message),
++      Cardano.Data.As_Bytes (Signature));
++end Verify;
