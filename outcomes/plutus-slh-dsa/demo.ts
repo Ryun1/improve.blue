@@ -10,10 +10,9 @@
 // With --submit, each transaction is signed with the operator's key,
 // recorded as pending in results/preview.json, submitted and awaited.
 
-import './src/entry.ts';
+import { ENTRY } from './src/entry.ts';
 import { buildMint } from '../lib/src/compose.ts';
 import { baseEnv, judgeVault, runDemo } from '../lib/src/demo.ts';
-import { settle } from '../lib/src/settle.ts';
 import { slhdsaKey } from './src/slhdsa.ts';
 import type { BoolEnv } from '../lib/src/steps/bool.ts';
 import { SCHEME, SETTLE_OPTS, entryScripts } from './src/steps/common.ts';
@@ -26,15 +25,14 @@ import { vault } from '../lib/src/steps/vault.ts';
 
 const STEPS: Record<string, (env: BoolEnv) => Promise<void>> = { setup: (env) => setup(env, 'publish'), publish, vault, account, mint };
 
-process.exitCode = await runDemo(process.argv.slice(2), STEPS, status, (submitting): BoolEnv => {
+process.exitCode = await runDemo(ENTRY, process.argv.slice(2), STEPS, status, (submitting): BoolEnv => {
   const pq = slhdsaKey();
   return {
-    ...baseEnv(submitting, pq),
+    ...baseEnv(ENTRY, submitting, pq, SETTLE_OPTS),
     pq,
     scheme: SCHEME,
     scripts: entryScripts(),
-    mintFor: buildMint,
-    judgeVault,
-    settle: (draft) => settle(draft, SETTLE_OPTS),
+    mintFor: (keyHash) => buildMint(keyHash, ENTRY),
+    judgeVault: () => judgeVault(ENTRY),
   };
 });

@@ -21,6 +21,7 @@ import { mint } from '../../lib/src/steps/mint.ts';
 import { publish } from '../../lib/src/steps/publish.ts';
 import { setup } from '../../lib/src/steps/setup.ts';
 import { vault } from '../../lib/src/steps/vault.ts';
+import { ENTRY } from '../src/entry.ts';
 import { addressFromBech32, scriptAddress } from '../../lib/src/wallet.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'slh-steps-test-'));
@@ -71,6 +72,7 @@ function fakeEnv(opts: {
     return { plan, cborHex: '84a0', txId: SETTLED_HASH, bytes: 300, fee: 200_000n, scripts: [], resigns: 0, marginBips: MARGIN_BIPS };
   };
   const env: Env = {
+    entry: ENTRY,
     submit: opts.submit,
     chain: {
       tip: async () => ({ slot: TIP }),
@@ -88,7 +90,7 @@ function fakeEnv(opts: {
       },
       submit: async (cbor) => {
         spies.submit.push(cbor);
-        spies.submitSawPending.push(load().steps.some((s) => s.txHash === SETTLED_HASH && s.status === 'pending'));
+        spies.submitSawPending.push(load(ENTRY).steps.some((s) => s.txHash === SETTLED_HASH && s.status === 'pending'));
         return SETTLED_HASH;
       },
       awaitSpent: async (_address, refs) => {
@@ -137,8 +139,8 @@ test('the settle options declare the verifier with a 30% margin and never re-sig
 });
 
 test('a step whose transactions are confirmed builds and submits nothing', async () => {
-  recordPending(record('setup', TX(0x10)));
-  confirm(TX(0x10), 5, [], 200_000n);
+  recordPending(ENTRY, record('setup', TX(0x10)));
+  confirm(ENTRY, TX(0x10), 5, [], 200_000n);
   const { env, spies, logs } = fakeEnv({ submit: true, utxos: noCollateral });
   await setup(env, 'publish');
   assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [0, 0, 0]);
@@ -146,29 +148,29 @@ test('a step whose transactions are confirmed builds and submits nothing', async
 });
 
 test('a pending record found on chain is confirmed without a new submission', async () => {
-  recordPending(record('setup', TX(0x11)));
+  recordPending(ENTRY, record('setup', TX(0x11)));
   const { env, spies } = fakeEnv({ submit: true, utxos: noCollateral, onChain: { [TX(0x11)]: ON_CHAIN } });
   await setup(env, 'publish');
   assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [0, 0, 0]);
-  const [s] = load().steps;
+  const [s] = load(ENTRY).steps;
   assert.equal(s.status, 'confirmed');
   assert.equal(s.slot, TIP - 5);
 });
 
 test('a pending record not on chain and still valid stops the step with a non-zero exit, submitting nothing', async () => {
-  recordPending(record('setup', TX(0x12)));
+  recordPending(ENTRY, record('setup', TX(0x12)));
   const { env, spies } = fakeEnv({ submit: true, utxos: noCollateral });
   await assert.rejects(setup(env, 'publish'), (e: Error) => e instanceof Stop && e.exitCode === 1 && /may still be included until slot/.test(e.message));
   assert.deepEqual([spies.settle, spies.submit.length], [0, 0]);
 });
 
 test('a pending record long expired and not on chain is cleared, and the step goes on', async () => {
-  recordPending(record('setup', TX(0x13), { validToSlot: TIP - 1000 }));
+  recordPending(ENTRY, record('setup', TX(0x13), { validToSlot: TIP - 1000 }));
   const { env, spies } = fakeEnv({ submit: true, utxos: noCollateral, onChain: { [SETTLED_HASH]: ON_CHAIN } });
   await setup(env, 'publish');
   assert.equal(spies.submit.length, 1);
   assert.deepEqual(
-    load().steps.map((s) => [s.txHash, s.status]),
+    load(ENTRY).steps.map((s) => [s.txHash, s.status]),
     [[SETTLED_HASH, 'confirmed']],
   );
 });
@@ -182,9 +184,9 @@ test('a results file recording another operator or another SLH-DSA key stops the
   ];
   for (const [i, h] of headers.entries()) {
     process.env.PQ_DEMO_RESULTS = join(scratch, `other-${i}`, 'preview.json');
-    setHeader({ operator: h.operator, key: { pk: toHex(h.pk), keyHash: toHex(blake2b256(h.pk)) }, scripts: [] });
-    recordPending(record('setup', TX(0x14)));
-    confirm(TX(0x14), 5, [], 200_000n);
+    setHeader(ENTRY, { operator: h.operator, key: { pk: toHex(h.pk), keyHash: toHex(blake2b256(h.pk)) }, scripts: [] });
+    recordPending(ENTRY, record('setup', TX(0x14)));
+    confirm(ENTRY, TX(0x14), 5, [], 200_000n);
     const before = readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8');
     for (const submit of [true, false]) {
       const { env, spies } = fakeEnv({ submit, utxos: noCollateral });
@@ -209,7 +211,7 @@ test('submitting records the transaction as pending before it is submitted, then
   assert.deepEqual(spies.submit, [SIGNED]);
   assert.deepEqual(spies.submitSawPending, [true]);
   assert.deepEqual(spies.awaitSpent, [[`${TX(1)}#1`]]);
-  const r = load();
+  const r = load(ENTRY);
   assert.deepEqual(
     r.steps.map((s) => [s.step, s.status, s.bytes, s.explorer]),
     [['setup', 'confirmed', SIGNED.length / 2 - 1, `https://preview.cardanoscan.io/transaction/${SETTLED_HASH}`]],
@@ -232,13 +234,13 @@ test('a submission the node refuses (4xx) clears its pending record; one that ma
     throw new KoiosError('/submittx', 400, '{"error":"FeeTooSmallUTxO"}');
   };
   await assert.rejects(setup(env, 'publish'), /refused on submission and its pending record cleared.*FeeTooSmallUTxO/);
-  assert.deepEqual(load().steps, []);
+  assert.deepEqual(load(ENTRY).steps, []);
   env.chain.submit = async () => {
     throw new KoiosError('/submittx', 503, 'gateway');
   };
   await assert.rejects(setup(env, 'publish'), /answered 503/);
   assert.deepEqual(
-    load().steps.map((s) => s.status),
+    load(ENTRY).steps.map((s) => s.status),
     ['pending'],
   );
 });
@@ -289,8 +291,8 @@ test('a step whose inputs are not on chain stops plainly with a non-zero exit', 
 
 /** The chain after vault:lock: the vault reference script held by the operator, two locked outputs. */
 function afterLock(): Record<string, Utxo[]> {
-  recordPending(record('vault:lock', TX(0x20)));
-  confirm(TX(0x20), 5, [], 200_000n);
+  recordPending(ENTRY, record('vault:lock', TX(0x20)));
+  confirm(ENTRY, TX(0x20), 5, [], 200_000n);
   const ref = utxo(TX(2), 0, 20_000_000n, { refScript: SCRIPTS.vault.hash });
   const vaultAddress = scriptAddress(SCRIPTS.vault.hash);
   const locked = [0, 1].map((i) => utxo(TX(0x20), i, 10_000_000n, { datum: B(KEY.pk) }, vaultAddress));
@@ -302,7 +304,7 @@ test('a refusal that Ogmios accepts stops the step with an error', async () => {
   const { env, spies } = fakeEnv({ submit: true, utxos: afterLock(), local: vaultRefuses, evaluateOk: true });
   await assert.rejects(vault(env), /refusal vault\/flipped-bit: Ogmios accepts it/);
   assert.deepEqual([spies.settle, spies.submit.length], [0, 0]);
-  assert.deepEqual(load().refusals, []);
+  assert.deepEqual(load(ENTRY).refusals, []);
 });
 
 test('a refusal that the local evaluation accepts stops the step before asking Ogmios', async () => {
@@ -320,7 +322,7 @@ test('the vault refusals are recorded when both refuse, and the spend comes next
   };
   await assert.rejects(vault(env), /stop before spend-1/);
   assert.deepEqual(
-    load().refusals.map((r) => [r.contract, r.case, r.local]),
+    load(ENTRY).refusals.map((r) => [r.contract, r.case, r.local]),
     [
       ['vault', 'flipped-bit', 'error'],
       ['vault', 'other-key', 'error'],
@@ -346,14 +348,14 @@ function realEnv(utxos: Record<string, Utxo[]>): { env: Env; refusals: string[];
   });
   const { env, logs } = fakeEnv({ submit: false, utxos });
   let last: LocalRun[] = [];
-  const recordingLocal = (plan: Plan, txId?: Uint8Array): LocalRun[] => (last = localUnits(plan, txId));
+  const recordingLocal = (plan: Plan, txId?: Uint8Array): LocalRun[] => (last = localUnits(ENTRY, plan, txId));
   const settled: Settled[] = [];
   env.build = buildUnsigned;
-  env.localUnits = localUnits;
+  env.localUnits = (plan, txId) => localUnits(ENTRY, plan, txId);
   env.minLovelace = minLovelace;
-  env.mintFor = buildMint;
+  env.mintFor = (keyHash) => buildMint(keyHash, ENTRY);
   env.settle = async (draft) => {
-    const s = await settle(draft, {
+    const s = await settle(ENTRY, draft, {
       ...SETTLE_OPTS,
       deps: {
         build: buildUnsigned,
@@ -390,8 +392,8 @@ test('offline: the vault spend settles with the real judge, fits the size limit,
 
 test('offline: the account spend settles with one signature for three inputs, fits the size limit, and its four refusals fail locally', async () => {
   const ref = (k: number, b: { hash: Uint8Array }) => utxo(TX(k), 0, 20_000_000n, { refScript: b.hash });
-  recordPending(record('account:fund', TX(0x30)));
-  confirm(TX(0x30), 5, [], 200_000n);
+  recordPending(ENTRY, record('account:fund', TX(0x30)));
+  confirm(ENTRY, TX(0x30), 5, [], 200_000n);
   const address = scriptAddress(SCRIPTS.accountSpend.hash);
   const funded = [0, 1, 2].map((i) => utxo(TX(0x30), i, 5_000_000n, { datum: B(KEY.keyHash) }, address));
   const { env, refusals, settled } = realEnv({ [OPERATOR]: [COLLATERAL, FUNDING, ref(3, SCRIPTS.accountVerify), ref(4, SCRIPTS.accountSpend)], [address]: funded });

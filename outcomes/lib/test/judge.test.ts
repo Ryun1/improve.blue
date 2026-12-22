@@ -22,20 +22,20 @@ const freshDir = (): string => {
 const WRAPPER_HEX = join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/judge/wrapper/wrapper.flat.hex');
 
 test('the record in the judge wrapper spends all four wrapper cases of seed 1', () => {
-  const results = evalCases(VERIFIER_HEX, wrapperCases(1), { wrapperHexFile: WRAPPER_HEX });
+  const results = evalCases(ENTRY, VERIFIER_HEX, wrapperCases(ENTRY, 1), { wrapperHexFile: WRAPPER_HEX });
   assert.deepEqual(results.map((r) => [r.id, r.outcome]), [['w0', 'unit'], ['w1', 'unit'], ['w2', 'unit'], ['w3', 'unit']]);
   assert.deepEqual(results[0].units, { cpu: 9008086269, mem: 15897460 });
 });
 
 test('check reports the size of the record', () => {
-  assert.deepEqual(check(VERIFIER_HEX).ok, true);
-  assert.equal(check(VERIFIER_HEX).scriptBytes, 8931);
+  assert.deepEqual(check(ENTRY, VERIFIER_HEX).ok, true);
+  assert.equal(check(ENTRY, VERIFIER_HEX).scriptBytes, 8931);
 });
 
 test('check refuses a file that is not flat hex', () => {
   const dir = freshDir();
   writeFileSync(join(dir, 'bad.hex'), 'zz');
-  const r = check(join(dir, 'bad.hex'));
+  const r = check(ENTRY, join(dir, 'bad.hex'));
   assert.equal(r.ok, false);
   assert.match(r.detail, /hex/);
 });
@@ -51,9 +51,9 @@ test('importUplc encodes text UPLC, and evalCases reads each kind of result', ()
   const outcomes: Record<string, string[]> = {};
   for (const [name, body] of Object.entries(programs)) {
     writeFileSync(join(dir, `${name}.uplc`), `(program 1.1.0 ${body})`);
-    const { scriptBytes } = importUplc(join(dir, `${name}.uplc`), join(dir, `${name}.hex`));
+    const { scriptBytes } = importUplc(ENTRY, join(dir, `${name}.uplc`), join(dir, `${name}.hex`));
     assert.ok(scriptBytes > 0);
-    outcomes[name] = evalCases(join(dir, `${name}.hex`), [{ id: 'a', args: [I(0)] }, { id: 'b', args: [I(1)] }]).map((r) => r.outcome);
+    outcomes[name] = evalCases(ENTRY, join(dir, `${name}.hex`), [{ id: 'a', args: [I(0)] }, { id: 'b', args: [I(1)] }]).map((r) => r.outcome);
   }
   assert.deepEqual(outcomes, {
     isZero: ['true', 'false'],
@@ -61,20 +61,20 @@ test('importUplc encodes text UPLC, and evalCases reads each kind of result', ()
     unit: ['unit', 'unit'],
     five: ['other', 'other'],
   });
-  assert.equal(evalCases(join(dir, 'five.hex'), [{ id: 'a', args: [I(0)] }])[0].int, 5n);
+  assert.equal(evalCases(ENTRY, join(dir, 'five.hex'), [{ id: 'a', args: [I(0)] }])[0].int, 5n);
 });
 
 test('importUplc throws on text that does not parse', () => {
   const dir = freshDir();
   writeFileSync(join(dir, 'bad.uplc'), '(program 1.1.0 (lam d');
-  assert.throws(() => importUplc(join(dir, 'bad.uplc'), join(dir, 'bad.hex')), /parse/);
+  assert.throws(() => importUplc(ENTRY, join(dir, 'bad.uplc'), join(dir, 'bad.hex')), /parse/);
 });
 
 test('judgeBin names setup.sh when the binaries are missing', () => {
   const saved = process.env.PQ_DEMO_JUDGE_BIN;
   process.env.PQ_DEMO_JUDGE_BIN = freshDir();
   try {
-    assert.throws(() => judgeBin('uplc-judge'), /challenges\/plutus-ml-dsa-44\/setup\.sh/);
+    assert.throws(() => judgeBin(ENTRY, 'uplc-judge'), /challenges\/plutus-ml-dsa-44\/setup\.sh/);
   } finally {
     if (saved === undefined) delete process.env.PQ_DEMO_JUDGE_BIN;
     else process.env.PQ_DEMO_JUDGE_BIN = saved;

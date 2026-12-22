@@ -80,12 +80,12 @@ const utxo = (k: number, index: number, lovelace: bigint, extra: Partial<Utxo['o
 async function settleOne(draft: Draft, verifier: string): Promise<Sample> {
   const calls: LocalRun[][] = [];
   const recording = (plan: Plan, txId?: Uint8Array): LocalRun[] => {
-    const runs = localUnits(plan, txId);
+    const runs = localUnits(ENTRY, plan, txId);
     calls.push(runs);
     return runs;
   };
   const last = (): LocalRun[] => calls[calls.length - 1];
-  const s = await settle(draft, {
+  const s = await settle(ENTRY, draft, {
     ...SETTLE_OPTS,
     deps: {
       build: buildUnsigned,
@@ -136,7 +136,7 @@ export async function measure(start: number, count: number): Promise<Measured> {
     const as = { operator: OPERATOR, accountVerify: scripts.accountVerify, accountSpend: scripts.accountSpend, verifyRef, spendRef, collateral, validToSlot: VALID_TO };
     out.account.push(await settleOne(async (fee, units) => signAccount(accountSpendPlan(as, funded, fee, units), sign, { pk, sk }), 'account-verify'));
     const ms = { tokenName: SCHEME.tokenName, operator: OPERATOR, accountVerify: scripts.accountVerify, verifyRef, collateral, funding, validToSlot: VALID_TO };
-    const draft = await mintDraft(ms, buildMint(keyHash), sign, { pk, sk }, minLovelace);
+    const draft = await mintDraft(ms, buildMint(keyHash, ENTRY), sign, { pk, sk }, minLovelace);
     out.mint.push(await settleOne(async (fee, units) => draft(fee, units), 'account-verify'));
   }
   return out;

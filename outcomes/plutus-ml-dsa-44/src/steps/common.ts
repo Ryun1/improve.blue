@@ -6,8 +6,8 @@ import { builtScripts } from '../../../lib/src/compose.ts';
 import { blake2b256 } from '../../../lib/src/hash.ts';
 import type { Built } from '../../../lib/src/script.ts';
 import type { BoolEnv, Scheme } from '../../../lib/src/steps/bool.ts';
+import { ENTRY } from '../entry.ts';
 import { keygen, sign } from '../mldsa.ts';
-import '../entry.ts';
 
 export type Env = BoolEnv & { scripts: { alwaysTrue: Built } };
 
@@ -23,7 +23,7 @@ export const SCHEME: Scheme = {
 
 /** The committed build of this entry, always-true included (it is built here for the smoke step). */
 export function entryScripts(): Env['scripts'] {
-  const { alwaysTrue, ...rest } = builtScripts();
+  const { alwaysTrue, ...rest } = builtScripts(ENTRY);
   if (alwaysTrue === undefined) throw new Error('contracts/build/scripts.json lists no always-true: run node contracts/build.ts');
   return { ...rest, alwaysTrue };
 }

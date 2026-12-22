@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeData, serialiseData, type Data } from './data.ts';
-import { challengePath, entry } from './entry.ts';
+import { challengePath, type Entry } from './entry.ts';
 import { fromHex, toHex } from './hex.ts';
 
 export type Units = { mem: number; cpu: number };
@@ -15,16 +15,16 @@ export type Outcome = 'true' | 'false' | 'unit' | 'error' | 'other';
 export type CaseResult = { id: string; outcome: Outcome; units: Units; raw: unknown; int?: bigint };
 
 /** The entry's challenge judge binary directory (<challenge>/judge/bin), or `PQ_DEMO_JUDGE_BIN` if set. */
-export function judgeBin(name: 'uplc-judge' | 'wrapper-cases'): string {
-  const dir = process.env.PQ_DEMO_JUDGE_BIN ?? challengePath('judge/bin');
+export function judgeBin(entry: Entry, name: 'uplc-judge' | 'wrapper-cases'): string {
+  const dir = process.env.PQ_DEMO_JUDGE_BIN ?? challengePath(entry, 'judge/bin');
   const path = join(dir, name);
-  if (!existsSync(path)) throw new Error(`judge binary ${path} is missing: run ${entry().challenge}/setup.sh`);
+  if (!existsSync(path)) throw new Error(`judge binary ${path} is missing: run ${entry.challenge}/setup.sh`);
   return path;
 }
 
 /** Runs a judge binary and parses the JSON it prints, whatever its exit status. */
-function run(name: 'uplc-judge' | 'wrapper-cases', args: string[]): { status: number | null; json: any } {
-  const r = spawnSync(judgeBin(name), args, { encoding: 'utf8', maxBuffer: 1 << 28 });
+function run(entry: Entry, name: 'uplc-judge' | 'wrapper-cases', args: string[]): { status: number | null; json: any } {
+  const r = spawnSync(judgeBin(entry, name), args, { encoding: 'utf8', maxBuffer: 1 << 28 });
   if (r.error) throw r.error;
   try {
     return { status: r.status, json: JSON.parse(r.stdout) };
@@ -38,14 +38,14 @@ function why(json: any): string {
   return json.error ?? `${json.refusal}: ${json.detail}`;
 }
 
-export function check(flatHexFile: string): { ok: boolean; scriptBytes: number; detail: string } {
-  const { json } = run('uplc-judge', ['check', flatHexFile]);
+export function check(entry: Entry, flatHexFile: string): { ok: boolean; scriptBytes: number; detail: string } {
+  const { json } = run(entry, 'uplc-judge', ['check', flatHexFile]);
   return { ok: json.ok === true, scriptBytes: json.script_bytes ?? 0, detail: json.ok === true ? '' : why(json) };
 }
 
 /** Encodes a text UPLC program to flat hex; throws with the judge's refusal. */
-export function importUplc(uplcTextFile: string, outHexFile: string): { scriptBytes: number } {
-  const { json } = run('uplc-judge', ['import', uplcTextFile, '--out', outHexFile]);
+export function importUplc(entry: Entry, uplcTextFile: string, outHexFile: string): { scriptBytes: number } {
+  const { json } = run(entry, 'uplc-judge', ['import', uplcTextFile, '--out', outHexFile]);
   if (json.ok !== true) throw new Error(`uplc-judge import ${uplcTextFile}: ${why(json)}`);
   return { scriptBytes: json.script_bytes };
 }
@@ -64,6 +64,7 @@ function outcomeOf(result: Record<string, unknown>): Outcome {
  * each used once.
  */
 export function evalCases(
+  entry: Entry,
   flatHexFile: string,
   cases: { id: string; args: Data[] }[],
   opts: { wrapperHexFile?: string } = {},
@@ -75,7 +76,7 @@ export function evalCases(
     writeFileSync(casesFile, JSON.stringify(body));
     const args = ['eval', '--program', flatHexFile, '--cases', casesFile];
     if (opts.wrapperHexFile) args.push('--wrapper', opts.wrapperHexFile);
-    const { json } = run('uplc-judge', args);
+    const { json } = run(entry, 'uplc-judge', args);
     if (json.ok !== true) throw new Error(`uplc-judge eval ${flatHexFile}: ${why(json)}`);
     return json.cases.map((c: any) => ({
       id: c.id,
@@ -90,8 +91,8 @@ export function evalCases(
 }
 
 /** The judge's mock ScriptContext cases for its wrapper, for one seed. */
-export function wrapperCases(seed: number): { id: string; args: Data[] }[] {
-  const { status, json } = run('wrapper-cases', ['--seed', String(seed)]);
+export function wrapperCases(entry: Entry, seed: number): { id: string; args: Data[] }[] {
+  const { status, json } = run(entry, 'wrapper-cases', ['--seed', String(seed)]);
   if (status !== 0) throw new Error(`wrapper-cases --seed ${seed} exited ${status}`);
   return json.cases.map((c: { id: string; args: { cbor: string }[] }) => ({
     id: c.id,

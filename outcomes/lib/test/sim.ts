@@ -9,6 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Entry } from '../src/entry.ts';
 import { fromHex, toHex } from '../src/hex.ts';
 import { useFetch, type Evaluated, type OnChain, type Utxo } from '../src/koios.ts';
 import { scriptHash } from '../src/script.ts';
@@ -40,7 +41,7 @@ const key = (u: { ref: { txId: Uint8Array; index: number } }): string => `${toHe
 
 /** A fresh offline preview with the operator holding one 9,000 tADA output, or the given one; `own` adds an entry's part to the library's Env. */
 export function simulateChain<E extends Env>(
-  opts: { submit: boolean; world?: World; pq: Env['pq']; settleOpts?: { marginBips?: number; maxResigns?: number } },
+  opts: { entry: Entry; submit: boolean; world?: World; pq: Env['pq']; settleOpts?: { marginBips?: number; maxResigns?: number } },
   own: (base: Env) => E,
 ): Sim<E> {
   useFetch(async (input) => {
@@ -61,7 +62,7 @@ export function simulateChain<E extends Env>(
     const id = txId === undefined ? undefined : toHex(txId);
     const known = id === undefined ? undefined : evaluated.get(id);
     if (known !== undefined) return known;
-    const runs = localUnits(plan, txId);
+    const runs = localUnits(opts.entry, plan, txId);
     if (id !== undefined) evaluated.set(id, runs);
     return runs;
   };
@@ -82,6 +83,7 @@ export function simulateChain<E extends Env>(
   };
   const deps: Deps = { build, minFee, localUnits: local, evaluate };
   sim.env = own({
+    entry: opts.entry,
     submit: opts.submit,
     chain: {
       tip: async () => ({ slot: TIP }),
@@ -121,7 +123,7 @@ export function simulateChain<E extends Env>(
       awaitSpent: async (address, refs) => void sim.awaited.push({ address, refs }),
     },
     signWithOperator: (cborHex) => cborHex,
-    settle: (draft) => settle(draft, { ...opts.settleOpts, deps }),
+    settle: (draft) => settle(opts.entry, draft, { ...opts.settleOpts, deps }),
     build,
     localUnits: local,
     minLovelace,

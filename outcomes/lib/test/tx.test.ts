@@ -190,7 +190,7 @@ test('the always-true script accepts the context of the built model', () => {
   const m = toModel(scripted());
   const file = join(freshDir(), 'at.hex');
   writeFileSync(file, ALWAYS_TRUE.flatHex);
-  const out = evalCases(file, [{ id: 'spend', args: [scriptContext(m, { kind: 'spend', ref: m.inputs[1].ref })] }]);
+  const out = evalCases(ENTRY, file, [{ id: 'spend', args: [scriptContext(m, { kind: 'spend', ref: m.inputs[1].ref })] }]);
   assert.equal(out[0].outcome, 'unit');
 });
 

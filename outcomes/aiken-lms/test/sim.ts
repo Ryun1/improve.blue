@@ -9,6 +9,7 @@ import { minFee } from '../../lib/src/tx.ts';
 import { simulateChain, type Sim as ChainSim, type World } from '../../lib/test/sim.ts';
 import { identifier } from '../src/lms.ts';
 import { openSigner, SEED_FILE, STATE_FILE } from '../src/signer.ts';
+import { ENTRY } from '../src/entry.ts';
 import { declaredFromHeadroom, recordedLeaves, type Env } from '../src/steps/common.ts';
 
 export type Sim = ChainSim<Env>;
@@ -26,11 +27,11 @@ export function keysWithSeed(dir: string, seedByte = 0x42): string {
 export function simulate(keysDir: string, opts: { submit: boolean; world?: World }): Sim {
   const signer = openSigner({ dir: keysDir, resultsLeaves: recordedLeaves });
   const pq = { pk: signer.pk, keyHash: signer.keyHash };
-  return simulateChain({ ...opts, pq }, (base) => ({
+  return simulateChain({ ...opts, entry: ENTRY, pq }, (base) => ({
     ...base,
     pq,
     signer,
-    scripts: { vault: builtScript('vault') },
+    scripts: { vault: builtScript(ENTRY, 'vault') },
     declared: declaredFromHeadroom(),
     minFee,
     judgeVault: () => ({ from: 'fake', cases: [] }),

@@ -16,15 +16,17 @@ contracts) as their fixture: see [`test/entry.ts`](test/entry.ts).
 
 ## The entry description
 
-Every path that differs between entries comes from one `Entry`, which the
-entry registers once with `useEntry` (in [`src/entry.ts`](src/entry.ts)).
-Nothing in the library reads it at import time, so an entry's programs and
-tests only need to import the entry's own `src/entry.ts` before calling
-anything.
+Every path that differs between entries comes from one `Entry` (its type is
+in [`src/entry.ts`](src/entry.ts)), which the entry's own `src/entry.ts`
+exports as `ENTRY`. A function that needs it takes it as its first argument;
+the steps find it in their environment, as `env.entry`. `parseResults` and
+`renderResultsFile` take only the `keyField`, and `buildMint` takes the entry
+last: called without, these three use the entry given to `useDefaultEntry`,
+which `plutus-slh-dsa`'s report still needs.
 
 | Field | For plutus-ml-dsa-44 | Used for |
 | --- | --- | --- |
-| `slug` | `plutus-ml-dsa-44` | messages; a second, different entry in one process is refused |
+| `slug` | `plutus-ml-dsa-44` | messages |
 | `root` | the entry's directory | `results/preview.json`, `contracts/build/` |
 | `challenge` | `challenges/plutus-ml-dsa-44` | `judge/bin/` (the judge binaries), `judge/wrapper/` (the vault) |
 | `verifierHex` | `<root>/verifier/program.flat.hex` | the record, applied to each wrapper |
@@ -47,7 +49,7 @@ anything.
 
 | Module | Exports |
 | --- | --- |
-| `entry.ts` | `Entry`, `useEntry`, `entry`, `challengePath`, `REPO_ROOT`, `LIB_ROOT` |
+| `entry.ts` | `Entry`, `challengePath`, `useDefaultEntry`, `defaultEntry`, `REPO_ROOT`, `LIB_ROOT` |
 | `hex.ts` | `toHex`, `fromHex` |
 | `hash.ts` | `blake2b256`, `blake2b224` |
 | `data.ts` | Plutus `Data` and its builders `C`, `B`, `I`, `L`, `M`; `serialiseData`, `decodeData`, `dataEquals` |
@@ -70,7 +72,7 @@ anything.
 | `steps/mint.ts` | `mint`, and `mintDraft`, `MintSetting` |
 | `steps/status.ts` | `status`: the results file set beside the chain |
 | `demo.ts` | `runDemo` (the command line of `demo.ts`), `baseEnv`, `koiosChain`, `judgeVault`, `dryRunRefusal` |
-| `compare.ts` | the section of [`outcomes/README.md`](../README.md) that sets the entries' first vault spends side by side (`node lib/src/compare.ts [--check]`): `COMPARED`, `CompareRow`, `loadRow`, `loadRows` (each entry described by a child process that imports its `src/entry.ts` and scheme module, so this process registers no entry), `sigDataBytes`, `renderCompare`, `replaceCompare`, `compareMain`, `COMPARE_BEGIN`, `COMPARE_END` |
+| `compare.ts` | the section of [`outcomes/README.md`](../README.md) that sets the entries' first vault spends side by side (`node lib/src/compare.ts [--check]`): `COMPARED`, `CompareRow`, `loadRow`, `loadRows` `sigDataBytes`, `renderCompare`, `replaceCompare`, `compareMain`, `COMPARE_BEGIN`, `COMPARE_END` |
 | `report.ts` | `sizeFee`, `feeParts`, `execFee`, `FEE_PER_BYTE`, `FEE_FIXED`; `int`, `tada`, `tadaOf`, `pct`, `short`, `txLink`, `addressLink`, `table`, `ogmiosBrief`; `BEGIN`, `END`, `replaceBlock`, `writeOrCheck`, `reencodedNote` |
 
 `contracts/` holds the UPLC sources shared by entries whose verifier is
@@ -82,12 +84,12 @@ the challenge's own wrapper, to the entry's record.
 
 ```text
 outcomes/<slug>/
-  src/entry.ts        useEntry({ slug, root, challenge, verifierHex,
-                        verifierSha256, keyFile, keyField, scheme })
-  src/<scheme>.ts     keygen, sign, verify; the key from pqSeed()
+  src/entry.ts        ENTRY: { slug, root, challenge, verifierHex,
+                        verifierSha256, keyFile, keyField, scheme }
+  src/<scheme>.ts     keygen, sign, verify; the key from pqSeed(ENTRY)
   verifier/           program.flat.hex, PROVENANCE.md, check.sh
-  contracts/build.ts  import '../src/entry.ts';
-                      buildContracts(buildDir()) or its own build
+  contracts/build.ts  buildContracts(ENTRY, buildDir(ENTRY)) or its own
+                        build
   contracts/build/    the built scripts and scripts.json
   src/steps/common.ts its Env: the library's Env & { pq: { pk, keyHash,
                         and its signing half }, scripts, ... }; its begin,
@@ -99,13 +101,13 @@ outcomes/<slug>/
                         function (env) => Promise<void> per step, each
                         begin, then runTx per transaction and refuse per
                         refusal case
-  demo.ts             import './src/entry.ts'; runDemo(argv, steps,
-                        status, (submitting) => ({ ...baseEnv(submitting,
-                        pq), pq, scripts, ... }))
+  demo.ts             runDemo(ENTRY, argv, steps, status, (submitting) =>
+                        ({ ...baseEnv(ENTRY, submitting, pq), pq,
+                        scripts, ... }))
   src/report.ts       its tables from results/*.json, with the helpers of
                         report.ts; writeOrCheck(readme, block, args)
   results/            preview.json (written by the steps), headroom.json
-  test/               its tests; each imports ../src/entry.ts first
+  test/               its tests
   README.md           with one <!-- results:begin --> … end block
 ```
 

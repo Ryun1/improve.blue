@@ -1,4 +1,3 @@
-import '../src/entry.ts';
 import { after, test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

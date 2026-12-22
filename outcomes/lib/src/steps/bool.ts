@@ -32,11 +32,11 @@ export type BoolEnv = Env & {
 export async function refreshHeader(env: BoolEnv): Promise<void> {
   const utxos = await env.chain.utxosAt(env.operator);
   const { vault, accountVerify, accountSpend, alwaysTrue } = env.scripts;
-  setHeader({
+  setHeader(env.entry, {
     operator: env.operator,
     key: { pk: toHex(env.pq.pk), keyHash: toHex(env.pq.keyHash) },
     scripts: [vault, accountVerify, accountSpend, ...(alwaysTrue ? [alwaysTrue] : []), env.mintFor(env.pq.keyHash)].map((b) => scriptEntry(utxos, b)),
-    judgeVault: load().judgeVault ?? env.judgeVault(),
+    judgeVault: load(env.entry).judgeVault ?? env.judgeVault(),
   });
 }
 

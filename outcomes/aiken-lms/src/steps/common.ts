@@ -22,7 +22,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Address, TxOut } from '../../../lib/src/ctx.ts';
-import { entry } from '../../../lib/src/entry.ts';
 import { toHex } from '../../../lib/src/hex.ts';
 import type { Units } from '../../../lib/src/judge.ts';
 import type { Utxo } from '../../../lib/src/koios.ts';
@@ -45,7 +44,7 @@ import type { Plan } from '../../../lib/src/tx.ts';
 import { addressFromBech32, scriptAddress } from '../../../lib/src/wallet.ts';
 import type { LeafRange, Signer } from '../signer.ts';
 import { DRAFT_FEE, PLACEHOLDER_LEAF, PLACEHOLDER_SIG, readLockDatum, spendMessage, spendPlan, type Shape } from '../vault.ts';
-import '../entry.ts';
+import { ENTRY } from '../entry.ts';
 
 export * from '../../../lib/src/steps/common.ts';
 
@@ -60,7 +59,7 @@ export type Env = BaseEnv & {
 };
 
 /** The units every vault spend declares: results/headroom.json's bound (the study's maximum plus its margin). */
-export function declaredFromHeadroom(file: string = join(entry().root, 'results/headroom.json')): Env['declared'] {
+export function declaredFromHeadroom(file: string = join(ENTRY.root, 'results/headroom.json')): Env['declared'] {
   const h = JSON.parse(readFileSync(file, 'utf8'));
   const units: Units = h.declared;
   if (!Number.isInteger(units?.mem) || !Number.isInteger(units?.cpu)) throw new Error(`${file} has no declared units`);
@@ -75,7 +74,7 @@ export type LeafRefusal = Refusal & { leaf: number };
 
 /** The leaves the results file records, in steps (any status) and refusals. */
 export function recordedLeaves(): number[] {
-  const r = load();
+  const r = load(ENTRY);
   const of = (x: object): number[] => ('leaf' in x && typeof x.leaf === 'number' ? [x.leaf] : []);
   return [...r.steps.flatMap(of), ...r.refusals.flatMap(of)];
 }
@@ -86,11 +85,11 @@ export const begin = (env: Env, step: string): Promise<{ validToSlot: number }> 
 /** Writes the results file's header: operator, LMS public key, the vault with its reference output, the judge's vault numbers. */
 export async function refreshHeader(env: Env): Promise<void> {
   const utxos = await env.chain.utxosAt(env.operator);
-  setHeader({
+  setHeader(env.entry, {
     operator: env.operator,
     key: { pk: toHex(env.pq.pk), keyHash: toHex(env.pq.keyHash) },
     scripts: [scriptEntry(utxos, env.scripts.vault)],
-    judgeVault: load().judgeVault ?? env.judgeVault(),
+    judgeVault: load(env.entry).judgeVault ?? env.judgeVault(),
   });
 }
 
@@ -107,7 +106,7 @@ export async function vaultCtx(env: Env, step: string): Promise<VaultCtx> {
 
 /** The lock output 0 of a confirmed step's transaction, unspent at the vault, with this key and its counter. */
 export async function lockOf(env: Env, ctx: VaultCtx, step: string): Promise<{ utxo: Utxo; counter: number }> {
-  const rec = load().steps.find((s) => s.step === step && s.status === 'confirmed');
+  const rec = load(env.entry).steps.find((s) => s.step === step && s.status === 'confirmed');
   if (rec === undefined) throw new Stop(`${step} is not confirmed: run it with --submit first`, 1);
   const utxo = (await env.chain.utxosAt(ctx.address, rec.txHash)).find((u) => toHex(u.ref.txId) === rec.txHash && u.ref.index === 0);
   if (utxo === undefined) throw new Stop(`the lock made by ${step} (${rec.txHash}#0) is not unspent at ${ctx.address}; if it was spent a moment ago, run again`, 1);
@@ -203,7 +202,7 @@ export async function submitSpend(env: Env, step: string, s: SettledSpend, next:
 
 /** A refusal (the library's refuse), recorded in one write with the leaf of the signature it presents. */
 export async function refuseAt(env: Env, caseName: string, plan: Plan, leaf: number): Promise<void> {
-  if (isRefused('vault', caseName)) {
+  if (isRefused(env, 'vault', caseName)) {
     env.log(`refusal vault/${caseName}: recorded earlier, skipped`);
     return;
   }
@@ -212,8 +211,8 @@ export async function refuseAt(env: Env, caseName: string, plan: Plan, leaf: num
 }
 
 /** The record of a confirmed vault spend. */
-export function leafRecord(step: string): LeafRecord {
-  const rec = load().steps.find((s) => s.step === step && s.status === 'confirmed') as LeafRecord | undefined;
+export function leafRecord(env: Env, step: string): LeafRecord {
+  const rec = load(env.entry).steps.find((s) => s.step === step && s.status === 'confirmed') as LeafRecord | undefined;
   if (rec === undefined || typeof rec.leaf !== 'number') throw new Error(`${step} is not a confirmed vault spend with a leaf`);
   return rec;
 }

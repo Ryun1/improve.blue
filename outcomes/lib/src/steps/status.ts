@@ -8,8 +8,8 @@ import { findCollateral, findRef, refText } from './common.ts';
 
 export async function status(env: BoolEnv): Promise<void> {
   const { slot } = await env.chain.tip();
-  const r = load();
-  env.log(`results: ${resultsFile()}`);
+  const r = load(env.entry);
+  env.log(`results: ${resultsFile(env.entry)}`);
   env.log(`preview tip slot ${slot}; operator ${env.operator}`);
   const utxos = await env.chain.utxosAt(env.operator);
   const total = utxos.reduce((a, u) => a + u.out.value.lovelace, 0n);

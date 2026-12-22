@@ -12,7 +12,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import '../src/entry.ts';
+import { ENTRY } from '../src/entry.ts';
 import { scriptContext, txInfoFields, type Purpose, type TxModel } from '../../lib/src/ctx.ts';
 import { B, I, L, serialiseData, type Data } from '../../lib/src/data.ts';
 import { toHex } from '../../lib/src/hex.ts';
@@ -28,7 +28,7 @@ import { entryScripts } from '../src/steps/common.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'pq-probe-'));
 const hexFile = join(dir, 'probe.flat.hex');
-importUplc(join(import.meta.dirname, 'context.uplc'), hexFile);
+importUplc(ENTRY, join(import.meta.dirname, 'context.uplc'), hexFile);
 const probe = built('context-probe', readFileSync(hexFile, 'utf8').replace(/\s/g, ''));
 rmSync(dir, { recursive: true, force: true });
 
@@ -55,7 +55,7 @@ const bare: PlanOutput = {
 };
 const tokenOut: PlanOutput = { ...bare, value: { ...bare.value, lovelace: await minLovelace(bare) } };
 
-const s = await settle(async (fee, units) => {
+const s = await settle(ENTRY, async (fee, units) => {
   const placeholder = B(new Uint8Array(32));
   const plan: Plan = withUnits(
     {

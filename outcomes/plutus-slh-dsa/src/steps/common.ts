@@ -5,8 +5,8 @@
 import { builtScripts } from '../../../lib/src/compose.ts';
 import { blake2b256 } from '../../../lib/src/hash.ts';
 import type { BoolEnv, Scheme } from '../../../lib/src/steps/bool.ts';
+import { ENTRY } from '../entry.ts';
 import { keygen, SEED_BYTES, sign } from '../slhdsa.ts';
-import '../entry.ts';
 
 /**
  * How settle treats this entry's transactions. The units of one SLH-DSA
@@ -33,6 +33,6 @@ export const SCHEME: Scheme = {
 
 /** The committed build of this entry: vault, account-verify, account-spend. */
 export function entryScripts(): BoolEnv['scripts'] {
-  const { vault, accountVerify, accountSpend } = builtScripts();
+  const { vault, accountVerify, accountSpend } = builtScripts(ENTRY);
   return { vault, accountVerify, accountSpend };
 }

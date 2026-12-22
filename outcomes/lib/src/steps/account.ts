@@ -73,12 +73,12 @@ export async function account(env: BoolEnv): Promise<void> {
     'the account refusals and account:spend, which need the funded outputs on chain',
     validToSlot,
   );
-  if (isConfirmed('account:spend')) {
+  if (isConfirmed(env, 'account:spend')) {
     env.log('account:spend: confirmed earlier, skipped');
     return;
   }
 
-  const fundTx = load().steps.find((s) => s.step === 'account:fund')!.txHash;
+  const fundTx = load(env.entry).steps.find((s) => s.step === 'account:fund')!.txHash;
   const funded = (await env.chain.utxosAt(address, fundTx)).filter(
     (u) => toHex(u.ref.txId) === fundTx && u.out.datum !== undefined && dataEquals(u.out.datum, keyHashDatum(env)),
   );

@@ -1,4 +1,3 @@
-import '../src/entry.ts';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,6 +48,7 @@ const fixture: Results = parseResults(
     ],
   }),
   'fixture',
+  ENTRY.keyField,
 );
 const headroom = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
 const rec = readChallengeRecord();
@@ -89,7 +89,7 @@ test('a vault spend\'s reference-script fee is taken from its minimum fee, 15 lo
 });
 
 test('an empty or missing results file renders "not yet run on preview" and the headroom, and fails nothing', () => {
-  const empty = parseResults('{"network":"preview","magic":2}', 'empty');
+  const empty = parseResults('{"network":"preview","magic":2}', 'empty', ENTRY.keyField);
   const out = renderResults(empty, headroom, rec);
   assert.ok(out.includes('Not yet run on preview: `results/preview.json` records no transaction and no refusal.'));
   assert.ok(!out.includes('### Transactions'));

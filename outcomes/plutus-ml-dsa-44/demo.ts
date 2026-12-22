@@ -10,7 +10,7 @@
 // With --submit, each transaction is signed with the operator's key,
 // recorded as pending in results/preview.json, submitted and awaited.
 
-import './src/entry.ts';
+import { ENTRY } from './src/entry.ts';
 import { buildMint } from '../lib/src/compose.ts';
 import { baseEnv, judgeVault, runDemo } from '../lib/src/demo.ts';
 import { mldsaKey } from './src/mldsa.ts';
@@ -25,7 +25,7 @@ import { vault } from '../lib/src/steps/vault.ts';
 
 const STEPS: Record<string, (env: Env) => Promise<void>> = { setup: (env) => setup(env, 'smoke'), smoke, publish, vault, account, mint };
 
-process.exitCode = await runDemo(process.argv.slice(2), STEPS, status, (submitting): Env => {
+process.exitCode = await runDemo(ENTRY, process.argv.slice(2), STEPS, status, (submitting): Env => {
   const pq = mldsaKey();
-  return { ...baseEnv(submitting, pq), pq, scheme: SCHEME, scripts: entryScripts(), mintFor: buildMint, judgeVault };
+  return { ...baseEnv(ENTRY, submitting, pq), pq, scheme: SCHEME, scripts: entryScripts(), mintFor: (keyHash) => buildMint(keyHash, ENTRY), judgeVault: () => judgeVault(ENTRY) };
 });

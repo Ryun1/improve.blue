@@ -28,14 +28,14 @@ test('requireTools names cardano-cli when it is not on PATH', () => {
   const saved = process.env.PATH;
   process.env.PATH = freshDir();
   try {
-    assert.throws(() => requireTools(), /cardano-cli/);
+    assert.throws(() => requireTools(ENTRY), /cardano-cli/);
   } finally {
     process.env.PATH = saved;
   }
 });
 
 test('requireTools passes on this machine', () => {
-  requireTools();
+  requireTools(ENTRY);
 });
 
 test('keysDir follows PQ_DEMO_KEYS', () => {
@@ -47,14 +47,14 @@ test('keysDir follows PQ_DEMO_KEYS', () => {
 test("pqSeed creates the entry's seed file with mode 0600, returns the same seed the second time, and refuses another length", () => {
   const dir = freshDir();
   process.env.PQ_DEMO_KEYS = dir;
-  const first = pqSeed();
+  const first = pqSeed(ENTRY);
   assert.equal(first.length, 32);
   assert.equal(statSync(join(dir, ENTRY.keyFile)).mode & 0o777, 0o600);
-  assert.deepEqual(pqSeed(), first);
-  const other = pqSeed({ file: 'other.seed', bytes: 48 });
+  assert.deepEqual(pqSeed(ENTRY), first);
+  const other = pqSeed(ENTRY, { file: 'other.seed', bytes: 48 });
   assert.equal(other.length, 48);
   assert.equal(statSync(join(dir, 'other.seed')).mode & 0o777, 0o600);
-  assert.throws(() => pqSeed({ file: 'other.seed' }), /48 bytes, expected 32/);
+  assert.throws(() => pqSeed(ENTRY, { file: 'other.seed' }), /48 bytes, expected 32/);
 });
 
 test('operator reads the address and the key hash from a throwaway key', () => {

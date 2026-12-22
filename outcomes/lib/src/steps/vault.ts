@@ -58,7 +58,7 @@ export async function vault(env: BoolEnv): Promise<void> {
     validToSlot,
   );
 
-  const lockTx = load().steps.find((s) => s.step === 'vault:lock')!.txHash;
+  const lockTx = load(env.entry).steps.find((s) => s.step === 'vault:lock')!.txHash;
   const locked = (await env.chain.utxosAt(address, lockTx)).filter((u) => toHex(u.ref.txId) === lockTx && u.out.datum !== undefined && dataEquals(u.out.datum, pkDatum(env)));
   const [first, second] = [0, 1].map((i) => locked.find((u) => u.ref.index === i));
   const setting: VaultSetting = { operator: env.operator, script, ref, collateral, validToSlot };
@@ -66,7 +66,7 @@ export async function vault(env: BoolEnv): Promise<void> {
     vaultSpendPlan(setting, u, fee, units, redeemerFor, outputs);
   const ownSig = (u: Utxo) => vaultSig(env.scheme.sign, env.pq.sk, u);
 
-  if (!isConfirmed('vault:spend-1')) {
+  if (!isConfirmed(env, 'vault:spend-1')) {
     if (first === undefined || second === undefined) throw new Stop(`vault: the two outputs of vault:lock (${lockTx}) are not both unspent at ${address}`, 1);
     const FEE = 2_500_000n;
     const flipped = (outs: TxOut[]): Uint8Array => {

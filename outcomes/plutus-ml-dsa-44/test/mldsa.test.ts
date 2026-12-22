@@ -43,7 +43,7 @@ test('a signature made here is accepted by the record, and refused with one bit 
   const flipped = sig.slice();
   flipped[100] ^= 1;
   assert.ok(!verify(pk, msg, flipped));
-  const results = evalCases(VERIFIER_HEX, [
+  const results = evalCases(ENTRY, VERIFIER_HEX, [
     { id: 'good', args: [B(pk), B(msg), B(sig)] },
     { id: 'flipped', args: [B(pk), B(msg), B(flipped)] },
   ]);
