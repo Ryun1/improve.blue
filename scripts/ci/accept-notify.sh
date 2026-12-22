@@ -190,10 +190,11 @@ log="https://github.com/$REPO/blob/main/challenges/$SLUG/results.jsonl"
       strikes=$(jq -s '[.[] | select(.status == "infra_failed")] | length' "$T/entries" 2>/dev/null) ||
         strikes=''
       printf '### Accept: no verdict yet for `%s`\n\n' "$ID"
-      # Only a challenge with a differential can fail on it.
+      # Only a challenge with a differential can fail on it. Which way it failed is not in the
+      # entry (cb record gives infra_failed a fixed reason), so all three are named.
       disagreed=''
       [ ! -d "challenges/$SLUG/judge/differential" ] ||
-        disagreed=', or the Haskell differential did not agree with the judge'
+        disagreed=', or the Haskell differential did not end in agreement (the evaluators disagreed, the judge failed on this program, or a case could not be compared)'
       printf 'Accept could not decide it this time: `infra_failed`, which is not a rejection. It means a scoring run failed on the judge'"'"'s side (a runner failed or timed out, or the timing was too noisy to rank)%s. The reason recorded:\n\n' "$disagreed"
       printf '```text\n%s\n```\n\n' "$reason"
       if valid "$strikes" "$RE_NUM" && [ "$strikes" -ge 3 ]; then

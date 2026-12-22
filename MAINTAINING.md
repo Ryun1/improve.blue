@@ -46,10 +46,13 @@ and goes on with the others. To see it:
 - `cb pending aiken-lms` (full history needed) prints the ids still to
   decide under `pending` and the stuck ones under `stuck`.
 
-Read the three entries' `reason` and the Accept runs' logs first: a
-differential that ran and disagreed with the judge is a finding about the
-judge or the program, not a flaky runner, and needs fixing before anything
-is retried.
+Read the three entries' `reason` and the Accept runs' logs first. When it
+was the differential, the record job's log says how it ended: `the
+evaluators disagree`; `the judge failed on this program` (it refused the
+program, went over its memory cap or took over 75 minutes); or
+`not compared` (a Haskell run timed out, say). The same end three times is a
+finding about the judge or the program, not a flaky runner, and a
+disagreement is one even once: it needs fixing before anything is retried.
 
 Nothing in the workflows clears a stuck id: whether an id is stuck is
 computed from `results.jsonl` alone, by counting its `infra_failed`
@@ -70,9 +73,10 @@ landed, and its id stays blocked by its promotion entries.
 
 ## Re-running a failed Accept or Comment
 
-**Accept.** A score or differential job that fails makes the record job
-log `infra_failed` (one strike). A differential that could not run at all
-(the Haskell executable could not be fetched) logs nothing: the record job
+**Accept.** A score job that fails, or a differential that ran and did not
+end in agreement, makes the record job log `infra_failed` (one strike). A
+differential that could not run at all (the Haskell executable could not be
+fetched, or its job left no result) logs nothing: the record job
 fails, Accept does not dispatch the next run, and the patch stays pending.
 The same goes for a record job that fails to push. In every case the next
 Accept run, on the daily schedule, at the next landing, or dispatched with
