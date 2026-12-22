@@ -1060,11 +1060,13 @@ The cache is trusted on its key alone: a file planted at
 `<cache>/<key>/bin/verify` is the judge from then on. In a challenge's
 scoring workflows, set `CB_UPLC_CACHE` to a directory under `$RUNNER_TEMP`
 and never restore it from `actions/cache`. `$RUNNER_TEMP` is emptied after
-every job, so each scoring job builds its own judge from the checked-out
-source; a cache restored from `actions/cache`, or one in a home directory
-that a self-hosted or shared runner keeps between jobs, can be written by
-any job that can write that cache, including one running a fork's pull
-request, and its key is computable from public sources.
+every job, so each scoring job starts without a judge. It uses the archive
+that `judges.pin` pins by sha256 when that archive's key is the one
+`setup.sh` computes from the checked-out source, and builds its own judge
+from that source otherwise. A cache restored from `actions/cache`, or one in
+a home directory that a self-hosted or shared runner keeps between jobs, can
+be written by any job that can write that cache, including one running a
+fork's pull request, and its key is computable from public sources.
 
 These are the UPLC kit's own measurements, of the kit's toy judge, not of
 this challenge's (which adds the Falcon generator's crates); this challenge's

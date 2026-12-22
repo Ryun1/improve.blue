@@ -1,0 +1,30 @@
+# Builds one challenge's judge from main and keeps it as an artifact. Nothing is published here:
+# a maintainer's scripts/dev/publish-judge.sh makes the release and pins its sha256 in judges.pin.
+# The image must be the one that scores (submission.yml, accept.yml): a prebuilt judge that cannot
+# run there would not fall back to a build.
+name: Judges
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: challenges/<slug>
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: scripts/ci/build-judge.sh
+        env:
+          SLUG: ${{ inputs.slug }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: judge
+          path: judge-out/
+          if-no-files-found: error

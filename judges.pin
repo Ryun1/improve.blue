@@ -3,5 +3,5 @@
 # <key> is the source key that challenges/<slug>/setup.sh prints as "judge"; <sha256> is that of
 # the release asset judge-<slug>-<key>.tar.gz (release judge-<slug>-<key>). scripts/ci/get-judge.sh
 # checks it before a scoring job uses the archive. A challenge with no line, or whose sources now
-# have another key, builds its judge from source: slower, never wrong. Review every change here
-# as you would a change to the judge.
+# have another key, builds its judge from source: slower, never wrong. scripts/dev/publish-judge.sh
+# writes these lines (MAINTAINING.md, "Prebuilt judges"); review each as a change to the judge.

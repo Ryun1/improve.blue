@@ -24,8 +24,6 @@ here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 RELEASES=https://github.com/Ryun1/improve.blue/releases/download
 MAX_BYTES=67108864 # 64 MiB
-RE_KEY='^[0-9a-f]{16}$'
-RE_HASH='^[0-9a-f]{64}$'
 RE_MEMBER='^bin/([A-Za-z0-9._-]+/?)*$'
 
 [ $# = 1 ] || die "usage: get-judge.sh SLUG"
@@ -70,15 +68,6 @@ read_pin() {
     key=$k
     expected=$h
   done <"$1"
-}
-
-# sha256_of <file>: prints it (shasum comes with perl, sha256sum with coreutils).
-sha256_of() {
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 <"$1" | cut -c1-64
-  else
-    sha256sum <"$1" | cut -c1-64
-  fi
 }
 
 platform=${JUDGES_PLATFORM:-$(uname -s) $(uname -m)}

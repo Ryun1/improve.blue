@@ -1009,6 +1009,193 @@ test_get_judge_reads_the_repository_pin() {
   expect "no judge pinned for toy" has log '^::notice::.*pins no judge for toy'
 }
 
+# ---------------------------------------------------------------- build-judge.sh
+
+# judge_source: challenges/toy/setup.sh, which "builds" a judge into $CB_UPLC_CACHE/$K1 as a real
+# one does: files dated $BUILT, one JSON object on stdout ($SAYS replaces it), the rest on stderr.
+judge_source() {
+  mkdir -p challenges/toy tmp
+  cat >challenges/toy/setup.sh <<EOF
+#!/bin/sh
+echo "compiling" >&2
+d=\$CB_UPLC_CACHE/$K1
+mkdir -p "\$d/bin/ref"
+echo verify >"\$d/bin/verify"
+echo gcc >"\$d/bin/ref/gcc"
+chmod 755 "\$d/bin/verify" "\$d/bin/ref/gcc"
+touch -t "\${BUILT:-202601010000}" "\$d/bin/verify"
+[ -n "\${SAYS+set}" ] || SAYS='{"ok": true, "judge": "$K1", "cached": false, "secs": 1}'
+printf '%s\n' "\$SAYS"
+EOF
+  chmod 755 challenges/toy/setup.sh
+}
+# build_judge: build-judge.sh for toy, its output in ./log.
+build_judge() { SLUG=toy TMPDIR=$PWD/tmp "$CI/build-judge.sh" >log 2>&1; }
+
+test_build_judge_packs_the_cache_entry() {
+  local a=judge-out/judge-toy-$K1.tar.gz sum says rc
+  judge_source
+  # A cache and a pin that are there already are not used: it always builds.
+  judge_release "$K1"
+  get_judge
+  build_judge || { cat log && return 1; }
+  expect "only the archive" test "$(ls -A judge-out)" = "judge-toy-$K1.tar.gz"
+  expect "its members" test "$(tar -tzf "$a" | LC_ALL=C sort | tr '\n' ' ')" = 'bin/ bin/ref/ bin/ref/gcc bin/verify '
+  sum=$(shasum -a 256 <"$a" | cut -c1-64)
+  expect "prints the key and the sha256" has log "$K1.*$sum"
+  expect "this build's bytes" test "$(tar -xzOf "$a" bin/verify)" = verify
+  expect "no temporary files left" nothing_in tmp
+  case $(tar --version) in
+    *'GNU tar'*)
+      BUILT=202602020000 build_judge
+      expect "the same bytes from another build" test "$(shasum -a 256 <"$a" | cut -c1-64)" = "$sum"
+      ;;
+  esac
+  mv judge-out first
+  for says in '{"ok": false, "detail": "x"}' "{\"ok\": true, \"judge\": \"$K1\", \"cached\": true}" \
+    '{"ok": true, "judge": "../../x", "cached": false}' "{\"ok\": true, \"judge\": \"$K2\", \"cached\": false}" \
+    "{\"ok\": \"true\", \"judge\": \"$K1\", \"cached\": false}" 'not json' ''; do
+    rc=0
+    SAYS=$says build_judge || rc=$?
+    expect "'$says' dies (got $rc)" test "$rc" = 1
+    expect "'$says': an error line" has log '^::error::'
+    expect "'$says': no archive" nothing_in judge-out
+  done
+  printf '#!/bin/sh\nexit 1\n' >challenges/toy/setup.sh
+  rc=0
+  build_judge || rc=$?
+  expect "a failed setup.sh dies (got $rc)" test "$rc" = 1
+  rc=0
+  SLUG=../toy "$CI/build-judge.sh" >log 2>&1 || rc=$?
+  expect "a bad slug dies (got $rc)" test "$rc" = 1
+}
+
+test_built_judge_round_trips() {
+  judge_source
+  build_judge
+  mv judge-out rel
+  pin_judge "$K1"
+  export JUDGES_PIN=$PWD/judges.pin JUDGES_URL_BASE=file://$PWD/rel JUDGES_PLATFORM='Linux x86_64'
+  export CB_UPLC_CACHE=$PWD/uplc
+  get_judge
+  expect "get-judge.sh accepts it" test -x "uplc/$K1/bin/verify"
+  expect "with what was built" test "$(cat "uplc/$K1/bin/ref/gcc")" = gcc
+}
+
+# ---------------------------------------------------------------- publish-judge.sh
+
+# judges_run: what GitHub holds after Judges run 77 for toy (run-77.json and artifact-77/ in the
+# stub), and ./judges.pin, which pins toy's previous judge between two others.
+judges_run() {
+  stub_dir
+  mkdir -p stub/artifact-77 tmp pack/bin
+  printf '#!/bin/sh\necho ran >"%s/ran"\n' "$PWD" >pack/bin/verify
+  chmod 755 pack/bin/verify
+  jq -n --arg sha "$A" '{id: 77, name: "Judges", path: ".github/workflows/judges.yml", head_branch: "main",
+    event: "workflow_dispatch", status: "completed", conclusion: "success", head_sha: $sha}' >stub/run-77.json
+  judge_artifact bin
+  printf '# a comment\naiken %s %064d\ntoy %s %064d\n\n# another\ntoy-2 %s %064d\n' "$K2" 1 "$K2" 2 "$K2" 3 >judges.pin
+  cp judges.pin pin.before
+}
+# judge_artifact <member>...: run 77's artifact is an archive of these members of ./pack.
+judge_artifact() {
+  pack_judge "$K1" "$@"
+  mv "rel/judge-toy-$K1.tar.gz" stub/artifact-77/
+}
+publish() { TMPDIR=$PWD/tmp JUDGES_PIN=$PWD/judges.pin "$ROOT/scripts/dev/publish-judge.sh" "$@" >log 2>&1; }
+# refused <what> <text>: publish toy 77 exits 1 saying <text>, makes no release and leaves the pin.
+refused() {
+  local rc=0
+  publish toy 77 || rc=$?
+  expect "$1: exit 1 (got $rc)" test "$rc" = 1
+  expect "$1: says '$2', got: $(cat log)" has log "$2"
+  expect "$1: no release" hasnt stub/gh.log '^gh release'
+  expect "$1: the pin is unchanged" cmp pin.before judges.pin
+}
+
+test_publish_judge_pins_after_the_release() {
+  local sum t=judge-toy-$K1
+  judges_run
+  publish toy 77 || { cat log && return 1; }
+  sum=$(shasum -a 256 <"stub/artifact-77/$t.tar.gz" | cut -c1-64)
+  expect "the release: tag, target, not latest" has stub/gh.log \
+    "^gh release create $t .*/$t.tar.gz --repo Ryun1/improve.blue --target $A --latest=false --title "
+  expect "with the artifact's bytes" cmp "stub/artifact-77/$t.tar.gz" "stub/release-$t/$t.tar.gz"
+  sed "s/^toy .*/toy $K1 $sum/" pin.before >want
+  expect "only toy's line changed" cmp want judges.pin
+  expect "nothing from the archive ran" test ! -e ran
+  expect "no temporary files left" nothing_in tmp
+  expect "nor next to the pin" test -z "$(find . -name 'judges.pin.*')"
+  # A challenge with no line yet: appended.
+  mv stub/release-$t elsewhere
+  grep -v '^toy ' pin.before >judges.pin
+  cp judges.pin want
+  echo "toy $K1 $sum" >>want
+  publish toy 77
+  expect "a new line is appended" cmp want judges.pin
+}
+
+test_publish_judge_refuses_other_runs() {
+  local e
+  judges_run
+  cp stub/run-77.json run.json
+  for e in '.head_branch = "x"' '.event = "push"' '.path = ".github/workflows/ci.yml"' '.conclusion = "failure"' \
+    '.conclusion = null' '.head_sha = "abc"' '.head_sha = null' '.head_branch = "main\nmain"' '.path = ""'; do
+    jq "$e" run.json >stub/run-77.json
+    refused "$e" '^publish-judge.sh: run 77'
+    expect "$e: nothing downloaded" hasnt stub/gh.log '^gh run download'
+  done
+  mv stub/run-77.json elsewhere
+  refused "no such run" 'could not read run 77'
+}
+
+test_publish_judge_refuses_other_artifacts() {
+  local a=stub/artifact-77 t=judge-toy-$K1.tar.gz
+  judges_run
+  mkdir pack/other
+  echo x >pack/other/x
+  cp "$a/$t" good.tar.gz
+  cp good.tar.gz "$a/judge-toy-$K2.tar.gz"
+  refused "two archives" 'exactly one file'
+  mv "$a/judge-toy-$K2.tar.gz" "$a/.hidden"
+  refused "a hidden file" 'exactly one file'
+  mv "$a/.hidden" "$a/$t" && mv "$a/$t" "$a/judge-toy-2-$K1.tar.gz"
+  refused "another challenge's" 'not named'
+  mv "$a/judge-toy-2-$K1.tar.gz" "$a/judge-toy-XYZ.tar.gz"
+  refused "a bad key" 'not named'
+  mv "$a/judge-toy-XYZ.tar.gz" elsewhere
+  refused "none" 'exactly one file'
+  judge_artifact bin other/x
+  refused "a member outside bin/" 'outside bin/'
+  mv good.tar.gz "$a/$t"
+  echo garbage >>judges.pin
+  cp judges.pin pin.before
+  refused "a malformed pin" 'judges.pin is malformed'
+}
+
+test_publish_judge_stops_if_the_release_exists() {
+  local rc=0
+  judges_run
+  mkdir "stub/release-judge-toy-$K1"
+  publish toy 77 || rc=$?
+  expect "exit 1 (got $rc)" test "$rc" = 1
+  expect "says so" has log "could not create release judge-toy-$K1"
+  expect "the pin is unchanged" cmp pin.before judges.pin
+}
+
+test_publish_judge_refuses_bad_arguments() {
+  local args rc
+  judges_run
+  for args in '' 'toy' 'Toy 77' '../toy 77' 'toy x' 'toy 77 x' 'toy -1'; do
+    # shellcheck disable=SC2086 # split on purpose
+    rc=0
+    publish $args || rc=$?
+    expect "'$args': exit 1 (got $rc)" test "$rc" = 1
+    expect "'$args': says why" has log '^publish-judge.sh: \(usage\|malformed\)'
+  done
+  expect "gh never ran" test ! -e stub/gh.log
+}
+
 # ---------------------------------------------------------------- land.sh
 
 # land_repo: origin with PR 5 adding challenges/toy/submissions/alice-x.patch; ./job is the
@@ -2208,6 +2395,7 @@ test_log_clean_models_the_runner() {
   done
   # Ours, whole, at the start of the line, with variables filled in: clean.
   printf '%s\n' "::error::the PR's base branch is not main" \
+    "::notice::get-judge.sh: judges.pin pins no judge for toy" \
     "::notice::PR #5 at $A by alice (7); the Submission run's conclusion: success" \
     "    | ::error::pwned (indented by a pipe: no command)" \
     "text ::set-output name=ok::true" >log.txt
