@@ -8,7 +8,6 @@
 // `aria-hidden`: it is decoration only.
 import { concat, EMPTY, el, text, type Html } from "./html.ts";
 import { rustFixed } from "./rustfmt.ts";
-import { rustTrimEnd } from "./text.ts";
 
 /** How `mesh` draws its triangles: `wire` is outlines with a dot on about 1 in 7 inner vertices;
  * `fill` is facets, each with a class `f0`…`f5` (two tones per third of the height). */
@@ -250,26 +249,16 @@ export function shield(sd: bigint): Html {
 }
 
 /** A terminal window, `figure.term`: a title bar (three dots and `title`), then `lines` in a
- * `<pre>`, each `[class, text]` (an empty class: bare text). With `typed`, line *i* (from 1; at
- * most 8) is `span.ln.ln{i}`, which `style.css` shows one after another, and a blinking
- * `span.cursor` follows the last; without, the lines are joined by newlines. Each typed line
- * ends in a newline inside its span, so copied text, the page without CSS and a screen reader
- * keep the lines apart.
+ * `<pre>`, each `[class, text]` (an empty class: bare text), joined by newlines.
  *
  * `title` and the lines are site-authored text, escaped with `text`: participant text (a login,
  * a summary) must go through `untrusted` first and is not for this window as it is. */
-export function term(title: string, lines: readonly (readonly [string, string])[], typed: boolean): Html {
-  if (typed && lines.length > 8) throw new Error("term: a typed window has at most 8 lines");
+export function term(title: string, lines: readonly (readonly [string, string])[]): Html {
   const pre: Html[] = [];
   lines.forEach(([cls, line], i) => {
-    if (typed) {
-      pre.push(el("span", [["class", rustTrimEnd(`ln ln${i + 1} ${cls}`)]], text(`${line}\n`)));
-    } else {
-      if (i > 0) pre.push(text("\n"));
-      pre.push(cls === "" ? text(line) : el("span", [["class", cls]], text(line)));
-    }
+    if (i > 0) pre.push(text("\n"));
+    pre.push(cls === "" ? text(line) : el("span", [["class", cls]], text(line)));
   });
-  if (typed) pre.push(el("span", [["class", "cursor"]], EMPTY));
   const dot = (): Html => el("i", [], EMPTY);
   const bar = el("div", [["class", "bar"]], concat([dot(), dot(), dot(), el("span", [], text(title))]));
   return el("figure", [["class", "term"]], concat([bar, el("pre", [["tabindex", "0"]], concat(pre))]));

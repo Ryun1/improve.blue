@@ -19,17 +19,16 @@ import { rustTrim, splitWhitespace } from "./text.ts";
 export type ChartSize = "wide" | "narrow";
 
 /** One point: seconds since 1970, value, its `<title>`, and whether the value is only a PR claim
- * (patch mode: a submission whose newest scored entry was not measured on main). `by` is who made
+ * (a submission whose newest scored entry was not measured on main). `by` is who made
  * it (a login), for the avatar drawn at it; empty for the baseline. */
 type Pt = { t: number; v: number; title: string; claim: boolean; by: string };
 
 type Series = {
   /** The baseline first, then each record (`promoted`), in time order. */
   records: Pt[];
-  /** Patch mode: the newest scored entry of each submission (id, else commit) that never became
-   * the record. In place: each scored promotion-stage entry that is not a record. */
+  /** The newest scored entry of each submission (id, else commit) that never became the record. */
   tries: Pt[];
-  /** `rejected` entries, PR-stage (patch mode) or promotion-stage (in place): [time, title]. */
+  /** Pull requests that failed their checks: [time, title]. */
   fails: [number, string][];
   toBeat: number | null;
   /** End of the time axis: `generated_at` (open), else the newest point. */
@@ -40,8 +39,6 @@ type Series = {
  * value claimed at the pull request: such a point is drawn as a dashed hollow dot (`pt-claim`),
  * and its tooltip says "(claim, not measured on main)". */
 export const CLAIM_NOTE = "A dashed dot is a value claimed at the pull request, not measured on main.";
-
-const isPatch = (c: Json): boolean => get(c, "submission_mode") === "patch";
 
 /** `valueText` with U+2212 for minus, as the page prints numbers. */
 const vt = (c: Json, v: number | null): string => minus(valueText(c, v));
@@ -103,7 +100,6 @@ function series(c: Json, generatedAt: string): Series | null {
   const records: Pt[] = [];
   const triesK: [string, Pt][] = [];
   const fails: [number, string][] = [];
-  const patch = isPatch(c);
   const promoted = attempts.filter((a) => get(a, "status") === "promoted").map(keyOf).filter((k) => k !== "");
   // Attempts are newest first: the first scored entry of an id is its newest.
   attempts.forEach((a, idx) => {
@@ -116,7 +112,7 @@ function series(c: Json, generatedAt: string): Series | null {
     const by = strOf(get(a, "by"));
     if (status === "promoted") {
       if (v !== null) records.push({ t, v, title: pointTitle(c, word, v, a), claim: false, by });
-    } else if ((status === "valid_claim_better" || status === "valid_not_promoted") && patch) {
+    } else if (status === "valid_claim_better" || status === "valid_not_promoted") {
       const key = keyOf(a);
       if (v === null) return;
       if (promoted.includes(key) || (key !== "" && triesK.some(([k]) => k === key))) return;
@@ -127,15 +123,8 @@ function series(c: Json, generatedAt: string): Series | null {
           : attempts.slice(0, idx).find((b) => keyOf(b) === key && get(b, "stage") === "promotion");
       const w = later !== undefined ? outcome("promotion", strOf(get(later, "status")))[1] : word;
       triesK.push([key, { t, v, title: pointTitle(c, w, v, a), claim: stage !== "promotion", by }]);
-    } else if (status === "rejected" && (stage === "promotion") !== patch) {
-      // Patch mode: failed PR checks; in place: rejections on main.
+    } else if (status === "rejected" && stage !== "promotion") {
       fails.push([t, pointTitle(c, word, null, a)]);
-    } else if (status === "rejected" || status === "infra_failed") {
-      // not drawn
-    } else if (!patch && stage === "promotion") {
-      // In place: every other scored decision on main (e.g. a merge that did not clear the bar
-      // and was reverted), one dot per entry: its main commit is its own.
-      if (v !== null) triesK.push(["", { t, v, title: pointTitle(c, word, v, a), claim: false, by }]);
     }
   });
   const times: number[] = [...records.map((p) => p.t), ...triesK.map(([, p]) => p.t), ...fails.map((f) => f[0])];
@@ -370,11 +359,8 @@ export function summary(c: Json): string | null {
   const better = get(c, "direction") === "maximise" ? "higher" : "lower";
   const n = records === 1 ? "1 record" : `${records} records`;
   s += `. ${n} since the baseline; ${better} is better, drawn down.`;
-  if (!isPatch(c)) s += " PR checks are not shown: only decisions on main.";
-  else {
-    const sr = series(c, "");
-    if (sr !== null && sr.tries.some((p) => p.claim)) s += " " + CLAIM_NOTE;
-  }
+  const sr = series(c, "");
+  if (sr !== null && sr.tries.some((p) => p.claim)) s += " " + CLAIM_NOTE;
   return s;
 }
 
@@ -637,7 +623,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
       const xx = x(t);
       g.push(line("", xx, xx, bottom + 26, bottom + 38, el("title", [], untrustedPlain(title))));
     }
-    g.push(labelAt("", l, h - 6, "start", isPatch(c) ? "failed checks" : "rejected on main"));
+    g.push(labelAt("", l, h - 6, "start", "failed checks"));
     body.push(el("g", [["class", "fails"]], concat(g)));
   }
 

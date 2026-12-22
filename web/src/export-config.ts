@@ -4,9 +4,9 @@
 
 import { parseToml } from "./toml.ts";
 
-export type ExportConfig = { files: string[]; notices: string[] };
+type ExportConfig = { files: string[]; notices: string[] };
 
-export const RAW_EXTENSIONS = [".hex", ".flat", ".c", ".h", ".ak", ".txt"];
+const RAW_EXTENSIONS = [".hex", ".flat", ".c", ".h", ".ak", ".txt"];
 const MAX_FILES = 8;
 const MAX_NOTICES = 4;
 

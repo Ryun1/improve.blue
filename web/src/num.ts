@@ -1,6 +1,5 @@
 // Number formatting shared by the pages and the agent briefs (cb 0.6.3 pages/num.rs). Every Rust
 // `format!` goes through rustDisplay/rustFixed/rustExp, never `String(n)` or `toFixed`.
-import { type Html, text } from "./html.ts";
 import { arr, asF64, asU64, finite, get, type Json } from "./json.ts";
 import { rustDisplay, rustExp, rustFixed } from "./rustfmt.ts";
 
@@ -196,7 +195,7 @@ export function stepFrac(bips: number): number {
 }
 
 /** pipeline::unpaired_bar: the bar an unpaired value must clear against `rec` with step `m`. */
-export function unpairedBar(rec: number, m: number, maximise: boolean): [number, boolean] | null {
+function unpairedBar(rec: number, m: number, maximise: boolean): [number, boolean] | null {
   const t = maximise ? rec * (1 + m) : rec * (1 - m);
   if (!Number.isFinite(rec) || !Number.isFinite(t)) return null;
   const past = maximise ? t > rec : t < rec;
@@ -233,7 +232,7 @@ export function ratioNeeded(maximise: boolean, bips: number): string {
 }
 
 /** Whether the challenge's promotions are decided against the record on the same samples. */
-export function pairedPromotions(c: Json): boolean {
+function pairedPromotions(c: Json): boolean {
   const e = arr(get(c, "attempts")).find((e) => {
     const st = get(e, "status");
     return get(e, "stage") === "promotion" && (st === "promoted" || st === "valid_not_promoted");
@@ -272,7 +271,7 @@ export function targetText(c: Json): string | null {
 }
 
 /** `targetText` for the bar `[t, strict]`; null when `t` is not finite. */
-export function barText(c: Json, [t, strict]: [number, boolean]): string | null {
+function barText(c: Json, [t, strict]: [number, boolean]): string | null {
   if (!Number.isFinite(t)) return null;
   const maxi = get(c, "direction") === "maximise";
   const op = maxi ? (strict ? ">" : "≥") : strict ? "<" : "≤";
@@ -295,27 +294,6 @@ export function changeText(v: number, base: number, higherBetter: boolean): stri
   const d = Math.abs(p) < 1e6 ? fixed(Math.abs(p), 2) : rustExp(Math.abs(p), 2);
   const sign = /^[0.]*$/.test(d) ? "±" : p > 0 ? "+" : "−";
   return `${sign}${d}%`;
-}
-
-/** A measured value (`runs[].metrics`), as the rules in num.rs say. */
-export function measureText(v: number): string {
-  if (!Number.isFinite(v)) return "–";
-  const a = Math.abs(v);
-  if (a !== 0 && !(a >= SCI_LOW && a < SCI_HIGH)) return minus(rustExp(v, 3));
-  if (a >= 1e6) return minus(grouped(v));
-  const d = a > 0 && a < 1 ? clamp(4 - Math.floor(Math.log10(a)), 4, 13) : 4;
-  const s = render(v, { k: "sig", d });
-  const sign = s.startsWith("-") ? "-" : "";
-  const rest = s.slice(sign.length);
-  const dot = rest.indexOf(".");
-  const whole = dot < 0 ? rest : rest.slice(0, dot);
-  const frac = dot < 0 ? "" : rest.slice(dot);
-  return minus(`${sign}${groupDigits(whole)}${frac}`);
-}
-
-/** `measureText` for a page, as text. */
-export function measureHtml(v: number): Html {
-  return text(measureText(v));
 }
 
 /** A printed number with U+2212 for each ASCII minus. */
@@ -352,23 +330,6 @@ export function outcome(stage: string, status: string): [string, string, string]
     default:
       return ["?", "Unrecognised", "plain"];
   }
-}
-
-/** Whether `attempts[i]` of `c` is the current record. */
-export function holdsRecord(c: Json, i: number): boolean {
-  const promoted = (e: Json): boolean => get(e, "stage") === "promotion" && get(e, "status") === "promoted";
-  const attempts = arr(get(c, "attempts"));
-  const e = attempts[i];
-  if (e === undefined) return false;
-  const at = get(c, "record", "at");
-  return (
-    promoted(e) &&
-    !recordIsBaseline(c) &&
-    typeof at === "string" &&
-    at !== "" &&
-    get(e, "at") === at &&
-    !attempts.slice(0, i).some(promoted)
-  );
 }
 
 /** Whether the challenge's standing value is its baseline, not a record someone holds. */

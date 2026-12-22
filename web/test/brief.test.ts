@@ -1,5 +1,5 @@
 // Ported from brief.rs's tests. The repository-level cases there (fixture writes) are covered
-// by the parity gate; these call the brief functions directly.
+// by the golden pages; these call the brief functions directly.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseSiteToml, type SiteConfig } from "../src/config.ts";

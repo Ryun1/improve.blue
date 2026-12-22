@@ -58,13 +58,6 @@ export function standing(c: Json): number | null {
   return finite(get(c, "record", "value")) ?? finite(get(c, "baseline", "value"));
 }
 
-/** `<span class="out out-<class>"><span aria-hidden="true">glyph</span> word</span>` for one
- * `[glyph, word, class]` of `outcome`. */
-export function badge([glyph, word, cls]: readonly [string, string, string]): Html {
-  const body = concat([el("span", [["aria-hidden", "true"]], text(glyph)), text(" "), text(word)]);
-  return el("span", [["class", `out out-${cls}`]], body);
-}
-
 /** `<time datetime="…Z">2026-12-04 13:00 UTC</time>` for an ISO time, else the text as it is (a
  * dash when empty). */
 export function timeHtml(at: string): Html {

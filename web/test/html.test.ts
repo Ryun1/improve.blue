@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   a, aAttrs, accentCss, avatar, blankIcon, caption, concat, cspMeta, droppedAttrs, droppedSoFar, el, EMPTY,
   faviconSvg, Href, htmlStr, ident, isEmpty, isIdent, lit, link, Repo, scan, script, stackCell, stackCol, stackRow,
-  stackRowHead, stackTable, svgAvatar, tableWrap, text, untrusted, untrustedPlain, visible, wrappedTable,
+  stackRowHead, stackTable, svgAvatar, text, untrusted, untrustedPlain, visible,
 } from "../src/html.ts";
 import type { Html } from "../src/html.ts";
 import { isInvisible } from "../src/text.ts";
@@ -627,15 +627,6 @@ test("absolute links need a plain http base", () => {
 test("tables", () => {
   assert.equal(s(caption(text("C"), true)), "<caption>C</caption>");
   assert.equal(s(caption(text("C"), false)), '<caption class="vh">C</caption>');
-  const wrapped = s(tableWrap("Attempts", lit("<table></table>")));
-  assert.equal(
-    wrapped,
-    '<div class="table-wrap" tabindex="0" role="region" aria-label="Attempts, scrolls sideways"><table></table></div>',
-  );
-  assert.equal(
-    s(wrappedTable("grid", "Scores", lit("<tbody></tbody>"))),
-    '<div class="table-wrap" tabindex="0" role="region" aria-label="Scores, scrolls sideways"><table class="grid"><caption class="vh">Scores</caption><tbody></tbody></table></div>',
-  );
   const t = stackTable(
     "runs",
     caption(text("Runs"), true),

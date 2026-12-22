@@ -1,5 +1,5 @@
 // Ports of cb 0.6.3 pages/join.rs's tests (on an in-test config; the fixture site is checked
-// byte-for-byte by scripts/test/web-parity.sh).
+// byte-for-byte by web/test/golden.test.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadSiteConfig } from "../src/config.ts";

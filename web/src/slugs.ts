@@ -3,7 +3,7 @@
 import { arr, get, strOf, type Json } from "./json.ts";
 
 /** Top-level names the site writes itself: a challenge with one of these slugs gets no page. */
-export const RESERVED = ["assets", "feeds", "diffs", "people", "how", "join"];
+const RESERVED = ["assets", "feeds", "diffs", "people", "how", "join"];
 
 /** challenge.rs `is_slug`. */
 export function isSlug(s: string): boolean {
