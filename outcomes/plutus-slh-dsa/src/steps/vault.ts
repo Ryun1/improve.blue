@@ -59,7 +59,7 @@ export async function vault(env: Env): Promise<void> {
   );
 
   const lockTx = load().steps.find((s) => s.step === 'vault:lock')!.txHash;
-  const locked = (await env.chain.utxosAt(address)).filter((u) => toHex(u.ref.txId) === lockTx && u.out.datum !== undefined && dataEquals(u.out.datum, pkDatum(env)));
+  const locked = (await env.chain.utxosAt(address, lockTx)).filter((u) => toHex(u.ref.txId) === lockTx && u.out.datum !== undefined && dataEquals(u.out.datum, pkDatum(env)));
   const [first, second] = [0, 1].map((i) => locked.find((u) => u.ref.index === i));
   const setting: VaultSetting = { operator: env.operator, script, ref, collateral, validToSlot };
   const spend = (u: Utxo, fee: bigint, units: Units[], redeemerFor: (outputs: TxOut[]) => Uint8Array, outputs?: TxOut[]): Plan =>
