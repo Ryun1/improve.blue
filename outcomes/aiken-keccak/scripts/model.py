@@ -83,9 +83,8 @@ def sponge(msg, rate, domain, n):
     p[-1] |= 0x80
     lanes = [0] * 25
     for off in range(0, len(p), rate):
-        for i in range(rate // 8):
-            lanes[i] ^= int.from_bytes(p[off + 8 * i:off + 8 * i + 8], "little")
-        lanes = keccak_f(lanes)
+        block = state_to_lanes(p[off:off + rate].ljust(200, b"\x00"))
+        lanes = keccak_f([l ^ m for l, m in zip(lanes, block)])
     out = b""
     while True:
         out += lanes_to_state(lanes)[:rate]

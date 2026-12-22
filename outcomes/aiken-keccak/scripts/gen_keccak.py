@@ -253,6 +253,8 @@ fn absorb(msg: ByteArray, rate: Int, domain: Int) -> ByteArray {{
 }}
 
 /// The first n bytes (n <= rate) of the FIPS 202 state, from the internal state.
+/// Fails on a negative n: `integer_to_bytearray` refuses that width. So `sponge`,
+/// `shake128` and `shake256` refuse a negative length without a check of their own.
 fn take(s: ByteArray, n: Int) -> ByteArray {{
   builtin.integer_to_bytearray(
     False,
@@ -277,8 +279,12 @@ fn squeeze_bytes(s: ByteArray, rate: Int, n: Int) -> ByteArray {{
 /// `rate` in bytes (1 to 199) and `domain` the byte that holds the domain
 /// separation bits and the first padding bit, below 0x80: 0x06 for SHA-3, 0x1f
 /// for SHAKE, 0x04 for cSHAKE, 0x01 for the original Keccak (Ethereum's
-/// Keccak-256 is `sponge(msg, 136, 0x01, 32)`).
+/// Keccak-256 is `sponge(msg, 136, 0x01, 32)`). Fails on a rate or a domain
+/// outside those bounds, and on a negative n.
 pub fn sponge(msg: ByteArray, rate: Int, domain: Int, n: Int) -> ByteArray {{
+  // A rate of 200 leaves no capacity, and a longer block does not fit the state. A
+  // domain of 0 has no padding bit, and one of 0x80 or more takes the last one's place.
+  expect 0 < rate && rate < 200 && 0 < domain && domain < 0x80
   squeeze_bytes(absorb(msg, rate, domain), rate, n)
 }}
 
@@ -303,12 +309,14 @@ pub fn sha3_512(msg: ByteArray) -> ByteArray {{
   take(absorb(msg, 72, 0x06), 64)
 }}
 
-/// SHAKE128(msg, 8 n): n bytes of output (FIPS 202 section 6.2).
+/// SHAKE128(msg, 8 n): n bytes of output (FIPS 202 section 6.2). Fails on a
+/// negative n.
 pub fn shake128(msg: ByteArray, n: Int) -> ByteArray {{
   squeeze_bytes(absorb(msg, 168, 0x1f), 168, n)
 }}
 
-/// SHAKE256(msg, 8 n): n bytes of output (FIPS 202 section 6.2).
+/// SHAKE256(msg, 8 n): n bytes of output (FIPS 202 section 6.2). Fails on a
+/// negative n.
 pub fn shake256(msg: ByteArray, n: Int) -> ByteArray {{
   squeeze_bytes(absorb(msg, 136, 0x1f), 136, n)
 }}
@@ -338,11 +346,14 @@ pub fn shake256_absorb(msg: ByteArray) -> Xof {{
   xof(msg, 136)
 }}
 
-/// The next n bytes of output, and the context that follows them.
+/// The next n bytes of output, and the context that follows them. Fails on a
+/// negative n.
 pub fn squeeze(ctx: Xof, n: Int) -> (Xof, ByteArray) {{
   let Xof {{ state, out, rate }} = ctx
   let have = builtin.length_of_bytearray(out)
   if have >= n {{
+    // here, and not first, so that it runs once however many blocks the output takes
+    expect n >= 0
     (
       Xof {{ state, out: builtin.slice_bytearray(n, have - n, out), rate }},
       builtin.slice_bytearray(0, n, out),
