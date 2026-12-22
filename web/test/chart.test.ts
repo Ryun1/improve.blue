@@ -297,6 +297,57 @@ test("faces and labels stay off the edges", () => {
   }
 });
 
+/** Each `<text>` of an svg: its words and the box they take, at the size style.css sets and a
+ * width between the site's fonts' (measured in a browser: up to 0.53 em a character). */
+function textBoxes(svg: string): [string, number, number, number, number][] {
+  const em = svg.includes("chart-wide") ? 10 : 12;
+  return [...svg.matchAll(/<text(?: class="[^"]*")? x="([^"]*)" y="([^"]*)" text-anchor="([a-z]*)">([^<]*)</g)].map((m) => {
+    const [x, y, wide] = [Number(m[1]), Number(m[2]), [...m[4]!].length * 0.55 * em];
+    const left = m[3] === "end" ? x - wide : m[3] === "middle" ? x - wide / 2 : x;
+    return [m[4]!, left, y - 0.95 * em, left + wide, y + 0.25 * em];
+  });
+}
+function overlaps(svg: string): string[] {
+  const t = textBoxes(svg);
+  assert.ok(t.length > 4 && t.length === count(svg, "<text"), "every text is read");
+  return t.flatMap((a, i) => t.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => `${a[0]} / ${b[0]}`));
+}
+
+test("no two labels overlap, at either size", () => {
+  // plutus-slh-dsa on 2026-12-22: the baseline at the top beside a reference point, faces under
+  // the bar.
+  const slh = ch("maximise", 1.0, 23.7136, [
+    baseEntry(1.0),
+    ...([[1.0, "a"], [21.6, "b"], [22.1, "c"], [22.9, "d"], [23.4788, "e"]] as const).map(([v, id], i) => att(`2026-12-0${4 + i}T0${i}:00:00Z`, "promotion", "promoted", v, id)),
+  ]);
+  slh["cost"] = { unit: "lovelace", per: "check", was: 7645000, now: 325000 };
+  slh["targets"] = [{ label: "One transaction", comparable: "comparable", value: 4.49 }];
+  for (const svg of check(slh)) {
+    assert.deepEqual(overlaps(svg), []);
+    assert.ok(svg.includes(">Baseline 1.0000<") && svg.includes(">Record 23.4788<") && svg.includes(">bar ≥ 23.7136<"), svg);
+  }
+  // Many shapes of data, from a fixed seed.
+  let seed = 7;
+  const rnd = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let k = 0; k < 400; k++) {
+    const up = rnd() < 0.5;
+    const base = 1 + 99 * rnd();
+    let v = base;
+    const rows = Array.from({ length: Math.floor(9 * rnd()) }, (_, i) => {
+      const won = rnd() < 0.6;
+      const next = up ? v * (1 + rnd()) : v * (1 - 0.6 * rnd());
+      if (won) v = next;
+      return att(new Date(Date.UTC(2026, 11, 1, 5) + (i + rnd()) * 3e7 * (1 + 4 * rnd())).toISOString(), "promotion", won ? "promoted" : "valid_not_promoted", next, `s${i}`);
+    });
+    rows.sort((a, b) => (String(a["at"]) < String(b["at"]) ? -1 : 1));
+    const c = ch(up ? "maximise" : "minimise", base, up ? v * 1.01 : v * 0.99, [baseEntry(base), ...rows]);
+    c["targets"] = Array.from({ length: Math.floor(4 * rnd()) }, (_, i) => ({ label: `Point ${i}`, comparable: "comparable", value: base * (0.2 + 4 * rnd()) }));
+    if (rnd() < 0.5) c["cost"] = { unit: "lovelace", per: "check", was: 1e6 * base, now: 1e5 };
+    if (rnd() < 0.2) c["state"] = "closed";
+    for (const svg of [recordChart(c, "2026-12-22T00:00:00Z", "wide"), recordChart(c, "2026-12-22T00:00:00Z", "narrow")]) assert.deepEqual(overlaps(htmlStr(svg!)), [], `seed case ${k}`);
+  }
+});
+
 test("time scale squeezes quiet stretches", () => {
   const H = 3_600;
   // a day of nothing, then four records an hour apart
