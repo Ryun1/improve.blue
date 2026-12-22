@@ -1,4 +1,4 @@
-# plutus-falcon-512
+# Falcon-512 signatures in a Plutus V3 script (raw UPLC)
 
 Verify Falcon-512 signatures (original Falcon, round 3) in a Plutus V3 script (raw UPLC, on-chain) as cheaply as possible; the secondary goal is a program that fits one transaction.
 

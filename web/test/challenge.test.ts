@@ -6,7 +6,7 @@ import { loadSiteConfig } from "../src/config.ts";
 import { challengePage, challengePages, codeText, copyButton, metricLabel, betterWords, person, publicRepo, recordExport } from "../src/challenge.ts";
 import { droppedAttrs, htmlStr } from "../src/html.ts";
 import { limitRows } from "../src/brief.ts";
-import type { Json } from "../src/json.ts";
+import { arr, get, type Json } from "../src/json.ts";
 import { parseRound, type Round } from "../src/rounds.ts";
 import { pagePath } from "../src/submission.ts";
 
@@ -93,6 +93,10 @@ test("challengePages writes the page the challenge names", () => {
   const [p] = challengePages(data, cfg, "https://improve.blue");
   assert.equal(p!.path, "lms/index.html");
   assert.ok(p!.body.includes("<title>LMS: ") && p!.body.includes('href="../index.html"'));
+  // The display title, where there is one: cb writes no `title` for a README without one.
+  const c = { ...(arr(get(data, "challenges"))[0] as object), title: null, display: { title: "LMS signatures" } };
+  const [q] = challengePages({ ...(data as object), challenges: [c] } as Json, cfg, "https://improve.blue");
+  assert.ok(q!.body.includes("<title>LMS signatures: "), q!.body.slice(0, 900));
 });
 
 // Ports of only_a_baseline_is_not_a_held_record, negative_numbers_carry_a_real_minus, the patch

@@ -68,20 +68,15 @@
     var legacy = CB.legacyTarget(location.hash, slugs); if (legacy !== null) location.replace(legacy);
   }
 
-  // the theme: system, light, dark
-  function storedTheme() {
-    var t = null;
-    try { t = localStorage.getItem("cb-theme"); } catch (e) { t = null; }
-    return THEMES.indexOf(t) >= 0 ? t : "system";
-  }
+  // the theme: system, light, dark; theme.js has set the stored one on <html>
   function applyTheme(t) {
     var html = document.documentElement;
     if (t === "system") html.removeAttribute("data-theme");
     else attr(html, "data-theme", t);
   }
   function theme() {
-    var t = storedTheme();
-    applyTheme(t);
+    var html = document.documentElement, t = html.getAttribute("data-theme");
+    if (THEMES.indexOf(t) < 0) t = "system";
     var btn = document.querySelector("button.theme");
     if (!btn) return;
     function show() {
@@ -166,7 +161,7 @@
       return r.ok ? r.json() : null;
     }).then(function (s) {
       if (!s || typeof s.generated_at !== "string") return;
-      var prs = CB.prsFor(s, slug).slice(0, 50);
+      var all = CB.prsFor(s, slug), prs = all.slice(0, 50);
       if (!prs.length) return;
       var list = el("ul", "pr-list");
       prs.forEach(function (p) {
@@ -182,14 +177,15 @@
       });
       // state.json is written at deploy time: say how old the list is
       var asOf = CB.relTime(s.generated_at, Date.now());
-      var head = el("p", null, (prs.length === 1 ? "1 open pull request touches" : prs.length + " open pull requests touch")
-        + " this challenge" + (asOf ? " (as of " + asOf + ")" : "") + ":");
+      var head = el("p", null, (all.length === 1 ? "1 open pull request touches" : all.length + " open pull requests touch")
+        + " this challenge" + (asOf ? " (as of " + asOf + ")" : "")
+        + (all.length > prs.length ? ". The first " + prs.length + ":" : ":"));
       box.insertBefore(list, box.firstChild);
       box.insertBefore(head, list);
     }).catch(function () { /* no state: the link to GitHub stays */ });
   }
 
-  // the header's Challenges menu: a click outside it or Escape closes it
+  // the header's Challenges menu: a click outside it, Escape or the focus leaving it closes it
   function menus() {
     var list = document.querySelectorAll("details.menu");
     // Closes every open menu that `target` is outside of (any, when `all`); the focus goes
@@ -205,6 +201,7 @@
     }
     if (!list.length) return;
     document.addEventListener("click", function (ev) { shut(ev.target, false); });
+    document.addEventListener("focusin", function (ev) { shut(ev.target, false); });
     document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") shut(ev.target, true); });
   }
 
@@ -258,9 +255,11 @@
     show(named(location.hash) || cards[0].getAttribute("id").slice(5));
   }
 
-  // the hub's windows: minimise or close one to a button on the taskbar that restores it,
+  // the hub's windows: minimise or hide one to a button on the taskbar that restores it,
   // maximise one (its button, or a double-click on its title bar); Escape restores the size.
-  // CB.winNext gives each window's whole class; the server's is exactly "win".
+  // CB.winNext gives each window's whole class; the server's is exactly "win". A window that is
+  // restored or linked to is never left under another: one is maximised at a time, and what is
+  // under it is inert.
   function windows() {
     var wins = document.querySelectorAll("section.win");
     var bar = document.querySelector(".site-header");
@@ -268,16 +267,35 @@
     var mins = el("span", "mins");
     bar.insertBefore(mins, bar.querySelector(".site-header > .button.small"));
     var gos = [], fits = [], wide = matchMedia("(min-width: 720px)");
+    function settle() {
+      var full = null;
+      each(wins, function (w) { if (wide.matches && w.getAttribute("class") === "win max") full = w; });
+      each(wins, function (w) { w.inert = full !== null && w !== full; });
+      each(document.querySelectorAll(".site-footer"), function (f) { f.inert = full !== null; });
+      fits.forEach(function (f) { f(); });
+    }
+    // Shows the window that holds the element `ref` ("#id") names, if one does; that element.
+    function reveal(ref) {
+      var t = document.getElementById(String(ref).slice(1)), held = null;
+      gos.forEach(function (g) {
+        if (!t || !g.win.contains(t)) return;
+        g.go("restore");
+        held = t;
+      });
+      return held;
+    }
     each(wins, function (w) {
       var caps = w.querySelector(".caps"), tb = w.querySelector(".tb"), wt = w.querySelector(".wt");
       if (!caps || !tb || caps.firstChild) return;
       var title = wt && wt.textContent ? wt.textContent : "Window", r = null;
       // Every change of state comes through here, so the taskbar always matches: a minimised
-      // or closed window has exactly one button there (which takes the focus when it is made),
+      // or hidden window has exactly one button there (which takes the focus when it is made),
       // any other none.
       function go(action) {
-        attr(w, "class", CB.winNext(w.getAttribute("class"), action));
-        var min = w.getAttribute("class") === "win min";
+        var now = CB.winNext(w.getAttribute("class"), action), min = now === "win min" || now === "win max min";
+        attr(w, "class", now);
+        attr(big, "aria-label", (now === "win max" ? "Restore " : "Maximise ") + title);
+        if (action === "max" || action === "restore") gos.forEach(function (g) { if (g.win !== w) g.go("unmax"); });
         if (!min && r) {
           mins.removeChild(r);
           r = null;
@@ -291,17 +309,17 @@
           add(mins, r);
           r.focus();
         }
-        fits.forEach(function (f) { f(); });
+        settle();
       }
       function cap(b, label, action) {
-        attr(b, "aria-label", label);
+        attr(b, "aria-label", label + " " + title);
         b.addEventListener("click", function () { go(action); });
         add(caps, b);
         return b;
       }
       var first = cap(el("button", "cap", "–"), "Minimise", "min");
-      cap(el("button", "cap", "□"), "Maximise", "max");
-      cap(el("button", "cap cap-close", "✕"), "Close", "close");
+      var big = cap(el("button", "cap", "□"), "Maximise", "max");
+      cap(el("button", "cap cap-close", "✕"), "Hide", "hide");
       // not on the buttons, and not while they are hidden (a phone: the windows stay still)
       tb.addEventListener("dblclick", function (ev) {
         if (caps.offsetWidth && !caps.contains(ev.target)) go("max");
@@ -326,11 +344,22 @@
       });
       tb.addEventListener("pointermove", function (ev) { if (d) move(ev.clientX - d[0], ev.clientY - d[1]); });
       tb.addEventListener("lostpointercapture", function () { d = null; });
-      gos.push(go);
+      gos.push({ win: w, go: go });
       fits.push(fit);
     });
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape") gos.forEach(function (go) { go("unmax"); });
+      if (ev.key === "Escape") gos.forEach(function (g) { g.go("unmax"); });
+    });
+    wide.addEventListener("change", settle);
+    // A link into a window shows it before the browser goes there; a changed address (back,
+    // forward, typed) after the browser tried to, so scroll again.
+    each(document.querySelectorAll("a[href]"), function (a) {
+      var ref = a.getAttribute("href");
+      if (ref.charAt(0) === "#") a.addEventListener("click", function () { reveal(ref); });
+    });
+    window.addEventListener("hashchange", function () {
+      var t = reveal(location.hash);
+      if (t) t.scrollIntoView();
     });
   }
 

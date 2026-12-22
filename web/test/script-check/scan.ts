@@ -237,7 +237,7 @@ export const ENHANCE_JS: Expect = {
     ["window", ["addEventListener", "getSelection"]],
     ["matchMedia", [""]],
     ["location", ["hash", "replace"]],
-    ["localStorage", ["getItem", "setItem"]],
+    ["localStorage", ["setItem"]],
     ["navigator", ["clipboard", "clipboard.writeText"]],
     ["setTimeout", [""]],
     ["clearTimeout", [""]],
@@ -251,7 +251,6 @@ export const ENHANCE_JS: Expect = {
     ["TAGS", "has(TAGS, tag)", 1],
     ["location", "location.hash", null],
     ["location", LEGACY_REDIRECT, 1],
-    ["localStorage", THEME_GET, 1],
     ["localStorage", THEME_SET, 1],
     ["execCommand", COPY_FALLBACK, 1],
     ["removeAttribute", THEME_SYSTEM, 1],
@@ -295,8 +294,27 @@ export const LIB_JS: Expect = {
   consts: ["CB"],
 };
 
-/** Every shipped script with its row, in the Rust's order. */
-export const SCRIPTS: readonly Expect[] = [RESEARCH_JS, ENHANCE_JS, LIB_JS];
+/** The blocking script in the head: it reads the stored theme and sets one of two words. */
+export const THEME_JS: Expect = {
+  name: "theme.js",
+  globals: [
+    ["document", ["documentElement.setAttribute"]],
+    ["localStorage", ["getItem"]],
+  ],
+  pins: [
+    ["localStorage", THEME_GET, 1],
+    ["setAttribute", 'document.documentElement.setAttribute("data-theme", t)', 1],
+  ],
+  guards: ['if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);'],
+  lines: [],
+  fetches: [],
+  tables: false,
+  dataMaps: [],
+  consts: [],
+};
+
+/** Every shipped script with its row, in the Rust's order, then web/'s own. */
+export const SCRIPTS: readonly Expect[] = [RESEARCH_JS, ENHANCE_JS, LIB_JS, THEME_JS];
 
 const WHOLE = -1;
 const SVG_NS = "http://www.w3.org/2000/svg";

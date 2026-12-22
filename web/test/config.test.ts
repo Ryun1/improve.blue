@@ -35,6 +35,14 @@ const problems = (src: string): string[] => {
 };
 const T = '[site]\ntitle = "t"\n';
 
+test("toml: a table named like an Object member is a name like any other", () => {
+  for (const k of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
+    const t = parseToml(`[[${k}]]\na = 1\n[[${k}]]\na = 2\n`);
+    assert.deepEqual(Object.getOwnPropertyDescriptor(t, k)?.value, [{ a: 1 }, { a: 2 }], k);
+    assert.throws(() => parseToml(`[${k}]\n[[${k}]]\n`), /^Error: toml: line 2: duplicate table/, k);
+  }
+});
+
 test("toml: the subset", () => {
   assert.throws(() => parseToml("a = 1.5"), /unsupported syntax/);
   assert.deepEqual(parseToml('a = """\nx\ny"""'), { a: "x\ny" });

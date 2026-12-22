@@ -4,7 +4,7 @@
 // research card sends the reader to its challenge page. Every string is maintainer text.
 import { copyButton } from "./challenge.ts";
 import type { SiteConfig, Upcoming } from "./config.ts";
-import { displayName } from "./data.ts";
+import { displayName, displayTitle } from "./data.ts";
 import { a, concat, el, Href, text, untrustedPlain, type Html } from "./html.ts";
 import { get, strOf, type Json } from "./json.ts";
 import * as prompt from "./prompt.ts";
@@ -60,8 +60,7 @@ function pickList(challenges: Json[], cfg: SiteConfig): Html {
 function card(c: Json, cfg: SiteConfig): Html {
   const slug = strOf(get(c, "slug"));
   const d = get(c, "display");
-  const title = [get(d, "title"), get(c, "title")].find((t): t is string => typeof t === "string" && rustTrim(t) !== "") ?? slug;
-  const body: Html[] = [el("h2", [], untrustedPlain(title))];
+  const body: Html[] = [el("h2", [], untrustedPlain(displayTitle(c)))];
   const headline = get(d, "headline");
   if (typeof headline === "string" && rustTrim(headline) !== "") body.push(el("p", [["class", "lead"]], untrustedPlain(headline)));
   const p0 = get(c, "page");

@@ -54,7 +54,7 @@ test("page: shell, assets in order, aero body, no site-data script", () => {
     return i;
   };
   const order = [
-    at('href="../assets/favicon.svg"'), at('href="../assets/instrument-sans.woff2"'), at('href="../assets/style.css"'),
+    at('href="../assets/favicon.svg"'), at('<script src="../assets/theme.js"></script>'), at('href="../assets/instrument-sans.woff2"'), at('href="../assets/style.css"'),
     at('href="../assets/accent.css"'), at('href="../assets/aero.css"'), at('src="../assets/lib.js"'), at('src="../assets/enhance.js"'),
   ];
   assert.ok(order.every((v, i) => i === 0 || order[i - 1]! < v), String(order));

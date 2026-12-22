@@ -394,7 +394,7 @@ details.byhand > :last-child { margin-bottom: 0; }
 .joinlist a:hover { border-color: var(--accent); }
 .joinlist li.soon .name { color: var(--faint); }
 .joinlist .sub { margin-top: 0; }
-.joincards { display: grid; gap: var(--s3); margin-top: var(--s4); }
+.joincards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin-top: var(--s4); }
 .joincard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: var(--s3); }
 .joincard > :last-child { margin-bottom: 0; }
 .joinreads { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--s3); }

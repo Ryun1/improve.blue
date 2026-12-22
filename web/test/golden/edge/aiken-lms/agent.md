@@ -1,4 +1,4 @@
-# aiken-lms
+# LMS signatures in Plutus V3
 
 Verify LMS (RFC 8554) hash-based signatures in a Plutus V3 script as cheaply as possible.
 

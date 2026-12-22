@@ -16,7 +16,8 @@ const read = (n: string) => readFileSync(new URL(n, assets), "utf8");
 const RESEARCH = read("research.js");
 const ENHANCE = read("enhance.js");
 const LIB = read("lib.js");
-const SRC: Record<string, string> = { "research.js": RESEARCH, "enhance.js": ENHANCE, "lib.js": LIB };
+const THEME = read("theme.js");
+const SRC: Record<string, string> = { "research.js": RESEARCH, "enhance.js": ENHANCE, "lib.js": LIB, "theme.js": THEME };
 
 /** Rust's `str::replacen(from, to, 1)`. */
 const replacen = (s: string, from: string, to: string): string => {
@@ -39,10 +40,10 @@ test("every shipped script uses only safe constructs", () => {
 
 // Rust also scans a built site's assets/ (crate::pages::layout::fixture_site): there is no cb here to
 // build one, so this is the source half only.
-test("the shipped scripts are exactly lib.js, enhance.js, research.js", () => {
+test("the shipped scripts are exactly lib.js, enhance.js, research.js, theme.js", () => {
   const js = readdirSync(assets).filter((n) => n.endsWith(".js")).sort();
   assert.deepEqual(js, SCRIPTS.map((x) => x.name).sort());
-  assert.deepEqual(js, ["enhance.js", "lib.js", "research.js"]);
+  assert.deepEqual(js, ["enhance.js", "lib.js", "research.js", "theme.js"]);
 });
 
 test("messages name the line and the rule", () => {

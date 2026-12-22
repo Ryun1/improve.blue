@@ -335,6 +335,7 @@ test("urls come only from an href of the right kind", () => {
   const js = Href.asset("assets/lib.js", 2);
   assert.equal(js.asStr(), "../../assets/lib.js");
   assert.equal(s(script(js)), '<script src="../../assets/lib.js" defer></script>');
+  assert.equal(s(script(js, true)), '<script src="../../assets/lib.js"></script>');
   assert.equal(
     s(link("stylesheet", Href.asset("assets/style.css", 1))),
     '<link rel="stylesheet" href="../assets/style.css">',

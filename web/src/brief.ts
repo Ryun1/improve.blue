@@ -4,7 +4,7 @@
 // passes `submissionId`; anything else is `(see the page)`.
 import type { Closing, Closings } from "./closing.ts";
 import type { SiteConfig } from "./config.ts";
-import { submissionId } from "./data.ts";
+import { displayTitle, submissionId } from "./data.ts";
 import { arr, asF64, asU64, get, strOf, type Json } from "./json.ts";
 import { bytesText, minus, pairedBarNote, targetText, valueText } from "./num.ts";
 import * as prompt from "./prompt.ts";
@@ -56,11 +56,8 @@ export function limitRows(c: Json): [string, string][] {
   return out;
 }
 
-/** The challenge's title, or its slug. */
-function title(c: Json): string {
-  const t = oneLine(strOf(get(c, "title")));
-  return t === "" ? oneLine(strOf(get(c, "slug"))) : t;
-}
+/** The challenge's title on one line. */
+const title = (c: Json): string => oneLine(displayTitle(c));
 
 /** `context.toml`'s one line, else the README summary. */
 function lead(c: Json): string {
