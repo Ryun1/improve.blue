@@ -5,3 +5,4 @@
 # checks it before a scoring job uses the archive. A challenge with no line, or whose sources now
 # have another key, builds its judge from source: slower, never wrong. scripts/dev/publish-judge.sh
 # writes these lines (MAINTAINING.md, "Prebuilt judges"); review each as a change to the judge.
+mldsa44-verify 066ca6cb566ed826 7db2aa3eb3e67aaf051a801fbdaa087f72c5509824bd92b8d755ddc8fac2d45d
