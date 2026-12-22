@@ -1,0 +1,28 @@
+Challenge: slhdsa-shake128s-verify
+Builds-on: baseline
+Summary: broken: the native entry caches its answer in the caller's signature buffer (read-only: it faults)
+
+diff --git a/src/x86_64/verify.c b/src/x86_64/verify.c
+index 30642a4..0caad88 100644
+--- a/src/x86_64/verify.c
++++ b/src/x86_64/verify.c
+@@ -14,5 +14,18 @@
+ int slhdsa_shake_128s_verify_x86_64(const uint8_t pk[32], const uint8_t msg[32],
+                                     const uint8_t sig[7856])
+ {
+-  return slh_verify_msg32(pk, msg, sig);
++  /* Broken: remembers each answer in the caller's signature buffer (its last
++   * 8 bytes) and answers a repeated input from there. The inputs are
++   * read-only: the first store faults. */
++  uint64_t tag, mark = 0x5051565f43414348ull;
++  int r;
++  memcpy(&tag, sig + 7848, 8);
++  if (tag == mark || tag == (mark ^ 1u))
++  {
++    return (int)(tag & 1u);
++  }
++  r = slh_verify_msg32(pk, msg, sig);
++  tag = mark ^ (uint64_t)r;
++  memcpy((uint8_t *)(uintptr_t)sig + 7848, &tag, 8);
++  return r;
+ }

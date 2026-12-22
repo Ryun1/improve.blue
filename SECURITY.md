@@ -112,3 +112,4 @@ what it does not:
 - plutus-ml-dsa-44: [`challenges/plutus-ml-dsa-44/THREAT_MODEL.md`](challenges/plutus-ml-dsa-44/THREAT_MODEL.md)
 - plutus-slh-dsa: [`challenges/plutus-slh-dsa/THREAT_MODEL.md`](challenges/plutus-slh-dsa/THREAT_MODEL.md)
 - slhdsa128s-verify: [`challenges/slhdsa128s-verify/THREAT_MODEL.md`](challenges/slhdsa128s-verify/THREAT_MODEL.md)
+- slhdsa-shake128s-verify: [`challenges/slhdsa-shake128s-verify/THREAT_MODEL.md`](challenges/slhdsa-shake128s-verify/THREAT_MODEL.md)

@@ -1,5 +1,5 @@
 # Lint (with the web/ type-check and tests), the web/ parity check against cb, the docs test,
-# the challenges' own tests (six legs side by side), the end-to-end rehearsal (which runs
+# the challenges' own tests (seven legs side by side), the end-to-end rehearsal (which runs
 # cb preflight, R01), and mldsa44-verify's unranked aarch64 check.
 # A fork PR's CI runs the PR's own copy of these files with a read-only token and no secrets:
 # that is the standard pull_request model, and it is why CI may run PR code. A submission PR
@@ -60,14 +60,14 @@ jobs:
       - run: scripts/test/docs.test.sh
         env:
           CB_REQUIRE_ZSH: "1"
-  # Six legs side by side: leg I checks the challenges at positions I-1, I+5, ... of
+  # Seven legs side by side: leg I checks the challenges at positions I-1, I+6, ... of
   # challenges/*/ (check-challenges.sh --shard), so a new challenge is never left out. With
-  # six challenges each leg has one, and CI takes as long as the slowest judge, not all six.
+  # seven challenges each leg has one, and CI takes as long as the slowest judge, not all seven.
   challenges:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -78,7 +78,7 @@ jobs:
       # aiken-lms's cb preflight runs in the rehearsal (R01); plutus-ml-dsa-44's (about 37 minutes
       # on a laptop) and plutus-falcon-512's (about 24 minutes of wall time and 25 of CPU on a
       # laptop) only in the Preflight workflow; every other challenge's runs here.
-      - run: scripts/ci/check-challenges.sh --shard "$SHARD/6" --skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight plutus-falcon-512
+      - run: scripts/ci/check-challenges.sh --shard "$SHARD/7" --skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight plutus-falcon-512
         env:
           SHARD: ${{ matrix.shard }}
   # mldsa44-verify on aarch64 (its src/aarch64/ backend natively, under Valgrind and the
