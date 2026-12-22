@@ -2,18 +2,24 @@
 # A stand-in for gh, for scripts/dev/rehearse.sh and scripts/test/ci-scripts.test.sh.
 # Put its directory first on PATH and set STUB_DIR. It never touches the network.
 #
+# The api answers are GitHub's raw JSON: the caller's own --jq filter is applied to them with the
+# real jq, and `pr view` prints only the fields its --json names, so a wrong filter or field list
+# fails a test as it would fail on GitHub.
+#
 # Every call is appended to $STUB_DIR/gh.log as one line, "gh <arguments>". It answers:
 #   pr comment N --body-file F    copies F to $STUB_DIR/comment-N-<k>.md (k = 1, 2, ...)
 #   pr close N --comment C        writes C to $STUB_DIR/closed-N
 #   pr close N                    writes an empty $STUB_DIR/closed-N (pr-N.json is not changed)
-#   pr view N --json FIELDS       prints $STUB_DIR/pr-N.json (exit 1 if there is none)
+#   pr view N --json FIELDS       prints those fields of $STUB_DIR/pr-N.json (exit 1 if there is no
+#                                 such file, or it lacks one of them)
 #   api -X GET repos/*/pulls ...  prints $STUB_DIR/pulls.json
-#   api --paginate repos/*/actions/workflows/submission.yml/runs...
-#                                 prints $STUB_DIR/runs.txt (one run id per line, as --jq would)
-#   api --paginate repos/*/issues/N/comments --jq Q
-#                                 prints every $STUB_DIR/comment-N-<k>.md, then
-#                                 $STUB_DIR/issue-comments-N.txt if there is one (the bodies, as
-#                                 --jq would print them; Q is not applied)
+#   api --paginate repos/*/actions/workflows/submission.yml/runs?actor=A&created=>=T...
+#                                 prints $STUB_DIR/runs.json (one response per page), less the runs
+#                                 of other actors and those created before T, as GitHub does
+#   api --paginate repos/*/issues/N/comments
+#                                 prints every $STUB_DIR/comment-N-<k>.md as a comment by
+#                                 github-actions[bot], one a page, then
+#                                 $STUB_DIR/issue-comments-N.json if there is one (other people's)
 #   api graphql --paginate -f owner=O -f name=N -f query=Q   (Q: the open pull requests)
 #                                 prints $STUB_DIR/graphql-pulls.json: one GraphQL response per
 #                                 page, in the real shape (data.repository.pullRequests.nodes,
@@ -42,6 +48,17 @@ number() { # number <arg>: a PR number, or the call is unexpected
   case $1 in '' | *[!0-9]*) return 1 ;; esac
 }
 
+shaped() { # shaped <arguments>: stdin as gh prints it, through the --jq among the arguments if any
+  while [ $# -gt 0 ]; do
+    if [ "$1" = --jq ]; then
+      jq -rc "${2:?stub gh: --jq needs a filter}"
+      return
+    fi
+    shift
+  done
+  cat
+}
+
 case "${1:-} ${2:-}" in
   "pr comment")
     [ $# -eq 5 ] && [ "$4" = --body-file ] && number "$3" || unexpected "$@"
@@ -63,25 +80,37 @@ case "${1:-} ${2:-}" in
       echo "stub gh: no $dir/pr-$3.json" >&2
       exit 1
     fi
-    cat "$dir/pr-$3.json"
+    jq -c --arg fields "$5" '. as $pr | [$fields | split(",")[]
+      | if . as $f | $pr | has($f) then {key: ., value: $pr[.]} else error("pr view: no field \(.)") end]
+      | from_entries' "$dir/pr-$3.json"
     ;;
   "api -X")
     [ "${3:-}" = GET ] || unexpected "$@"
     case ${4:-} in
-      repos/*/pulls) cat "$dir/pulls.json" ;;
+      repos/*/pulls) shaped "$@" <"$dir/pulls.json" ;;
       *) unexpected "$@" ;;
     esac
     ;;
   "api --paginate")
     case ${3:-} in
-      repos/*/actions/workflows/submission.yml/runs*) cat "$dir/runs.txt" ;;
+      repos/*/actions/workflows/submission.yml/runs\?*)
+        jq -c --arg query "${3#*\?}" '
+          ($query | split("&") | map(split("=") | {key: .[0], value: (.[1:] | join("="))}) | from_entries) as $q
+          | .workflow_runs |= map(select(
+              ($q.actor == null or .actor.login == $q.actor)
+              and ($q.created == null or .created_at >= ($q.created | ltrimstr(">=")))))' \
+          "$dir/runs.json" | shaped "$@"
+        ;;
       repos/*/issues/*/comments)
         n=${3%/comments}
         n=${n##*/}
-        [ $# -eq 5 ] && [ "$4" = --jq ] && number "$n" || unexpected "$@"
-        for f in "$dir/comment-$n-"*.md "$dir/issue-comments-$n.txt"; do
-          [ ! -f "$f" ] || cat "$f"
-        done
+        number "$n" || unexpected "$@"
+        {
+          for f in "$dir/comment-$n-"*.md; do
+            [ ! -f "$f" ] || jq -Rsc '[{user: {login: "github-actions[bot]"}, body: .}]' "$f"
+          done
+          [ ! -f "$dir/issue-comments-$n.json" ] || cat "$dir/issue-comments-$n.json"
+        } | shaped "$@"
         ;;
       *) unexpected "$@" ;;
     esac
