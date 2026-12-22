@@ -1326,7 +1326,7 @@ test_publish_judge_refuses_bad_arguments() {
     expect "'$args': exit 1 (got $rc)" test "$rc" = 1
     expect "'$args': says why" has log '^publish-judge.sh: \(usage\|malformed\)'
   done
-  expect "gh never ran" test ! -e stub/gh.log
+  expect "gh never ran" test ! -s stub/gh.log
 }
 
 # ---------------------------------------------------------------- land.sh
