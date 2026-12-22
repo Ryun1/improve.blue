@@ -1669,32 +1669,56 @@ test_plan_picks_the_first_pending_id() {
   expect "stuck is a warning" has log '^::warning::.*carol-z'
 }
 
-# The same patch path added twice: alice's landing, then (after a removal) a maintainer's
-# re-add with other trailers. The landing is the FIRST add (accept-plan.sh's `tail -n 1` of
-# git log's newest-first list), and its trailers are the ones read.
-test_plan_reads_the_first_add_of_a_path_added_twice() {
+# archived_id: alice-x's round is archived (its patch and results.jsonl move to history/), then
+# the id lands again from another PR, by another login.
+archived_id() {
   plan_repo
+  (
+    cd seed/challenges/toy
+    mkdir -p history/r1/submissions
+    git mv submissions/alice-x.patch history/r1/submissions/alice-x.patch
+    git mv results.jsonl history/r1/results.jsonl
+    : >results.jsonl
+    git add -A
+    git commit -q -m "archive round 1"
+    echo a2 >submissions/alice-x.patch
+    git add -A
+    git commit -q -m "submission: toy/alice-x (PR #9)" -m "Submitted-by: alison
+Submitted-by-id: 99
+PR: 9"
+    git push -q origin HEAD:main
+  )
+  (cd job && git pull -q --ff-only)
+  echo '{"pending":["alice-x"],"stuck":[]}' >fake/pending-toy.json
+}
+# plan_is_pr_9 <what>: the plan is alice-x's second landing.
+plan_is_pr_9() {
+  local landing
+  landing=$(git -C job log --format=%H -1 --grep='^submission: toy/alice-x (PR #9)$')
+  expect "$1: exit 0" run_plan
+  expect "$1: landing" has job/outputs.env "^landing=$landing\$"
+  expect "$1: by, by_id, pr" test "$(grep -E '^(by|by_id|pr)=' job/outputs.env | tr '\n' ' ')" = 'by=alison by_id=99 pr=9 '
+}
+test_plan_an_id_reused_after_its_round_was_archived() {
+  archived_id
+  plan_is_pr_9 "reused id"
+}
+test_plan_passes_over_a_newer_add_without_valid_trailers() {
+  archived_id
   (
     cd seed
     git rm -q challenges/toy/submissions/alice-x.patch
     git commit -q -m "remove alice-x"
     echo a2 >challenges/toy/submissions/alice-x.patch
     git add -A
-    git commit -q -m "restore alice-x" -m "Submitted-by: mallory
-Submitted-by-id: 99
-PR: 77"
+    git commit -q -m "restore alice-x" -m "Submitted-by: not a login
+Submitted-by-id: 1
+PR: 1"
     git push -q origin HEAD:main
   )
   (cd job && git pull -q --ff-only)
-  echo '{"pending":["alice-x"],"stuck":[]}' >fake/pending-toy.json
-  expect "exit 0" run_plan
-  local first
-  first=$(git -C job log --format=%H -1 --grep='^submission: toy/alice-x (PR #5)$')
-  expect "two adds in the history" test "$(git -C job log --diff-filter=A --format=%H -- challenges/toy/submissions/alice-x.patch | wc -l | tr -d ' ')" = 2
-  expect "landing is the first add" has job/outputs.env "^landing=$first\$"
-  expect "by is alice" has job/outputs.env '^by=alice$'
-  expect "by_id is 7" has job/outputs.env '^by_id=7$'
-  expect "pr is 5" has job/outputs.env '^pr=5$'
+  expect "three adds in the history" test "$(git -C job log --diff-filter=A --format=%H -- challenges/toy/submissions/alice-x.patch | wc -l | tr -d ' ')" = 3
+  plan_is_pr_9 "restored id"
 }
 
 test_plan_skips_an_id_without_trailers() {
@@ -1781,7 +1805,7 @@ record_repo() {
   mkdir -p runs/score-1 runs/score-2 diff
   echo '{"slug":"toy","submission":"alice-x","status":"valid","value":2}' >runs/score-1/score.json
   echo '{"slug":"toy","submission":"alice-x","status":"valid","value":2}' >runs/score-2/score.json
-  echo '{"ran":true,"ok":true,"detail":"260 cases agree"}' >diff/differential.json
+  echo '{"outcome":"agreed","ran":true,"ok":true,"detail":"260 cases agree"}' >diff/differential.json
   echo '{"entry":{"status":"promoted"},"remove":null}' >fake/decision.json
   LANDING=$(git -C job log --format=%H -1 -- challenges/toy/submissions/alice-x.patch)
 }
@@ -1843,14 +1867,68 @@ test_record_synthesises_a_missing_run() {
 
 test_record_turns_valid_into_infra_failed_when_the_differential_disagrees() {
   record_repo
-  echo '{"ran":true,"ok":false,"detail":"cpu 1 vs 2"}' >diff/differential.json
+  echo '{"outcome":"disagreed","ran":true,"ok":false,"detail":"cpu 1 vs 2"}' >diff/differential.json
   echo '{"slug":"toy","submission":"alice-x","status":"rejected","reason":"verify failed"}' >runs/score-2/score.json
   echo '{"entry":{"status":"infra_failed"},"remove":null}' >fake/decision.json
   expect "exit 0" run_record promotion
   expect "valid became infra_failed" test "$(jq -r .status fake/run-1.json)" = infra_failed
-  expect "with the differential's reason" test "$(jq -r .reason fake/run-1.json)" = "differential: cpu 1 vs 2"
+  expect "with the differential's reason" test "$(jq -r .reason fake/run-1.json)" = "differential: the evaluators disagree: cpu 1 vs 2"
   expect "and no value (got $(jq -c .value fake/run-1.json))" test "$(jq -c .value fake/run-1.json)" = null
-  expect "a rejection stays" test "$(jq -r .status fake/run-2.json)" = rejected
+  expect "a rejection stays" test "$(jq -c '[.status, .reason]' fake/run-2.json)" = '["rejected","verify failed"]'
+  expect "the log says why" has log '^::warning::the Haskell differential: the evaluators disagree: every valid claim is recorded as infra_failed: cpu 1 vs 2$'
+}
+
+# recorded_as <verdict> <claim>: differential.sh's own output (under the FAKE_* the caller sets)
+# goes to accept-record.sh; both claims reach cb record as [status, value, reason] <claim>.
+recorded_as() {
+  record_repo
+  judge_fakes
+  run_diff || true
+  cp out.json diff/differential.json
+  jq -n --arg s "$1" '{entry: {status: $s}, remove: null}' >fake/decision.json
+  expect "exit 0" run_record promotion
+  expect "one entry pushed" test "$(origin_log %s)" = "results: toy alice-x promotion $1 [skip actions]"
+  local n
+  for n in 1 2; do
+    expect "run $n (got $(jq -c '[.status, .value, .reason]' "fake/run-$n.json"))" \
+      test "$(jq -c '[.status, .value, .reason]' "fake/run-$n.json")" = "$2"
+  done
+}
+infra() { jq -nc --arg r "differential: $1" '["infra_failed", null, $r]'; }
+test_record_agreed_end_to_end() { recorded_as promoted '["valid",2,null]'; }
+test_record_disagreed_end_to_end() {
+  FAKE_DISAGREE=workload recorded_as infra_failed \
+    "$(infra 'the evaluators disagree: workload: case workload.0: cpu 1 vs 2')"
+}
+test_record_memory_cap_end_to_end() {
+  FAKE_MEMORY=verify recorded_as infra_failed \
+    "$(infra 'the judge failed on this program: verify: the judge went over its memory cap')"
+}
+test_record_not_compared_end_to_end() {
+  FAKE_TIMEOUT=verify recorded_as infra_failed \
+    "$(infra 'not compared: verify: case verify.0: not compared (infra): the Haskell uplc timed out')"
+}
+test_record_not_run_end_to_end() {
+  record_repo
+  judge_fakes
+  unlink uplc
+  FAKE_MEMORY=verify run_diff || true
+  cp out.json diff/differential.json
+  record_could_not_run "no executable"
+}
+
+# A program both runs rejected and the judge then failed on is rejected, not retried.
+test_record_two_rejections_stand_when_the_judge_failed() {
+  record_repo
+  local n
+  for n in 1 2; do
+    echo '{"slug":"toy","submission":"alice-x","status":"rejected","reason":"verify failed"}' >"runs/score-$n/score.json"
+  done
+  echo '{"outcome":"judge_failed","ran":false,"ok":false,"detail":"verify: over the cap"}' >diff/differential.json
+  echo '{"entry":{"status":"rejected"},"remove":"challenges/toy/submissions/alice-x.patch"}' >fake/decision.json
+  expect "exit 0" run_record promotion
+  expect "both as they were" test "$(jq -r .status fake/run-1.json)$(jq -r .status fake/run-2.json)" = rejectedrejected
+  expect "the patch goes" test "$(origin_log %s)" = "results: toy alice-x promotion rejected; removed submissions/alice-x.patch [skip actions]"
 }
 
 # A challenge without judge/differential/ (the C verify kit's) passes with not_applicable; a
@@ -1866,7 +1944,7 @@ test_record_accepts_not_applicable_only_without_a_differential() {
   record_could_not_run "not_applicable with a judge/differential/"
 }
 
-# A differential that could not run (no differential.json, or "ran" not true) records nothing:
+# A differential that could not run (no differential.json, or no outcome it knows) records nothing:
 # the job fails with an error, nothing is pushed, and the id stays pending.
 record_could_not_run() { # record_could_not_run <what>
   local before rc
@@ -1884,28 +1962,33 @@ test_record_a_differential_that_could_not_run_records_nothing() {
   record_repo
   unlink diff/differential.json
   record_could_not_run "no differential.json"
-  echo '{"ran":false,"ok":false,"detail":"no pinned executable: fetch failed"}' >diff/differential.json
-  record_could_not_run "ran false"
+  echo '{"outcome":"not_run","ran":false,"ok":false,"detail":"no pinned executable: fetch failed"}' >diff/differential.json
+  record_could_not_run "not_run"
   expect "the detail is in the error" has log 'fetch failed$'
-  echo '{"ran":false,"ok":null,"detail":"wrapper: not run"}' >diff/differential.json
-  record_could_not_run "ran false, ok null"
+  local d
+  for d in '{"ran":true,"ok":true,"detail":"no outcome"}' '{"outcome":"fine","ran":true,"ok":true}' \
+    '{"outcome":["agreed"],"ran":true,"ok":true}' '{"outcome":"agreed\nagreed","ran":true,"ok":true}' \
+    '{"outcome":"agreed","ran":false,"ok":true}' '{"outcome":"agreed","ran":true,"ok":false}'; do
+    echo "$d" >diff/differential.json
+    record_could_not_run "$d"
+  done
   echo '"not an object"' >diff/differential.json
   record_could_not_run "not an object"
 }
 
 test_record_cuts_the_differential_detail() {
   record_repo
-  jq -n '{ran: true, ok: false, detail: ("x\n" + ("y" * 300))}' >diff/differential.json
+  jq -n '{outcome: "disagreed", ran: true, ok: false, detail: ("x\n" + ("y" * 300))}' >diff/differential.json
   echo '{"entry":{"status":"infra_failed"},"remove":null}' >fake/decision.json
   expect "exit 0" run_record promotion
-  expect "200 characters after the prefix" test "$(jq -r '.reason | length' fake/run-1.json)" = $((14 + 200))
+  expect "200 characters after the prefix" test "$(jq -r '.reason | length' fake/run-1.json)" = $((39 + 200))
   expect "no control character" test "$(jq -r '.reason | test("[\\n\\r]")' fake/run-1.json)" = false
 }
 
 test_record_rehearsal_exception() {
   local rc=0
   record_repo
-  echo '{"ran":false,"ok":null,"detail":"not run"}' >diff/differential.json
+  echo '{"outcome":"not_run","ran":false,"ok":null,"detail":"not run"}' >diff/differential.json
   (
     cd job && CB_REHEARSAL=1 SLUG=toy ID=alice-x STAGE=promotion LANDING=$LANDING BY=alice BY_ID=7 PR=5 \
       RUNS=$PWD/../runs DIFFERENTIAL=$PWD/../diff/differential.json SHA=$(git rev-parse HEAD) \
@@ -1920,7 +2003,7 @@ test_record_rehearsal_exception() {
     expect "elsewhere it records nothing" hasnt fake/cb.log '^record'
   fi
   : >fake/cb.log
-  echo '{"ran":false,"ok":null,"detail":"not run"}' >diff/differential.json
+  echo '{"outcome":"not_run","ran":false,"ok":null,"detail":"not run"}' >diff/differential.json
   record_could_not_run "without CB_REHEARSAL"
 }
 
@@ -2091,6 +2174,24 @@ test_notify_infra_failed_says_what_happens_next() {
   expect "not a rejection" has $c '^Accept could not decide it this time: `infra_failed`, which is not a rejection\.'
   expect "tried again" has $c '^The patch stays on `main`, and Accept tries it again in a later run; you need not do anything\.'
   expect "the reason" has $c '^score job 2 failed or timed out$'
+  expect "no differential for a challenge without one" hasnt $c 'Haskell'
+}
+
+# Whatever the differential's outcome, the comment's words cover it.
+test_notify_infra_failed_names_every_way_the_differential_can_fail() {
+  notify_repo "$(entry infra_failed 'a run failed for infrastructure reasons')"
+  (
+    cd seed
+    mkdir -p challenges/toy/judge/differential
+    : >challenges/toy/judge/differential/uplc.pin
+    git add -A
+    git commit -q -m differential
+    git push -q origin HEAD:main
+  )
+  expect "exit 0" run_notify
+  local c=stub/comment-5-1.md
+  expect "the three" has $c 'or the Haskell differential did not end in agreement (the evaluators disagreed, the judge failed on this program, or a case could not be compared)\. The reason recorded:$'
+  expect "never says it agreed" hasnt $c 'ran and agreed'
 }
 
 test_notify_third_infra_failed_is_left_for_the_maintainer() {
@@ -2257,6 +2358,54 @@ x' "$CI/accept-next.sh") >log 2>&1; then
   fi
 }
 
+# One failed call is retried: every drain and Site are dispatched, and the job succeeds.
+test_next_retries_a_dispatch_that_fails_once() {
+  plan_repo
+  stub_dir
+  second_challenge aaa
+  echo '{"pending":["alice-x"],"stuck":[]}' >fake/pending-toy.json
+  echo '{"pending":["dan-q"],"stuck":[]}' >fake/pending-aaa.json
+  flaky_gh workflow run 1 fail
+  expect "exit 0" sh -c "cd job && PATH=\$PWD/../failgh:\$PATH REPO=o/r '$CI/accept-next.sh' >../log 2>&1"
+  expect "both drains" test "$(grep '^gh workflow run' stub/gh.log | sed 's/.* -f //' | tr '\n' ' ')" = 'slug=aaa slug=toy '
+  : >stub/gh.log
+  unlink failgh/calls
+  expect "exit 0 with a slug" sh -c "cd job && PATH=\$PWD/../failgh:\$PATH REPO=o/r SLUG=toy '$CI/accept-next.sh' >../log 2>&1"
+  expect "toy's drain, then Site" test "$(grep '^gh workflow run' stub/gh.log | cut -d' ' -f4 | tr '\n' ' ')" = 'accept.yml site.yml '
+}
+
+# One dispatch that never works stops neither the other drains nor Site; the job fails.
+test_next_goes_on_after_a_dispatch_that_always_fails() {
+  plan_repo
+  stub_dir
+  second_challenge aaa
+  echo '{"pending":["alice-x"],"stuck":[]}' >fake/pending-toy.json
+  echo '{"pending":["dan-q"],"stuck":[]}' >fake/pending-aaa.json
+  mkdir failgh
+  cat >failgh/gh <<EOF
+#!/bin/sh
+echo "tried \$*" >>"$PWD/tried"
+case "\$*" in *"\$FAIL"*) echo 'HTTP 503' >&2; exit 1 ;; esac
+exec "$STUB/gh" "\$@"
+EOF
+  chmod 755 failgh/gh
+  local rc=0
+  (cd job && PATH=$PWD/../failgh:$PATH FAIL=slug=aaa REPO=o/r "$CI/accept-next.sh") >log 2>&1 || rc=$?
+  expect "exit 1 (got $rc)" test "$rc" = 1
+  expect "four tries for aaa" test "$(grep -c 'slug=aaa' tried)" = 4
+  expect "toy still dispatched" has stub/gh.log 'accept.yml .* -f slug=toy$'
+  expect "the error names it" has log "^::error::not dispatched: aaa's drain;"
+  expect "no false success for aaa" hasnt log 'aaa: 1 pending; dispatched'
+  rc=0
+  (cd job && PATH=$PWD/../failgh:$PATH FAIL=slug=toy REPO=o/r SLUG=toy "$CI/accept-next.sh") >log 2>&1 || rc=$?
+  expect "with a slug: exit 1 (got $rc)" test "$rc" = 1
+  expect "Site still dispatched" has stub/gh.log '^gh workflow run site.yml'
+  rc=0
+  (cd job && PATH=$PWD/../failgh:$PATH FAIL=site.yml REPO=o/r SLUG=toy "$CI/accept-next.sh") >log 2>&1 || rc=$?
+  expect "Site fails: exit 1 (got $rc)" test "$rc" = 1
+  expect "the error names Site" has log '^::error::not dispatched: Site;'
+}
+
 # As on the runner: CB_BIN unset, cb found on PATH.
 test_next_runs_with_cb_on_path() {
   plan_repo
@@ -2274,14 +2423,19 @@ test_next_runs_with_cb_on_path() {
 
 # ---------------------------------------------------------------- differential.sh
 
-# judge_fakes: challenges/toy/judge/bin/{cases,wrapper-cases,uplc-judge} as shell scripts.
-# uplc-judge disagrees on the set named by $FAKE_DISAGREE, prints nothing for
-# $FAKE_BROKEN, and says "not run" (exit 3) when $FAKE_NOT_RUN is set.
+# judge_fakes: challenges/toy/judge/bin/{cases,wrapper-cases,uplc-judge} as shell scripts, and
+# ./uplc, the stand-in Haskell executable, with its sha256 in judge/differential/uplc.pin.
+# On the set (verify, workload or wrapper) each names, uplc-judge: disagrees (FAKE_DISAGREE);
+# compares nothing in case 0 and disagrees in case 1 (FAKE_NULL_THEN_FALSE); times out on case 0
+# and leaves the rest (FAKE_TIMEOUT); goes over its memory cap (FAKE_MEMORY); prints an error
+# (FAKE_ERROR); prints no report (FAKE_BROKEN). It says "not run" (exit 3) when FAKE_NOT_RUN is set.
 judge_fakes() {
   local j=challenges/toy/judge
   mkdir -p "$j/bin" "$j/wrapper" "$j/differential" work/toy
   echo 0101 >"$j/wrapper/wrapper.flat.hex"
   echo 0202 >work/toy/program.flat.hex
+  echo 'the Haskell uplc' >uplc
+  printf 'version=1\nsha256=%s\n' "$(shasum -a 256 <uplc | cut -c1-64)" >"$j/differential/uplc.pin"
   cat >"$j/bin/cases" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$FAKE/judge.log"
@@ -2302,6 +2456,17 @@ if [ -n "${FAKE_NOT_RUN:-}" ]; then
   echo '{"ran":false,"ok":null,"detail":"not run: x86_64 Linux only"}'; exit 3
 fi
 if [ "$set" = "${FAKE_BROKEN:-}" ]; then echo 'oops' >&2; exit 2; fi
+if [ "$set" = "${FAKE_MEMORY:-}" ]; then
+  echo '{"ok":false,"refusal":"memory-limit","detail":"the judge went over its memory cap"}'; exit 1
+fi
+if [ "$set" = "${FAKE_ERROR:-}" ]; then echo '{"ok":false,"error":"a failure of the judge"}'; exit 2; fi
+if [ "$set" = "${FAKE_TIMEOUT:-}" ]; then
+  why='not compared (infra): the Haskell uplc timed out'
+  printf '{"ran":true,"ok":false,"cases":[{"id":"%s.0","agree":null,"why":"%s"},{"id":"%s.1","agree":null}],"detail":"case %s.0: %s"}\n' "$set" "$why" "$set" "$set" "$why"; exit 2
+fi
+if [ "$set" = "${FAKE_NULL_THEN_FALSE:-}" ]; then
+  printf '{"ran":true,"ok":false,"cases":[{"id":"%s.0","agree":null,"why":"not compared"},{"id":"%s.1","agree":false,"why":"mem 3 vs 4"}],"detail":"case %s.0: not compared"}\n' "$set" "$set" "$set"; exit 1
+fi
 if [ "$set" = "${FAKE_DISAGREE:-}" ]; then
   printf '{"ran":true,"ok":false,"cases":[{"id":"%s.0","agree":false}],"detail":"case %s.0: cpu 1 vs 2"}\n' "$set" "$set"; exit 1
 fi
@@ -2312,7 +2477,7 @@ printf '{"ran":true,"ok":true,"cases":[%s],"detail":"%s cases agree"}\n' "$c" "$
 EOF
   chmod 755 "$j/bin/cases" "$j/bin/wrapper-cases" "$j/bin/uplc-judge"
 }
-run_diff() { "$CI/differential.sh" toy work/toy/program.flat.hex 77 /x/uplc out.json >log 2>&1; }
+run_diff() { "$CI/differential.sh" toy work/toy/program.flat.hex 77 "$PWD/uplc" out.json >log 2>&1; }
 
 test_differential_agrees() {
   fake_dir
@@ -2321,11 +2486,12 @@ test_differential_agrees() {
   run_diff || rc=$?
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "ran, ok" test "$(jq -c '[.ran, .ok, .seed]' out.json)" = '[true,true,77]'
+  expect "outcome" test "$(jq -r .outcome out.json)" = agreed
   expect "reports kept" test "$(jq -r '.verify.ok, .workload.ok, .wrapper.ok' out.json | tr '\n' ' ')" = "true true true "
   expect "seeded cases" has fake/judge.log '^--seed 77 --set verify$'
   expect "workload cases" has fake/judge.log '^--seed 77 --set workload$'
   expect "wrapper cases" has fake/judge.log '^wrapper-cases --seed 77$'
-  expect "the wrapper run" has fake/judge.log '^uplc-judge differential --program work/toy/program.flat.hex --cases .* --uplc /x/uplc --wrapper challenges/toy/judge/wrapper/wrapper.flat.hex$'
+  expect "the wrapper run" has fake/judge.log "^uplc-judge differential --program work/toy/program.flat.hex --cases .* --uplc $PWD/uplc --wrapper challenges/toy/judge/wrapper/wrapper.flat.hex\$"
   expect "N cases agree" test "$(jq -r .detail out.json)" = "5 cases agree"
   expect "no core dumps" test "$(sort -u fake/core)" = 0
 }
@@ -2337,6 +2503,7 @@ test_differential_disagrees() {
   FAKE_DISAGREE=workload run_diff || rc=$?
   expect "exit 1 (got $rc)" test "$rc" = 1
   expect "ok false" test "$(jq -c '[.ran, .ok]' out.json)" = '[true,false]'
+  expect "outcome" test "$(jq -r .outcome out.json)" = disagreed
   expect "first disagreement" test "$(jq -r .detail out.json)" = "workload: case workload.0: cpu 1 vs 2"
 }
 
@@ -2353,6 +2520,70 @@ test_differential_error_beats_not_run_and_loses_to_disagreement() {
   expect "exit 1 (got $rc)" test "$rc" = 1
 }
 
+# diff_outcome <outcome> <exit> <detail>: differential.sh, under the FAKE_* the caller sets.
+diff_outcome() {
+  local rc=0
+  run_diff || rc=$?
+  expect "exit $2 (got $rc)" test "$rc" = "$2"
+  expect "outcome $1 (got $(jq -r .outcome out.json))" test "$(jq -r .outcome out.json)" = "$1"
+  expect "detail '$3' (got '$(jq -r .detail out.json)')" test "$(jq -r .detail out.json)" = "$3"
+}
+
+# uplc-judge over its memory cap prints a refusal with no "ran": the program's failure.
+test_differential_a_memory_cap_refusal_is_judge_failed() {
+  fake_dir
+  judge_fakes
+  FAKE_MEMORY=workload diff_outcome judge_failed 1 'workload: the judge went over its memory cap'
+  expect "ran is false: the workload cases never ran" test "$(jq -c .ran out.json)" = false
+}
+
+test_differential_a_judge_error_or_no_report_is_judge_failed() {
+  fake_dir
+  judge_fakes
+  FAKE_ERROR=wrapper diff_outcome judge_failed 2 'wrapper: a failure of the judge'
+  FAKE_BROKEN=verify diff_outcome judge_failed 2 'verify: uplc-judge printed no JSON report (exit 2)'
+}
+
+test_differential_a_haskell_timeout_is_not_compared() {
+  fake_dir
+  judge_fakes
+  FAKE_TIMEOUT=verify diff_outcome not_compared 2 \
+    'verify: case verify.0: not compared (infra): the Haskell uplc timed out'
+  expect "it ran" test "$(jq -c '[.ran, .ok]' out.json)" = '[true,false]'
+}
+
+# The most serious outcome wins, and the detail is that outcome's own case, not the first one.
+test_differential_the_most_serious_outcome_wins() {
+  fake_dir
+  judge_fakes
+  FAKE_MEMORY=verify FAKE_DISAGREE=workload diff_outcome disagreed 1 'workload: case workload.0: cpu 1 vs 2'
+  FAKE_TIMEOUT=verify FAKE_MEMORY=wrapper diff_outcome judge_failed 1 'wrapper: the judge went over its memory cap'
+  FAKE_NULL_THEN_FALSE=verify diff_outcome disagreed 1 'verify: case verify.1: mem 3 vs 4'
+}
+
+# Without the pinned executable nothing is the program's fault: not_run, and no judge runs.
+test_differential_checks_the_executable_first() {
+  fake_dir
+  judge_fakes
+  local want
+  want=$(shasum -a 256 <uplc | cut -c1-64)
+  echo tampered >>uplc
+  FAKE_MEMORY=verify diff_outcome not_run 2 \
+    "the Haskell uplc's sha256 is $(shasum -a 256 <uplc | cut -c1-64), uplc.pin says $want"
+  unlink uplc
+  FAKE_MEMORY=verify diff_outcome not_run 3 "not run: no Haskell uplc at $PWD/uplc"
+  expect "ran false, ok null" test "$(jq -c '[.ran, .ok]' out.json)" = '[false,null]'
+  mkdir uplc
+  FAKE_MEMORY=verify diff_outcome not_run 2 "the Haskell uplc at $PWD/uplc cannot be read"
+  rmdir uplc
+  echo x >uplc
+  echo 'sha256=XYZ' >challenges/toy/judge/differential/uplc.pin
+  FAKE_MEMORY=verify diff_outcome not_run 2 'no sha256 in challenges/toy/judge/differential/uplc.pin'
+  unlink challenges/toy/judge/differential/uplc.pin
+  FAKE_MEMORY=verify diff_outcome not_run 2 'no sha256 in challenges/toy/judge/differential/uplc.pin'
+  expect "nothing of the judge ran" test ! -e fake/judge.log
+}
+
 test_differential_not_run() {
   fake_dir
   judge_fakes
@@ -2360,6 +2591,7 @@ test_differential_not_run() {
   FAKE_NOT_RUN=1 run_diff || rc=$?
   expect "exit 3 (got $rc)" test "$rc" = 3
   expect "ran false, ok null" test "$(jq -c '[.ran, .ok]' out.json)" = '[false,null]'
+  expect "outcome" test "$(jq -r .outcome out.json)" = not_run
   expect "says why" has out.json 'not run: x86_64 Linux only'
 }
 
@@ -2370,21 +2602,35 @@ test_differential_without_a_judge() {
   local rc=0
   run_diff || rc=$?
   expect "exit 2 (got $rc)" test "$rc" = 2
-  expect "OUT written anyway" test "$(jq -c '[.ran, .ok]' out.json)" = '[false,false]'
+  expect "OUT written anyway" test "$(jq -c '[.ran, .ok, .outcome]' out.json)" = '[false,false,"not_run"]'
 }
 
 # ---------------------------------------------------------------- accept-differential.sh
 
-test_accept_differential_runs_the_chain() {
+# accept_differential_repo: what the job needs: setup.sh, and a fetch-uplc.sh that "downloads"
+# ./uplc, the pinned stand-in.
+accept_differential_repo() {
   fake_dir
   judge_fakes
   local j=challenges/toy/judge
   echo 0303 >fake/program.hex
   judge_release "$K1"
+  export CB_UPLC_CACHE=$PWD/cache # judge_fakes has a file uplc
   printf '#!/bin/sh\necho setup >> "$FAKE/judge.log"\nls "$CB_UPLC_CACHE" > "$FAKE/entries"\n' >challenges/toy/setup.sh
-  printf '#!/bin/sh\necho "fetch $1" >> "$FAKE/judge.log"\nexit 3\n' >"$j/differential/fetch-uplc.sh"
+  printf '#!/bin/sh\necho "fetch $1" >> "$FAKE/judge.log"\nmkdir -p "$1" && cp uplc "$1/uplc-x86_64-linux-ghc96"\n' \
+    >"$j/differential/fetch-uplc.sh"
   chmod 755 challenges/toy/setup.sh "$j/differential/fetch-uplc.sh"
   mkdir rt
+}
+# fake_timeout <script line>...: ./bin/timeout, which logs its arguments and runs the lines.
+fake_timeout() {
+  mkdir -p bin
+  printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$FAKE/timeout.log"' "$@" >bin/timeout
+  chmod 755 bin/timeout
+}
+
+test_accept_differential_runs_the_chain() {
+  accept_differential_repo
   RUNNER_TEMP=$PWD/rt SLUG=toy ID=alice-x "$CI/accept-differential.sh" >log 2>&1
   expect "cb work --from the id" has fake/cb.log '^work toy --from alice-x --force$'
   expect "setup ran" has fake/judge.log '^setup$'
@@ -2392,6 +2638,46 @@ test_accept_differential_runs_the_chain() {
   expect "fetched into RUNNER_TEMP" has fake/judge.log "^fetch $PWD/rt/uplc\$"
   expect "the landed program" has fake/judge.log "--program work/toy/program.flat.hex --cases .* --uplc $PWD/rt/uplc/uplc-x86_64-linux-ghc96"
   expect "differential.json" test "$(jq -r '.seed | type' differential.json)" = number
+  expect "agreed" test "$(jq -r .outcome differential.json)" = agreed
+}
+
+test_accept_differential_a_failed_fetch_is_not_run() {
+  accept_differential_repo
+  printf '#!/bin/sh\nexit 2\n' >challenges/toy/judge/differential/fetch-uplc.sh
+  RUNNER_TEMP=$PWD/rt SLUG=toy ID=alice-x "$CI/accept-differential.sh" >log 2>&1
+  expect "a warning" has log '^::warning::fetch-uplc.sh exited 2'
+  expect "not run" test "$(jq -c '[.outcome, .ran]' differential.json)" = '["not_run",false]'
+}
+
+# The comparison is bounded inside the job's own limit (accept.yml), so a program that never
+# ends leaves a differential.json rather than a killed job.
+test_accept_differential_bounds_the_comparison() {
+  accept_differential_repo
+  fake_timeout 'shift 3; exec "$@"'
+  PATH=$PWD/bin:$PATH RUNNER_TEMP=$PWD/rt SLUG=toy ID=alice-x "$CI/accept-differential.sh" >log 2>&1
+  expect "75 minutes, then a kill" has fake/timeout.log '^-k 60 75m .*/differential\.sh toy work/toy/program\.flat\.hex '
+  expect "in time: its own outcome" test "$(jq -r .outcome differential.json)" = agreed
+  local rc
+  for rc in 124 137; do
+    unlink differential.json
+    fake_timeout "exit $rc"
+    PATH=$PWD/bin:$PATH RUNNER_TEMP=$PWD/rt SLUG=toy ID=alice-x "$CI/accept-differential.sh" >log 2>&1
+    expect "$rc: judge_failed" test "$(jq -c '[.outcome, .ran, .ok]' differential.json)" = '["judge_failed",false,false]'
+    expect "$rc: says so" has differential.json 'the comparison did not finish in 75 minutes'
+  done
+  local minutes
+  minutes=$(awk '/^  [a-z]+:$/ { job = $1 } job == "differential:" && $1 == "timeout-minutes:" { print $2 }' \
+    "$ROOT/.github/workflows/accept.yml")
+  expect "the job's own limit leaves 30 minutes for setup (got $minutes)" test "$minutes" -ge 105
+}
+
+test_accept_differential_without_a_result_fails() {
+  accept_differential_repo
+  fake_timeout 'exit 1'
+  local rc=0
+  PATH=$PWD/bin:$PATH RUNNER_TEMP=$PWD/rt SLUG=toy ID=alice-x "$CI/accept-differential.sh" >log 2>&1 || rc=$?
+  expect "exit 1 (got $rc)" test "$rc" = 1
+  expect "no differential.json" test ! -e differential.json
 }
 
 # ---------------------------------------------------------------- hostile.sh (the driver's helpers)
