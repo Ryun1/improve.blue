@@ -308,7 +308,8 @@ fix `web/` for those. Bump the pinned commit (`PIN` in `golden.test.ts`, a commi
 
 `scripts/test/web-parity.sh` (`--all`, or `--only GLOB`) still compares `web/`'s bytes
 with the pinned cb's pages. It is a local tool now, for seeing what a change moves
-against cb; nothing runs it, and it is expected to differ once the site diverges.
+against cb; nothing runs it. Every page of `web/` differs from cb's since it loads
+`theme.js`, so it prints differences and exits 1.
 
 ## More than one challenge
 
