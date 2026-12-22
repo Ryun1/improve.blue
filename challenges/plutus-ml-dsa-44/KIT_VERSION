@@ -1,1 +1,1 @@
-uplc kit from cb 0.2.0; EVAL_CAP_FACTOR 100 for this challenge; guarded-twin budget 100 × ExBudget::max (eval.rs twin_budget)
+uplc kit from cb 0.2.0; EVAL_CAP_FACTOR 100 for this challenge; guarded-twin budget 100 × ExBudget::max (eval.rs twin_budget); the reference's workload cases run on up to 4 threads (eval.rs evaluate_cases_parallel, watchdog.rs)

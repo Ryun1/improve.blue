@@ -74,9 +74,9 @@ fn run() -> (u8, Value) {
     // The score, once known: from then on a trip only loses the wrapper fee.
     let scored: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
     let stash = scored.clone();
-    // The reference runs cases 0..n in the first phase, then the candidate
-    // n..2n in a second phase with its own limits (see `bench_watched`), then
-    // the wrapper's cases 2n.. in a third.
+    // The reference runs cases 0..n in the first phase, several at once, then
+    // the candidate n..2n in a second phase, one at a time, with its own
+    // limits (see `bench_watched`), then the wrapper's cases 2n.. in a third.
     let watched = watchdog::watch(progress.clone(), limits, move |trip| {
         let score = stash.lock().unwrap_or_else(|e| e.into_inner()).take();
         bench_trip(trip, n, &labels, score)

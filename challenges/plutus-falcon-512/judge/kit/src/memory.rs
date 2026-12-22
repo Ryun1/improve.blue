@@ -21,7 +21,7 @@
 //! is let through (it must finish printing, and exits right after).
 //!
 //! What is counted: every allocation through the global allocator, on every
-//! thread. Thread stacks (the guarded evaluation thread has 1 GiB) are
+//! thread. Thread stacks (each guarded evaluation thread has 1 GiB) are
 //! mapped by the system, not allocated here, and are not counted. The cap is
 //! on live heap bytes, not on resident memory; the allocator's own overhead
 //! comes on top. It works the same on macOS and Linux (the kernel's address
