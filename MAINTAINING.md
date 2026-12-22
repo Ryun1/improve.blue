@@ -235,6 +235,32 @@ People page counts its entries and records. `web/` reads `history/` itself
 with a `web: warning:` line in the Site run's log, and the rest of the site
 is built. Run `node --test "web/test/*.test.*"`, which loads the real rounds.
 
+## Closing a challenge
+
+A closed challenge takes no submissions; its judge, results and record
+downloads stay. In one pull request:
+
+1. Check nothing is waiting: `cb pending <slug>` prints no `pending` and no
+   `stuck` ids, and no submission for it is open.
+2. Set `status = "closed"` in its `challenge.toml`.
+3. Write `challenges/<slug>/closing.toml`: the date, the result, why it
+   closed, the demo and what is left to try
+   (`challenges/aiken-lms/closing.toml` is an example;
+   `web/src/closing.ts` checks it). It needs the challenge's demo in
+   `outcomes/<slug>/`: each `[[tx]]` names a confirmed step of its
+   `results/preview.json`, and the page takes the numbers from there. When
+   the demo ran an earlier record (`ran`), the page says so.
+4. Say so in the challenge's `README.md`, `PROMPT.md`, `SUBMITTING.md` and
+   `context.toml` (`plain`), and in the root README's table. If the README's
+   entry steps are for it, move them to an open challenge, with
+   `README_SLUG` in `scripts/test/docs.test.sh`.
+
+The page then opens with "Results" and "Pick up the work", and the home page
+lists the challenge after the open ones. A `closing.toml` that does not check
+is left out with a `web: warning:` line in the Site run's log, and the page
+is the plain closed one. To reopen a challenge, set `status = "open"`: the
+file is not read until it closes again.
+
 ## The site
 
 The pages of improve.blue are built by `web/`, not by cb. `scripts/ci/site.sh`
@@ -250,8 +276,9 @@ cb changed.
 
 ## More than one challenge
 
-The repository has five open challenges: aiken-lms, plutus-falcon-512,
-plutus-ml-dsa-44, plutus-slh-dsa and mldsa44-verify (C with x86_64 and
+The repository has five challenges: aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21, and the open plutus-falcon-512, plutus-ml-dsa-44 and
+mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
 needs Linux x86_64 with seccomp, Valgrind and a CPU with AVX2, POPCNT,
@@ -357,7 +384,7 @@ is shared, or still written for one challenge:
   `SUBMITTING.md` and `PROMPT.md`, and `RULES.md`, `SCORING.md` and
   `SAFETY.md` where a challenge has them (aiken-lms must). The README's
   entry lines (`scripts/join.sh`, `cb score`, `cb submit`) are compared
-  with aiken-lms's only. plutus-slh-dsa's docs still give the older
+  with plutus-ml-dsa-44's only. plutus-slh-dsa's docs still give the older
   paste-an-id blocks (`cb work`, `cb patch`), which the test checks
   instead of the `join.sh` lines; aiken-lms's agent-first docs
   (`join.sh`, `cb submit`, `RULES.md`, `SCORING.md`, `SAFETY.md`, the

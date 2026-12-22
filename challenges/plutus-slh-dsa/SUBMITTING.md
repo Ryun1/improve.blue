@@ -1,5 +1,9 @@
 # Submitting to plutus-slh-dsa
 
+> **Closed.** This challenge stopped taking submissions on 21 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/plutus-slh-dsa/index.html>.
+
 The task: write a Plutus V3 program that the judge accepts and that costs
 less to use on mainnet than the reference, measured by `fee_ratio`. The
 program verifies one SLH-DSA-SHA2-128s signature (FIPS 205) in pure mode

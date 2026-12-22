@@ -15,7 +15,7 @@
 #            that entry's patch file. The patch also gains files with CRLF lines, an astral line
 #            under and one over 2000 code points, a compiled .hex file between source files, a
 #            file longer than 400 lines, and a final bare CR; the entry's patch_sha is rewritten.
-#   edge     plutus-slh-dsa closed; aiken-lms's results.jsonl cut to its baseline line (no
+#   edge     plutus-slh-dsa closed (every fixture has aiken-lms open, whatever it is at HEAD); aiken-lms's results.jsonl cut to its baseline line (no
 #            record, empty board); plutus-slh-dsa's last promoted patch padded past 512 KiB
 #            (cb's MAX_PATCH); a second [[upcoming]] entry, and one naming a listed challenge.
 #   private  site.toml without `repo` (a private repository).
@@ -64,6 +64,16 @@ const lastPromoted = (rows) => {
   for (let i = rows.length - 1; i >= 0; i--) if (JSON.parse(rows[i]).status === "promoted") return i;
   throw new Error("no promoted entry");
 };
+// A challenge's status, whatever it is at HEAD: what a fixture covers must not depend on it.
+const setStatus = (slug, status) => {
+  const p = `challenges/${slug}/challenge.toml`;
+  const re = /^status( *)= "[a-z]+"/m;
+  if (!re.test(read(p))) throw new Error(`${p}: no status`);
+  write(p, read(p).replace(re, `status$1= "${status}"`));
+};
+// aiken-lms is open in every fixture: its page and brief have the Enter section and the prompt.
+setStatus("aiken-lms", "open");
+
 const repatch = (slug, change) => {
   const p = `challenges/${slug}/results.jsonl`;
   const rows = lines(p);
@@ -179,10 +189,7 @@ if (mode === "hostile") {
 }
 
 if (mode === "edge") {
-  const ch = "challenges/plutus-slh-dsa/challenge.toml";
-  const t = read(ch).replace(/^status( *)= "open"/m, 'status$1= "closed"');
-  if (t === read(ch)) throw new Error("challenge.toml: no open status");
-  write(ch, t);
+  setStatus("plutus-slh-dsa", "closed");
 
   const res = "challenges/aiken-lms/results.jsonl";
   const base = lines(res).filter((l) => JSON.parse(l).stage === "baseline");

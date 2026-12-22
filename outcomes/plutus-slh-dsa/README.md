@@ -48,18 +48,23 @@ mean over the judge's seed-1000 workload, in the challenge's
 [`README.md`](../../challenges/plutus-slh-dsa/README.md)), and does not fit
 one transaction.
 
-Between 6 and 12 December 2026, 6 people sent 8 submissions
-([`results.jsonl`](../../challenges/plutus-slh-dsa/results.jsonl)). The
+Between 6 and 18 December 2026, 7 people sent 9 submissions
+([`results.jsonl`](../../challenges/plutus-slh-dsa/results.jsonl)). This demo's
 record is [`cardanochest-shared-prefix`](https://github.com/Ryun1/improve.blue/pull/37)
 by cardanochest, which builds on
 [`ryun1-try-20261206`](https://github.com/Ryun1/improve.blue/pull/33) by
 Ryun1, which builds on
 [`thenic95-uplc-simd-bitpack`](https://github.com/Ryun1/improve.blue/pull/31)
-by thenic95. It holds the record with a `fee_ratio` (the baseline's fee divided
+by thenic95. It held the record with a `fee_ratio` (the baseline's fee divided
 by the entry's) of 22.92; its two scoring runs measured 22.95 and 22.88.
 At that ratio a verification costs about 0.33 ₳, and its rows say
 `fits_tx: true`: the dearest signature of the scoring workload fits one
 transaction's budget.
+
+The challenge closed on 21 December 2026 with a later record,
+[`ramosn-spark-slh-dsa`](https://github.com/Ryun1/improve.blue/pull/176) by
+ramosn (`fee_ratio` 23.48, about 0.326 ₳). This demo has not been run with
+it: "the record" below is `cardanochest-shared-prefix`.
 
 The verifier used here is the record's program unchanged, 2,371 bytes of
 flat. [`verifier/PROVENANCE.md`](verifier/PROVENANCE.md) says where it

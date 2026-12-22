@@ -7,7 +7,7 @@
 import { person } from "./challenge.ts";
 import { ada, adaCost, displayName } from "./data.ts";
 import { a, aAttrs, concat, EMPTY, el, Href, text, untrustedPlain, type Html } from "./html.ts";
-import { get, type Json } from "./json.ts";
+import { get, strOf, type Json } from "./json.ts";
 import { hasRecord, holder, NO_ONE_YET, people, standing, times } from "./hub.ts";
 import { minus, valueText } from "./num.ts";
 import { rustTrim } from "./text.ts";
@@ -88,8 +88,8 @@ function strField(v: Json): string | null {
 /** One challenge's card: its name and state, its headline, its own figures (with a `[cost]` in
  * ada: the cost per check now, how many times cheaper and the cost at the start; else the
  * standing score), who holds the crown (or that no one does yet), how many people, and a button
- * to its page. */
-function challengeCard(c: Json): Html {
+ * to its page, which a closed challenge with `results` to show says it opens. */
+function challengeCard(c: Json, results: boolean): Html {
   const rawState = get(c, "state");
   const state = typeof rawState === "string" ? rawState : "";
   const pageField = get(c, "page");
@@ -131,7 +131,7 @@ function challengeCard(c: Json): Html {
   const n = people(c);
   foot.push(el("span", [], text(n === 1 ? "1 person" : `${n} people`)));
   body.push(el("p", [["class", "cc-foot"]], concat(foot)));
-  body.push(el("p", [], aAttrs(href, [["class", "button"]], text("Open the challenge →"))));
+  body.push(el("p", [], aAttrs(href, [["class", "button"]], text(results ? "See the results →" : "Open the challenge →"))));
   return el("li", [["class", "cc"]], concat(body));
 }
 
@@ -172,13 +172,16 @@ function proposeCard(form: Href): Html {
   );
 }
 
-/** The Challenges window's body: a card per challenge, in `challenges.json` order, then one per
+/** The Challenges window's body: a card per challenge, in `challenges.json` order with those in
+ * `closed` (slugs with results to show) after the others, then one per
  * upcoming challenge (a line says when there is none), then under them (with a public
  * repository) one to propose a challenge. */
-export function cards(challenges: Json[], upcoming: Json[], propose: Href | null): Html {
+export function cards(challenges: Json[], upcoming: Json[], propose: Href | null, closed: ReadonlySet<string> = new Set()): Html {
+  const done = (c: Json): boolean => closed.has(strOf(get(c, "slug")));
+  const ordered = [...challenges.filter((c) => !done(c)), ...challenges.filter(done)];
   const list =
     challenges.length === 0 && upcoming.length === 0
       ? el("p", [["class", "empty"]], text("No challenges are open yet."))
-      : el("ul", [["class", "ccards"]], concat([...challenges.map(challengeCard), ...upcoming.map(upcomingCard)]));
+      : el("ul", [["class", "ccards"]], concat([...ordered.map((c) => challengeCard(c, done(c))), ...upcoming.map(upcomingCard)]));
   return propose !== null ? concat([list, proposeCard(propose)]) : list;
 }
