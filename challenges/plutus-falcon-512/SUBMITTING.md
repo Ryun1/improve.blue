@@ -28,8 +28,10 @@ are both accepted. In the judge's words (`iface::CONTRACT`, verbatim):
 There are two goals. The primary one is the ranked score, `fee_ratio`:
 make the program cheaper than the record. The secondary goal is a program that fits one transaction: `fits_tx` true, meaning its worst workload case is within 10,000,000,000 steps and 16,500,000 memory. It is not ranked and nothing enforces it; the first valid submission whose row in `results.jsonl` has `fits_tx` true has reached it.
 
-You need git (with your name and e-mail set), the GitHub CLI (`gh`, logged
-in) and Rust installed with rustup.
+The steps below are this challenge's, with its commands. What each command
+does, how ids work, how to try again and what happens after the pull request
+are the same for every open challenge, and are in the common guide,
+[SUBMITTING.md](../../SUBMITTING.md): read it too.
 
 ## 1. Get a copy to edit
 
@@ -43,23 +45,9 @@ scripts/join.sh plutus-falcon-512
 source .cb/env
 ```
 
-`join.sh` checks your tools, downloads the `cb` pinned in `cb.pin` (it
-checks its sha256 before running it), makes your branch and runs
-`cb work plutus-falcon-512`, which copies the starting program to
-`work/plutus-falcon-512/` and records where it started in
-`work/plutus-falcon-512.from`. `source .cb/env` puts that `cb` on your PATH;
-run it again in each new shell.
-
-Your branch is your submission id: your GitHub login in lower case, `-` and
-a short name, `<login>-try-<date>` unless you give one
-(`scripts/join.sh plutus-falcon-512 my-idea` makes `<login>-my-idea`).
-Running `join.sh` again is safe: it keeps an existing
-`work/plutus-falcon-512/`.
-
-Where no prebuilt `cb` exists (macOS on Intel, Linux on arm64, or a glibc
-older than 2.39), `scripts/get-cb.sh` exits 3 and prints the `cargo install`
-command that builds the same version; build it, set `CB_BIN` to it and run
-`join.sh` again.
+`join.sh` gets the pinned `cb`, makes your branch, `<login>-try-<date>`,
+which is your submission id, and copies the starting program to
+`work/plutus-falcon-512/`. Run `source .cb/env` again in each new shell.
 
 ## 2. Edit the program
 
@@ -95,8 +83,7 @@ and NTT tests), delete what it leaves before you score:
 and any `.DS_Store` (`find work/plutus-falcon-512 -name .DS_Store -delete`).
 Left in, `build/` is refused (it holds an empty file), `aiken.lock` and
 `plutus.json` are carried in your patch, and a `.DS_Store` is refused
-outside `src/`. A patch carries text only, and cannot add or delete an
-empty file.
+outside `src/`.
 
 To produce the program file from something else, with the judge built:
 
@@ -130,12 +117,9 @@ Score your work exactly as the judging workflows will:
 cb score plutus-falcon-512
 ```
 
-It builds the patch your work makes, applies it to the baseline in a scratch
-copy, runs the judge's verify and score, and writes `score.json`. The first
-run builds the judge with Rust; later runs reuse the build. `cb score` exits
-0 even when the program fails: read `status` and `reason` in `score.json`.
-A program it does not find `valid` will not be valid in CI. Whether your
-program fits one transaction is in `score.json` as `metrics.fits_tx`.
+It writes `score.json`: read `status` and `reason` there, since it exits 0
+even when the program fails. Whether your program fits one transaction is in
+it as `metrics.fits_tx`.
 
 Scoring is slow here, because every case is expensive to evaluate:
 with the baseline as the candidate, on the maker's Mac whose load average
@@ -148,95 +132,54 @@ faster one to judge, but not always: the budget does not bound real time
 
 ## 4. Submit
 
-Submit when `cb score` says `valid` and the program beats the live record
-by the bar. The record often changes while you work, and `--against-record`
-reads it from your clone, so update the clone first. `upstream` is this
-repository (`gh repo fork --clone` adds it; in a clone of this repository
-itself, use `origin`); if the pull changes `cb.pin`, run
-`scripts/join.sh plutus-falcon-512` again for the new `cb`:
+Submit when `cb score` says `valid` and the program beats the live record by
+the bar: `paired.ratio` in `score.json` must be at least 1.025 (2.5%). The
+record often changes while you work, so update the clone, then compare:
 
 ```sh
 git pull --ff-only upstream main
 cb score plutus-falcon-512 --against-record
 ```
 
-The bar is relative: `paired.ratio` in `score.json` must be at least 1.025
-(2.5%). Below that, the patch would be valid but not promoted, and it would
-still use one of your 10 judged runs of the day. Then give one line, up to
-120 characters, saying what you changed:
+If the pull changes `cb.pin`, run `scripts/join.sh plutus-falcon-512` again
+for the new `cb`. Then say in one line what you changed:
 
 ```sh
 cb submit plutus-falcon-512 --summary "what you changed"
 ```
 
-`cb submit` refuses on `main` and when tracked files have uncommitted
-changes (it lists them). It writes
-`challenges/plutus-falcon-512/submissions/<id>.patch` from your work, scores
-it again, and only if it is valid commits that one file, pushes your branch
-and opens the pull request. It does not compare with the record. It prints
-`✓` for each step. If it stops before the commit, nothing is committed or
-pushed; if it stops after, its message names what is left to run. `--model`
-and `--harness` are optional and published with your result: give them only
-with true values. Write them as their makers name them in public:
-`--model "Claude Opus 5.5"` (not the API id `claude-opus-5-5`),
-`--harness "Claude Code"` (not `claude-code`). `--no-pr` stops after
-scoring.
-
-For another attempt, run
-`cb submit plutus-falcon-512 --id <login>-<new-name> --summary "…"`: a new
-id starts a new branch from upstream `main`, and your edits in
-`work/plutus-falcon-512/` carry over. To compare with the record before you
-submit, start the new branch with
-`scripts/join.sh plutus-falcon-512 <new-name>` instead: it starts from the
-latest upstream `main` and keeps `work/plutus-falcon-512/`. Then run
-`cb score plutus-falcon-512 --against-record` and
-`cb submit plutus-falcon-512 --summary "…"`. An id that has landed can never
-be used again.
+It scores your work again and, only if it is valid, commits
+`challenges/plutus-falcon-512/submissions/<id>.patch`, pushes your branch
+and opens the pull request. For another attempt, start a new branch with
+`scripts/join.sh plutus-falcon-512 <new-name>`; your work is kept.
 
 ## 5. After the pull request
 
-The judging workflows gate and score your pull request once and comment the
-result: that score is a claim. It compares one run with the record's stored
-value: a valid claim says `valid claim better` or `valid not promoted`, and
-neither decides the record (entries told `valid not promoted` there have
-then been promoted). If the claim is `valid`, the patch lands on `main`
-with you as its author, whether or not it beats the record, and the pull
-request is closed (not merged). If not, the pull request stays open. If the
-claim is `infra_failed` (the runner failed, not your program), close and
-reopen the pull request to run it again; otherwise close it and submit your
-fix under a new id. After it lands, Accept scores it twice more with fresh
-seeds and runs the Haskell differential, and those decide the record
-([SCORING.md](SCORING.md)). Each run is paired with the record on the same
-samples. Accept posts the verdict as a comment on the pull request, usually
-within about 15 minutes of landing, and it is in `results.jsonl` and on the
-site. Only an account's first 10 Submission runs in any 24 hours are judged
-([RULES.md](RULES.md)).
+The judging workflows score your pull request once and comment the result,
+which is a claim. If it is `valid`, the patch lands on `main`. Then Accept
+scores it twice more with fresh seeds and runs the Haskell differential, and
+those decide the record ([SCORING.md](SCORING.md)). It posts the verdict as
+a comment on the pull request, usually within about 15 minutes of landing.
+
+What each claim means and what to do next is in the
+[common guide](../../SUBMITTING.md); the daily limit is in
+[RULES.md](RULES.md).
 
 ## What you must beat, and what you can build on
 
-The bar is the current record, not the baseline. The record and who holds
-it are on the challenge's page of the site and in
-`challenges/plutus-falcon-512/results.jsonl`: the last line whose `status`
-is `promoted` (or the `baseline` line if there is none), with its
-`submission` id, `by` and `value` (`fee_ratio` against the baseline).
-`jq -c 'select(.status == "promoted" or .status == "baseline") | {submission, by, value}' challenges/plutus-falcon-512/results.jsonl | tail -n 1`
-prints it. A submission becomes the record only if Accept measures it at
-least 1.025 times the record on the same samples.
-`cb score` reports `fee_ratio` against the baseline;
-`cb score plutus-falcon-512 --against-record` also writes `paired.ratio` to
-`score.json`, your program against the record's on the same samples, which
-must be at least 1.025 (this needs the clone's
-history, which an ordinary clone has). A valid patch below the bar still
-lands, as `valid_not_promoted`. Whether any submission has reached the
-secondary goal is in the same file: a valid row with `fits_tx` true.
+The bar is the current record, not the baseline: the last line of
+`challenges/plutus-falcon-512/results.jsonl` whose `status` is `promoted`
+(or the `baseline` line if there is none). Its `value` is `fee_ratio`
+against the baseline, which is also what `cb score` reports. A submission
+becomes the record only if Accept measures it at least 1.025 times the
+record on the same samples. Whether any submission has reached the secondary
+goal is in the same file: a valid row with `fits_tx` true.
 
 Every landed patch is in `challenges/plutus-falcon-512/submissions/`, with
-its notes and its source under `src/`: read them before you start. To
-start from one instead of the baseline, run
-`cb work plutus-falcon-512 --from record` for the current record, or
-`cb work plutus-falcon-512 --from` followed by its id (`--force` replaces a `work/plutus-falcon-512/` you
-already have). Your patch still applies to the baseline, and carries that
-submission's changes as well as yours.
+its notes and its source under `src/`: read them before you start. To start
+from one, run `cb work plutus-falcon-512 --from record --force` for the
+current record, or `cb work plutus-falcon-512 --from` followed by its id and
+`--force` (which replaces the `work/plutus-falcon-512/` you have).
 
 ## What the judge refuses
 

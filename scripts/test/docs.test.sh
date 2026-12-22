@@ -9,16 +9,16 @@
 # a transcript, the flag check prints SKIP. zsh is optional unless CB_REQUIRE_ZSH=1.
 #
 # Checks:
-#   files     README.md, AGENT.md, CONTRIBUTING.md, SECURITY.md, the PR template and the issue
-#             templates exist, and for every challenge (challenges/*/challenge.toml) its
+#   files     README.md, AGENT.md, CONTRIBUTING.md, SUBMITTING.md (the guide the challenges
+#             share), SECURITY.md, the PR template and the issue templates exist, and for every challenge (challenges/*/challenge.toml) its
 #             SUBMITTING.md and PROMPT.md; a join-style challenge (below) also needs RULES.md,
 #             SCORING.md and SAFETY.md, which are checked for any challenge that has them.
 #   commands  every command in those docs (fenced and indented code, and inline code) that starts
 #             with `cb ` or `scripts/`: each cb subcommand and flag exists (cb --help,
 #             cb <sub> --help) or was exercised (TRANSCRIPT); each scripts/ path is an executable
 #             file whose text names each flag (or, ending in /, a directory).
-#   blocks    every fenced block (``` or ~~~, any info string) in README.md, CONTRIBUTING.md and
-#             every challenge's SUBMITTING.md and PROMPT.md is fenced as ```sh, contains no '#', '<' or '>'
+#   blocks    every fenced block (``` or ~~~, any info string) in README.md, CONTRIBUTING.md,
+#             SUBMITTING.md and every challenge's SUBMITTING.md and PROMPT.md is fenced as ```sh, contains no '#', '<' or '>'
 #             (pasted into interactive zsh, '#' is no comment and '<'/'>' redirect) and parses
 #             with `bash -n` and `zsh -n`; or it is fenced as ```text: a prompt pasted into a
 #             coding agent, never into a shell, so not checked as shell. Indented (4-space) code
@@ -40,7 +40,7 @@
 #             and its set-up block is SUBMITTING.md's without the fork and cd lines.
 #   facts     README.md names the build-from-source command get-cb.sh prints for the pinned
 #             version, the site URL site.yml deploys to, every challenge and every [[upcoming]]
-#             slug in site.toml; README.md and CONTRIBUTING.md state the daily cap and window
+#             slug in site.toml; README.md, CONTRIBUTING.md and SUBMITTING.md state the daily cap and window
 #             (submission.yml, daily-cap.sh); CONTRIBUTING.md gives the id regex scripts/ci/lib.sh
 #             checks; every name in "the X workflow" or "the X, Y and Z workflows" is a `name:`
 #             in .github/workflows/, with its case, or one of a few descriptive words.
@@ -48,7 +48,8 @@
 #             (results.jsonl), how to compare with it (--against-record, paired.ratio, after
 #             `git pull --ff-only upstream main`: cb reads the record from the checkout), and how
 #             to build on a landed patch (challenges/<slug>/submissions/, cb work <slug> --from).
-#             AGENT.md tells the agent the same before it asks to submit.
+#             AGENT.md tells the agent the same before it asks to submit. SUBMITTING.md and
+#             a challenge's own SUBMITTING.md link each other or neither does.
 #   links     every relative Markdown link in the repository docs resolves to a path in the tree.
 #   private   no local path (/Users/, /home/, /private/tmp), e-mail address, "Task <n>",
 #             "Ruling <n>", "addendum" or "rehearsal transcript" in any checked doc.
@@ -66,7 +67,7 @@ if [ -n "$TRANSCRIPT" ] && [ ! -f "$TRANSCRIPT" ]; then
   exit 2
 fi
 
-REPO_DOCS="README.md AGENT.md CONTRIBUTING.md SECURITY.md MAINTAINING.md .github/pull_request_template.md .github/ISSUE_TEMPLATE/judge-bug.md .github/ISSUE_TEMPLATE/question.md .github/ISSUE_TEMPLATE/config.yml"
+REPO_DOCS="README.md AGENT.md CONTRIBUTING.md SUBMITTING.md SECURITY.md MAINTAINING.md .github/pull_request_template.md .github/ISSUE_TEMPLATE/judge-bug.md .github/ISSUE_TEMPLATE/question.md .github/ISSUE_TEMPLATE/config.yml"
 # README.md's entry blocks (the agent prompt, "By hand") are this challenge's.
 README_SLUG=aiken-lms
 # Every challenge, from its challenge.toml.
@@ -91,7 +92,7 @@ for s in $SLUGS; do
     GUARD_SLUGS="$GUARD_SLUGS $s"
   fi
 done
-CHALLENGE_DOCS='' RECORD_DOCS='' BLOCK_DOCS='README.md CONTRIBUTING.md'
+CHALLENGE_DOCS='' RECORD_DOCS='' BLOCK_DOCS='README.md CONTRIBUTING.md SUBMITTING.md'
 for s in $SLUGS; do
   # The docs that say where the record is and how to build on a landed patch (facts).
   RECORD_DOCS="$RECORD_DOCS challenges/$s/SUBMITTING.md challenges/$s/PROMPT.md"
@@ -564,7 +565,7 @@ if [ -f README.md ]; then
 
   cap=$(sed -n 's/^ *CAP: "\([0-9]*\)"$/\1/p' .github/workflows/submission.yml)
   hours=$(sed -n "s/.*date -u -d '\([0-9]*\) hours ago'.*/\1/p" scripts/ci/daily-cap.sh)
-  for f in README.md CONTRIBUTING.md; do
+  for f in README.md CONTRIBUTING.md SUBMITTING.md; do
     [ -f "$f" ] || continue
     want="first $cap Submission runs in any $hours hours"
     if [ -z "$cap" ] || [ -z "$hours" ]; then
@@ -654,6 +655,19 @@ for f in $RECORD_DOCS; do
       fail "facts: $f does not mention '$want' (where the record is, and how to build on a landed patch)"
     fi
   done
+done
+
+# The shared guide and the challenges that lean on it: a link one way needs the link back, so a
+# challenge is neither left out of the guide's list nor without its steps.
+for s in $SLUGS; do
+  there=false back=false
+  if grep -Fq "](challenges/$s/SUBMITTING.md)" SUBMITTING.md 2>/dev/null; then there=true; fi
+  if grep -Fq '](../../SUBMITTING.md)' "challenges/$s/SUBMITTING.md" 2>/dev/null; then back=true; fi
+  if [ "$there" = "$back" ]; then
+    ok "facts: SUBMITTING.md and challenges/$s/SUBMITTING.md agree on whether they are linked ($there)"
+  else
+    fail "facts: SUBMITTING.md links challenges/$s/SUBMITTING.md: $there, and it links back: $back"
+  fi
 done
 
 # The record moves while an agent works, and cb score --against-record reads it from the
