@@ -734,8 +734,10 @@ reads each one ("What review checks").
   at most 256 MiB, and at most 256 MiB of output on each of standard
   output and error. A tool that needs more (a source file so large that
   the compiler needs more than 4 GiB, say) fails, and the build fails with
-  it. The baseline's largest compile and `objdump` stay under 256 MiB, and
-  the whole build fits in 4 GiB.
+  it. Up to four of these steps run at once: the 180 s and the 4 GiB are for
+  each step, and the steps share the machine's CPUs and memory. The
+  baseline's largest compile and `objdump` stay under 256 MiB, and the whole
+  build fits in 4 GiB.
 - The runners run with files of at most 256 MiB and the same output cap,
   and no address-space limit; inside the launcher, the limits of "At run
   time" above.

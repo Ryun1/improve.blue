@@ -58,6 +58,7 @@
 //! its code happens to fall against 64-byte boundaries.
 
 use crate::machine;
+use crate::par::par_map;
 use crate::policy::{self, Part};
 use crate::proc;
 use std::collections::BTreeSet;
@@ -841,7 +842,6 @@ pub fn cross_check(
     std::fs::create_dir_all(&stub).map_err(|e| vec![e.to_string()])?;
     std::fs::write(stub.join("string.h"), CROSS_STRING_H).map_err(|e| vec![e.to_string()])?;
     let paths = path_flags(src, kit.include);
-    let mut problems = Vec::new();
     let portable: Vec<Unit> = report
         .units
         .iter()
@@ -851,10 +851,14 @@ pub fn cross_check(
             asm: false,
         })
         .collect();
-    let mut n = 0;
-    let mut tokens: Vec<TargetTokens> = Vec::new();
-    let mut cache = Vec::new();
-    for (k, (arch, triple)) in CROSS_TARGETS.iter().enumerate() {
+    // The targets side by side. Every scratch file of a target is named after
+    // its index `k`; the stub above is only read.
+    let targets: Vec<_> = CROSS_TARGETS.iter().enumerate().collect();
+    let checked = par_map(&targets, |&(k, (arch, triple))| {
+        let mut problems = Vec::new();
+        let mut n = 0;
+        let mut tokens: Vec<TargetTokens> = Vec::new();
+        let mut cache = Vec::new();
         let dir: Vec<Unit> = report
             .arch(arch)
             .iter()
@@ -952,6 +956,13 @@ pub fn cross_check(
                     .map(|p| format!("{triple}: {}: {p}", u.rel.display())),
             );
         }
+        (problems, tokens)
+    });
+    let mut problems = Vec::new();
+    let mut tokens = Vec::new();
+    for (p, t) in checked {
+        problems.extend(p);
+        tokens.extend(t);
     }
     problems.extend(cross_same_code(&tokens));
     if problems.is_empty() {
@@ -2064,6 +2075,17 @@ struct Linked {
     defines_native: bool,
 }
 
+/// One [`build_variant`] of [`build_runners`]: its toolchain, its build, the
+/// name of its own directory under `tmp`, its layout phases and whether it
+/// takes the portable units alone.
+struct Variant<'a> {
+    tools: &'a Tools,
+    r: &'static str,
+    dir: &'static str,
+    phases: Vec<Option<u32>>,
+    only_portable: bool,
+}
+
 /// Build `r` of the tree for `tools.arch`, in `dir`: each unit compiled and
 /// checked (entry symbols, sections, machine code), the portable part on
 /// its own, the joined object ([`MERGE_SCRIPT`], [`check_object`]), the
@@ -2274,6 +2296,13 @@ fn require(tools: &Tools) {
 
 /// Builds the runners ([`outputs`]) for the tree at `src` into `out`,
 /// working in `tmp`. Policy problems and compiler errors are Err.
+///
+/// Three stages, each complete before the next, each running its jobs side
+/// by side ([`par_map`]): the cross targets, the preprocessed passes, the
+/// variants. A stage's results are examined in a fixed order (that of the
+/// jobs), so the error reported is that of the first job that failed in that
+/// order, whichever ended first; a runner is written to `out` only after
+/// everything before it in that order passed.
 pub fn build_runners(
     kit: &Kit,
     src: &Path,
@@ -2299,9 +2328,17 @@ pub fn build_runners(
     // The architecture directories for every platform, then every build's
     // preprocessed pass, then the same-code check, then the compiles.
     cross_check(kit, src, tmp, report)?;
+    let host = Tools::host();
+    let mut passes: Vec<(&Tools, &str)> = RUNNERS.iter().map(|r| (&host, *r)).collect();
+    // gcc's view of the emulated architecture (code only gcc sees there).
+    passes.extend(emulated.iter().map(|t| (t, "gcc")));
+    let mut scanned = par_map(&passes, |(tools, r)| {
+        scan_build_with(kit, tools, r, src, report)
+    });
+    let scanned_emulated = scanned.split_off(RUNNERS.len());
     let mut scans = Vec::new();
-    for r in RUNNERS {
-        scans.push((r, scan_build(kit, r, src, report)?));
+    for (r, scan) in RUNNERS.into_iter().zip(scanned) {
+        scans.push((r, scan?));
     }
     same_code(&scans, report)?;
     let declassify = scans
@@ -2310,20 +2347,55 @@ pub fn build_runners(
         .map(|(_, s)| std::mem::take(&mut s.sites))
         .unwrap_or_default();
     drop(scans);
-    // gcc's view of the emulated architecture (code only gcc sees there).
-    if let Some(t) = &emulated {
-        scan_build_with(kit, t, "gcc", src, report)?;
+    for scan in scanned_emulated {
+        scan?;
     }
-    let host = Tools::host();
+    let mut variants: Vec<Variant> = RUNNERS
+        .iter()
+        .map(|r| Variant {
+            tools: &host,
+            r,
+            dir: r,
+            phases: if *r == "gcc" {
+                kit.layout_phases.iter().map(|p| Some(*p)).collect()
+            } else {
+                vec![None]
+            },
+            only_portable: false,
+        })
+        .collect();
+    variants.extend(emulated.iter().map(|t| Variant {
+        tools: t,
+        r: "gcc",
+        dir: EMULATED_RUNNER,
+        phases: vec![None],
+        only_portable: false,
+    }));
+    // The portable part alone, with the scored compiler and flags.
+    variants.push(Variant {
+        tools: &host,
+        r: "gcc",
+        dir: PORTABLE_RUNNER,
+        phases: vec![None],
+        only_portable: true,
+    });
+    let mut linked = par_map(&variants, |v| {
+        build_variant(
+            kit,
+            v.tools,
+            v.r,
+            src,
+            &tmp.join(v.dir),
+            report,
+            &v.phases,
+            v.only_portable,
+        )
+    });
+    let linked_others = linked.split_off(RUNNERS.len());
     let native_name = native_symbol(kit.symbol, host_arch());
     let mut native = None;
-    for r in RUNNERS {
-        let phases: Vec<Option<u32>> = if r == "gcc" {
-            kit.layout_phases.iter().map(|p| Some(*p)).collect()
-        } else {
-            vec![None]
-        };
-        let built = build_variant(kit, &host, r, src, &tmp.join(r), report, &phases, false)?;
+    for (v, built) in variants.iter().zip(linked) {
+        let (r, built) = (v.r, built?);
         if r == "gcc" {
             native = built.defines_native.then(|| native_name.clone());
             let starts = built
@@ -2348,44 +2420,24 @@ pub fn build_runners(
             )]);
         }
         for (k, exe) in built.exes.iter().enumerate() {
-            let name = match phases[k] {
+            let name = match v.phases[k] {
                 Some(p) => phase_runner(p, k == 0),
                 None => r.to_string(),
             };
             install(exe, &out.join(name))?;
         }
     }
-    if let Some(t) = &emulated {
-        let built = build_variant(
-            kit,
-            t,
-            "gcc",
-            src,
-            &tmp.join(EMULATED_RUNNER),
-            report,
-            &[None],
-            false,
-        )?;
-        install(&built.exes[0], &out.join(EMULATED_RUNNER))?;
+    // The emulated runner, if this judge has one, then the portable one.
+    for (v, built) in variants[RUNNERS.len()..].iter().zip(linked_others) {
+        let built = built?;
+        if v.only_portable && built.defines_native {
+            return Err(vec![format!(
+                "{PORTABLE_RUNNER}: the portable part defines {native_name}: a native entry belongs to \
+                 its architecture directory"
+            )]);
+        }
+        install(&built.exes[0], &out.join(v.dir))?;
     }
-    // The portable part alone, with the scored compiler and flags.
-    let built = build_variant(
-        kit,
-        &host,
-        "gcc",
-        src,
-        &tmp.join(PORTABLE_RUNNER),
-        report,
-        &[None],
-        true,
-    )?;
-    if built.defines_native {
-        return Err(vec![format!(
-            "{PORTABLE_RUNNER}: the portable part defines {native_name}: a native entry belongs to \
-             its architecture directory"
-        )]);
-    }
-    install(&built.exes[0], &out.join(PORTABLE_RUNNER))?;
     Ok(Built { declassify, native })
 }
 
@@ -2787,7 +2839,39 @@ Program Headers:
         );
     }
 
-    /// Needs clang-18 and the objdumps (Linux judges); elsewhere says so.
+    /// The targets run side by side, but their problems come in
+    /// [`CROSS_TARGETS`] order (a unit no target can preprocess, whether or
+    /// not this machine has the compiler).
+    #[test]
+    fn cross_problems_come_in_target_order() {
+        let d = std::env::temp_dir().join(format!("pqv-cross-order-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        std::fs::write(d.join("src/a.c"), "#error \"no target\"\n").unwrap();
+        let kit = Kit {
+            symbol: "f",
+            include: &d,
+            runner_c: &d,
+            stack_limit: 0,
+            layout_phases: &[],
+        };
+        let report = policy::Report {
+            units: vec!["a.c".into()],
+            ..Default::default()
+        };
+        let r = cross_check(&kit, &d.join("src"), &d.join("tmp"), &report);
+        let _ = std::fs::remove_dir_all(&d);
+        let problems = r.unwrap_err();
+        let mut seen: Vec<&str> = problems
+            .iter()
+            .map(|p| {
+                let rest = p.strip_prefix("cross-compile a.c for ").expect(p);
+                rest.split_once(": preprocessing: ").expect(p).0
+            })
+            .collect();
+        seen.dedup(); // one per view
+        assert_eq!(seen, CROSS_TARGETS.map(|(_, triple)| triple));
+    }
+
     #[test]
     fn non_elf_targets_must_compile_the_linux_targets_c() {
         let tok = |t: &str| policy::Tok {
@@ -2844,6 +2928,7 @@ Program Headers:
         assert!(cross_same_code(&lone)[0].starts_with("judge:"));
     }
 
+    /// Needs clang-18 and the objdumps (Linux judges); elsewhere says so.
     #[test]
     fn non_elf_assembly_is_checked_as_elf() {
         let arch = host_arch();

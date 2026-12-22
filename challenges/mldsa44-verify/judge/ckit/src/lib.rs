@@ -5,6 +5,7 @@ pub mod emulate;
 pub mod guard;
 pub mod launcher;
 pub mod machine;
+pub mod par;
 pub mod policy;
 pub mod proc;
 pub mod runner;
