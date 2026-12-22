@@ -1,0 +1,4 @@
+# Where CI runs this challenge's `cb preflight` (scripts/ci/check-challenges.sh has the format).
+# Only in the Preflight workflow, when a maintainer dispatches it: it takes about 37 minutes on a
+# laptop, too long for every CI run. Dispatch it after any change to this challenge's judge.
+preflight = "manual"

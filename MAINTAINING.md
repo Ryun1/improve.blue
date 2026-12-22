@@ -122,14 +122,14 @@ reference it runs) decides scores. A change:
   run (dispatch it) judges it with the new judge.
 
 Run `scripts/ci/check-challenges.sh` before the pull request (CI's
-challenges job runs it in five legs, `--shard 1/5` to `--shard 5/5`, each
-with `--skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44
---skip-preflight plutus-falcon-512`: the rehearsal's R01 runs aiken-lms's
-`cb preflight` in the same CI run, and plutus-ml-dsa-44's and
-plutus-falcon-512's run only in the Preflight workflow), and dispatch
-Preflight after the merge. For plutus-ml-dsa-44 and plutus-falcon-512,
-dispatch Preflight (`gh workflow run preflight.yml -f slug=<slug>`) after any
-change to the judge, before relying on it: no pull request runs their
+challenges job runs it in five legs, `--shard 1/5` to `--shard 5/5`), and
+dispatch Preflight after the merge. A challenge's `ci.toml` says when its
+`cb preflight` runs elsewhere, and why: `preflight = "rehearsal"`
+(aiken-lms: the rehearsal's R01 runs it in the same CI run) or `"manual"`
+(plutus-ml-dsa-44 and plutus-falcon-512: only the Preflight workflow does);
+without the file, the script runs it. For the `"manual"` ones, dispatch
+Preflight (`gh workflow run preflight.yml -f slug=<slug>`) after any change
+to the judge, before relying on it: no pull request runs their
 `cb preflight`.
 
 Never change `challenges/<slug>/baseline/`: every landed patch applies to
@@ -280,9 +280,8 @@ is shared, or still written for one challenge:
   fetched, so neither is lost. A baseline record (`-f baseline=<slug>`)
   shares that challenge's group.
 - CI's challenges job checks every challenge's judge in five legs side by
-  side (`scripts/ci/check-challenges.sh --shard I/5 --skip-preflight
-  aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight
-  plutus-falcon-512`, I = 1 to 5). Leg I takes the challenges at positions
+  side (`scripts/ci/check-challenges.sh --shard I/5`, I = 1 to 5). Leg I
+  takes the challenges at positions
   I-1, I+4, ... of `challenges/*/`, so a new challenge always lands in some
   leg; with five challenges each leg has one, and the job takes as long as
   the slowest judge (about 17 minutes on 2026-12-11; plutus-falcon-512's leg
