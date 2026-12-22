@@ -64,14 +64,15 @@ bot() {
 }
 
 # runner_hygiene: for a script that runs a participant's program. No core dumps (a judge
-# killed at the memory cap would otherwise leave one), and on a runner the judge cache is
-# under $RUNNER_TEMP, which no later job trusts.
+# killed at the memory cap would otherwise leave one), and on a runner the judge caches (the
+# UPLC judges', the C kit's) are under $RUNNER_TEMP, which no later job trusts.
 runner_hygiene() {
   ulimit -c 0
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     [ -n "${RUNNER_TEMP:-}" ] || die "RUNNER_TEMP is not set"
     CB_UPLC_CACHE=$RUNNER_TEMP/cb-uplc-judge
-    export CB_UPLC_CACHE
+    CB_PQV_CACHE=$RUNNER_TEMP/cb-pqv-judge
+    export CB_UPLC_CACHE CB_PQV_CACHE
   fi
 }
 

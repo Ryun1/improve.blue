@@ -75,6 +75,7 @@ score() {
 }
 timeline &
 timeline_pid=$!
+"$here/get-judge.sh" "$slug" # the pinned prebuilt judge, if there is one; else setup.sh builds
 score
 if [ "$mode" != pr ] && [ -f score.json ] && [ "$(jq -r '.status' score.json)" = infra_failed ]; then
   warn "infra_failed; scoring once more from scratch"
