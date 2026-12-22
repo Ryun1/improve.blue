@@ -11,3 +11,10 @@ join = "scripts/join.sh"
 wordmark = """
 █ █▀▄▀█ █▀█ █▀█ █▀█ █ █ █▀▀   █▄▄ █   █ █ █▀▀
 █ █ ▀ █ █▀▀ █▀▄ █▄█ ▀▄▀ ██▄ ▄ █▄█ █▄▄ █▄█ ██▄"""
+
+[[upcoming]]
+slug = "slhdsa128s-verify"
+title = "SLH-DSA (SHA-2) builtin in C"
+one_line = "Make the C behind a Plutus SLH-DSA builtin (CIP-0206) faster on one core: a hash-based, post-quantum signature check, with the x86 SHA instructions allowed."
+when = "Soon"
+link = "https://github.com/Ryun1/improve.blue/issues/74"

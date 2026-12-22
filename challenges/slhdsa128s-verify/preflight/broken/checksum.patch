@@ -1,0 +1,17 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: broken: the high digit of the WOTS+ checksum is always read as 0
+
+diff --git a/src/slhdsa/verify.h b/src/slhdsa/verify.h
+index 712597d..491184f 100644
+--- a/src/slhdsa/verify.h
++++ b/src/slhdsa/verify.h
+@@ -24,7 +24,7 @@ static void slh_digits(uint8_t digit[SLH_LEN], const uint8_t m[SLH_N])
+     digit[2 * i + 1] = m[i] & 15;
+     sum += 30u - (unsigned)(m[i] >> 4) - (unsigned)(m[i] & 15);
+   }
+-  digit[32] = (uint8_t)(sum >> 8);
++  digit[32] = 0;
+   digit[33] = (uint8_t)((sum >> 4) & 15);
+   digit[34] = (uint8_t)(sum & 15);
+ }

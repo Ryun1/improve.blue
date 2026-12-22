@@ -1,0 +1,20 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: broken: hashes msg without the two zero bytes of M' in front (the internal interface)
+
+diff --git a/src/slhdsa/sha2.h b/src/slhdsa/sha2.h
+index 9c2cf7e..c928565 100644
+--- a/src/slhdsa/sha2.h
++++ b/src/slhdsa/sha2.h
+@@ -129,9 +129,9 @@ static void slh_h_msg(uint8_t out[SLH_M], const uint8_t r[SLH_N], const uint8_t
+   memcpy(b + SLH_N, pk, 2 * SLH_N);
+   b[48] = 0;
+   b[49] = 0;
+-  memcpy(b + 50, msg, 32);
++  memcpy(b + 48, msg, 32);
+   memcpy(st, slh_sha256_iv, sizeof st);
+-  slh_sha256_finish(st, b, sizeof b, sizeof b);
++  slh_sha256_finish(st, b, 80, 80);
+   for (i = 0; i < 8; i++)
+   {
+     slh_store32(b + 32 + 4 * i, st[i]);

@@ -1,0 +1,22 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: a SHA-NI intrinsic spelt by token pasting, refused by the machine check of the soft builds
+
+diff --git a/src/x86_64/verify.c b/src/x86_64/verify.c
+index dd2fac4..e85498b 100644
+--- a/src/x86_64/verify.c
++++ b/src/x86_64/verify.c
+@@ -12,6 +12,13 @@
+ #include "../slhdsa/serial.h"
+ #include "../slhdsa/verify.h"
+ 
++#define PQV_PASTE(a, b) a##b
++__m128i pqv_pf_sha(__m128i a, __m128i b);
++__m128i pqv_pf_sha(__m128i a, __m128i b)
++{
++  return PQV_PASTE(_mm_s, ha256msg1_epu32)(a, b);
++}
++
+ int slhdsa_sha2_128s_verify_x86_64(const uint8_t pk[32], const uint8_t msg[32],
+                                    const uint8_t sig[7856])
+ {

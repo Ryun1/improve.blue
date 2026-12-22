@@ -2319,7 +2319,7 @@ test_check_challenges_shards_cover_every_challenge_once() {
   done
   local all n i slug count
   all=$(cd "$ROOT/challenges" && for d in */; do printf '%s\n' "${d%/}"; done)
-  for n in 1 2 3 4 5 9; do
+  for n in 1 2 3 4 5 6 9; do
     : >tested
     : >preflighted
     for i in $(seq 1 "$n"); do

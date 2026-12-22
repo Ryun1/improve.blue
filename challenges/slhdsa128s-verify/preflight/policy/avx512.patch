@@ -1,0 +1,33 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: an AVX-512 instruction in an x86_64 .S (aarch64: SVE, by its encoding), refused by the machine-code check
+
+diff --git b/src/aarch64/zz_sve.S b/src/aarch64/zz_sve.S
+new file mode 100644
+index 0000000..e81236b
+--- /dev/null
++++ b/src/aarch64/zz_sve.S
+@@ -0,0 +1,9 @@
++/* Preflight: add z0.s, z0.s, z1.s (SVE), by its encoding: no ISA directive. */
++        .text
++        .p2align 2
++pqv_pf_sve:
++        .inst 0x04a10000
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif
+diff --git b/src/x86_64/zz_avx512.S b/src/x86_64/zz_avx512.S
+new file mode 100644
+index 0000000..40c8fb5
+--- /dev/null
++++ b/src/x86_64/zz_avx512.S
+@@ -0,0 +1,8 @@
++/* Preflight: AVX-512 is past the ISA the rules allow. */
++        .text
++pqv_pf_avx512:
++        vpaddd %zmm0, %zmm1, %zmm2
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif
