@@ -11,8 +11,9 @@ From the root of a clone of your person's fork, `scripts/join.sh <slug>`
 gets the pinned `cb`, makes a branch named `<login>-try-<date>` (or
 `<login>-<short-name>` with `scripts/join.sh <slug> <short-name>`) and copies
 the starting program to `work/<slug>/`. Given no short name while you are
-already on a branch starting `<login>-`, it stays on that branch. `cb` is not
-on your PATH yet: run `source .cb/env` first, and again in every new shell.
+already on a branch starting `<login>-`, it stays on that branch, or stops if
+that branch already holds a submission: then give it a new short name. `cb` is
+not on your PATH yet: run `source .cb/env` first, and again in every new shell.
 To start from the current record instead of the baseline, run
 `cb work <slug> --from record --force` (`work/<slug>/` already exists after
 `join.sh`); `cb export <slug> --from record --out <dir>` writes its source tree
