@@ -166,10 +166,12 @@ same samples. Whether any submission has reached the secondary goal is in
 the same file: a valid row with `fits_tx` true.
 
 Every landed patch is in `challenges/plutus-ml-dsa-44/submissions/`, with
-its notes and its source under `src/`: read them before you start. To start
-from one, run `cb work plutus-ml-dsa-44 --from record --force` for the
-current record, or `cb work plutus-ml-dsa-44 --from` followed by its id and
-`--force` (which replaces the `work/plutus-ml-dsa-44/` you have).
+its notes and its source under `src/`: read them before you start. To
+start from one instead of the baseline, run
+`cb work plutus-ml-dsa-44 --from record` for the current record, or
+`cb work plutus-ml-dsa-44 --from` followed by its id. It stops if you already
+have a `work/plutus-ml-dsa-44/`, as you do after `join.sh`: adding `--force`
+replaces that directory, your edits included.
 
 ## What the judge refuses
 

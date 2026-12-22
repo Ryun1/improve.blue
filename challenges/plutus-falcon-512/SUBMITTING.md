@@ -176,10 +176,12 @@ record on the same samples. Whether any submission has reached the secondary
 goal is in the same file: a valid row with `fits_tx` true.
 
 Every landed patch is in `challenges/plutus-falcon-512/submissions/`, with
-its notes and its source under `src/`: read them before you start. To start
-from one, run `cb work plutus-falcon-512 --from record --force` for the
-current record, or `cb work plutus-falcon-512 --from` followed by its id and
-`--force` (which replaces the `work/plutus-falcon-512/` you have).
+its notes and its source under `src/`: read them before you start. To
+start from one instead of the baseline, run
+`cb work plutus-falcon-512 --from record` for the current record, or
+`cb work plutus-falcon-512 --from` followed by its id. It stops if you already
+have a `work/plutus-falcon-512/`, as you do after `join.sh`: adding `--force`
+replaces that directory, your edits included.
 
 ## What the judge refuses
 

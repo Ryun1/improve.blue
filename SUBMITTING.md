@@ -141,6 +141,7 @@ the bar still lands, as `valid_not_promoted`.
 Every landed patch is in `challenges/<slug>/submissions/`, with its notes:
 read them before you start. To start from one instead of the baseline, run
 `cb work <slug> --from record` for the current record, or
-`cb work <slug> --from` followed by its id (`--force` replaces a
-`work/<slug>/` you already have). Your patch still applies to the baseline,
+`cb work <slug> --from` followed by its id. It stops if you already have a
+`work/<slug>/`, as you do after `join.sh`: adding `--force` replaces that
+directory, your edits included. Your patch still applies to the baseline,
 and carries that submission's changes as well as yours.
