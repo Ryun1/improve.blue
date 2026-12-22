@@ -211,6 +211,14 @@ test("a_failing_cb_skips_only_that_challenge", () => {
   assert.ok(existsSync(join(f.site, "slug-b/record.json")));
 });
 
+test("cb_stderr_is_logged_on_one_line_escaped", () => {
+  const f = fixture([challenge("slug-a", { record: { value: 2, by: "x", at: AT, status: "promoted", submission: "x-fast" } })]);
+  writeFileSync(join(f.stub, "slug-a.fail"), "cb: first\n::error::second\r\n\u001b[31mred \u202e back\\slash é\n");
+  const r = run(f);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.err, "web: warning: export slug-a: cb export exited 1: cb: first\\n::error::second\\r\\n\\u{1b}[31mred \\u{202e} back\\\\slash é\n");
+});
+
 test("a_listed_file_missing_from_the_tree_skips_the_challenge", () => {
   const f = fixture([challenge("demo-one", { record: { value: 1, by: "baseline", at: AT, status: "baseline" } })]);
   put(join(f.root, "demo-one/export.toml"), 'files = ["gone.hex"]\n');

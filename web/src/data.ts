@@ -1,7 +1,7 @@
 // The page-side helpers of cb 0.6.3 pages/data.rs: names, costs and submission ids. (The
 // build-side half of data.rs reads results.jsonl and candidates, which web/ never does.)
 import { isId } from "./config.ts";
-import { get, type Json } from "./json.ts";
+import { get, set, strOf, type Json } from "./json.ts";
 import { rustExp, rustFixed } from "./rustfmt.ts";
 import { rustTrim } from "./text.ts";
 
@@ -28,6 +28,12 @@ export function displayName(c: Json): string {
     if (typeof v === "string" && rustTrim(v) !== "") return v;
   }
   return "";
+}
+
+/** The challenge's title: `display.title`, else its `title` (cb's, null for a README without
+ * one), else its slug; a blank one is passed over. */
+export function displayTitle(c: Json): string {
+  return set(get(c, "display", "title")) ?? set(get(c, "title")) ?? strOf(get(c, "slug"));
 }
 
 /** Lovelace as ada: three decimals unless that rounds a cost above zero to `0.000`; then three
