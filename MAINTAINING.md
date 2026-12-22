@@ -274,7 +274,10 @@ writes the pages over them. A change to a page is a pull request here: edit
 
 Without cb on `PATH` the golden and shape tests skip (they say so, and pass), so a
 run without it checks nothing of the pages. CI sets `WEB_REQUIRE_CB=1`, which turns
-that skip into a failure; set it locally too if you want the same.
+that skip into a failure; set it locally too if you want the same. The tests that run
+the page's scripts in a DOM (`web/test/enhance.test.cjs`) need jsdom and skip without
+`web/node_modules` (`npm ci --prefix web --ignore-scripts`); `scripts/test/lint.sh`
+installs it and sets `WEB_REQUIRE_JSDOM=1`.
 
 The pages are checked by golden files, not by parity with cb. `web/test/golden.test.ts`
 builds the repository and the three fixtures of `scripts/dev/web-fixture.sh` (hostile,
