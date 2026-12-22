@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Parity of web/ (the TypeScript site generator) with cb: both build the site from the same
-# challenges and the files that web/ owns must be byte-identical.
+# challenges and the files that web/ owns must be byte-identical. A local tool: CI does not run it
+# (the golden pages of web/test/golden.test.ts are the gate).
 #
 #   scripts/test/web-parity.sh [--repo DIR [--hostile] | --all] [--only GLOB]...
 #
