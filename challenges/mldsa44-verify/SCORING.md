@@ -262,6 +262,30 @@ calibration's error, which grows with the speedup (13 to 25 bips at a
 speedup of 3 on AMD and arm). A claim that clears the bar by a few bips can
 miss it on `main`.
 
+The 17 bips are the noise of one machine timing the same code twice. That is
+not what decides a record near the bar: Accept's two runs often get machines
+of different CPU models, and a change can be worth 1.5% on one model and
+0.5% on another. Over the 24 attempts up to 22 December 2026 whose two runs
+were both valid, your speedup over the record's differed between the two
+runs by
+
+| the two runs' machines | attempts | median gap | largest gap |
+|---|---|---|---|
+| the same CPU model | 8 | 34 bips | 104 bips |
+| different CPU models | 16 | 84 bips | 481 bips |
+
+(`node scripts/dev/pair-spread.ts challenges/mldsa44-verify/results.jsonl`
+prints the table for every pair of models.)
+
+When one run clears the bar and the other does not, the attempt is a
+**split**: 6 of those 24 were. A split is neither a yes nor a no. It is
+recorded as `infra_failed`, the patch stays on `main`, and Accept scores it
+again with fresh seeds, on whatever machines it gets then; two of the 11
+promotions came on the attempt after a split. So near the bar the machines
+have a say as well as the code: a verify with an even chance of clearing the bar
+in each run is promoted about 44% of the time (25% on the first attempt, the
+rest after a split). One that is 2% faster on every model is rarely in doubt.
+
 ## From pull request to record
 
 | Step | Where | What happens | Called |
