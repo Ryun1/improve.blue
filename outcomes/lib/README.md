@@ -21,8 +21,7 @@ in [`src/entry.ts`](src/entry.ts)), which the entry's own `src/entry.ts`
 exports as `ENTRY`. A function that needs it takes it as its first argument;
 the steps find it in their environment, as `env.entry`. `parseResults` and
 `renderResultsFile` take only the `keyField`, and `buildMint` takes the entry
-last: called without, these three use the entry given to `useDefaultEntry`,
-which `plutus-slh-dsa`'s report still needs.
+last.
 
 | Field | For plutus-ml-dsa-44 | Used for |
 | --- | --- | --- |
@@ -49,7 +48,7 @@ which `plutus-slh-dsa`'s report still needs.
 
 | Module | Exports |
 | --- | --- |
-| `entry.ts` | `Entry`, `challengePath`, `useDefaultEntry`, `defaultEntry`, `REPO_ROOT`, `LIB_ROOT` |
+| `entry.ts` | `Entry`, `challengePath`, `REPO_ROOT`, `LIB_ROOT` |
 | `hex.ts` | `toHex`, `fromHex` |
 | `hash.ts` | `blake2b256`, `blake2b224` |
 | `data.ts` | Plutus `Data` and its builders `C`, `B`, `I`, `L`, `M`; `serialiseData`, `decodeData`, `dataEquals` |

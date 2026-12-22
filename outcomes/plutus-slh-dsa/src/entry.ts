@@ -1,12 +1,12 @@
 // This entry, as outcomes/lib sees it: its programs and tests pass it to the
-// library. Its report does not yet, which is why it is the default entry.
+// library.
 
 import { join, resolve } from 'node:path';
-import { useDefaultEntry } from '../../lib/src/entry.ts';
+import type { Entry } from '../../lib/src/entry.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
-export const ENTRY = useDefaultEntry({
+export const ENTRY: Entry = {
   slug: 'plutus-slh-dsa',
   root,
   challenge: 'challenges/plutus-slh-dsa',
@@ -16,4 +16,4 @@ export const ENTRY = useDefaultEntry({
   keyFile: 'slhdsa.seed',
   keyField: 'slhdsa',
   scheme: 'SLH-DSA',
-});
+};

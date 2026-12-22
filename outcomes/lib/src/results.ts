@@ -11,7 +11,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { defaultEntry, type Entry } from './entry.ts';
+import type { Entry } from './entry.ts';
 import type { Outcome, Units } from './judge.ts';
 import type { Evaluated } from './koios.ts';
 import type { Settled } from './settle.ts';
@@ -60,7 +60,7 @@ export function explorerLink(txHash: string): string {
 const EMPTY: Results = { network: 'preview', magic: 2, operator: null, key: null, scripts: [], judgeVault: null, steps: [], refusals: [] };
 
 /** A results file's text as Results; the key is read from the field `keyField` (Entry.keyField). */
-export function parseResults(text: string, what: string, keyField: string = defaultEntry().keyField): Results {
+export function parseResults(text: string, what: string, keyField: string): Results {
   const raw = JSON.parse(text);
   if (raw.network !== 'preview' || raw.magic !== 2) throw new Error(`${what} is not a preview results file`);
   return {
@@ -76,7 +76,7 @@ export function parseResults(text: string, what: string, keyField: string = defa
 }
 
 /** The file's text for these results: the key under `keyField`, fields in a fixed order, two-space JSON. */
-export function renderResultsFile(r: Results, keyField: string = defaultEntry().keyField): string {
+export function renderResultsFile(r: Results, keyField: string): string {
   const { network, magic, operator, key, scripts, judgeVault, steps, refusals } = r;
   return JSON.stringify({ network, magic, operator, [keyField]: key, scripts, judgeVault, steps, refusals }, null, 2) + '\n';
 }

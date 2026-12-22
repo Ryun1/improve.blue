@@ -29,22 +29,6 @@ export type Entry = {
   scheme: string;
 };
 
-let fallback: Entry | undefined;
-
-/**
- * The entry that parseResults, renderResultsFile and buildMint take when
- * they are called without one: plutus-slh-dsa's report and its test still
- * do. Nothing else reads it.
- */
-export function useDefaultEntry(e: Entry): Entry {
-  fallback = e;
-  return e;
-}
-export function defaultEntry(): Entry {
-  if (fallback === undefined) throw new Error('no entry was given');
-  return fallback;
-}
-
 /** A path inside the entry's challenge directory. */
 export function challengePath(entry: Entry, ...parts: string[]): string {
   return join(REPO_ROOT, entry.challenge, ...parts);

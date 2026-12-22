@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LIB_ROOT, challengePath, defaultEntry, type Entry } from './entry.ts';
+import { LIB_ROOT, challengePath, type Entry } from './entry.ts';
 import { toHex } from './hex.ts';
 import { importUplc } from './judge.ts';
 import { built, type Built } from './script.ts';
@@ -148,7 +148,7 @@ export function builtScripts(entry: Entry): { vault: Built; accountVerify: Built
 }
 
 /** pq-mint for one 32-byte key hash (blake2b-256 of a public key), tied to the committed account-verify. */
-export function buildMint(keyHash: Uint8Array, entry: Entry = defaultEntry()): Built {
+export function buildMint(keyHash: Uint8Array, entry: Entry): Built {
   if (keyHash.length !== 32) throw new Error(`pq-mint needs a 32-byte key hash, got ${keyHash.length} bytes`);
   const text = withConstants(contract('pq-mint'), { VERIFY_HASH: builtScript(entry, 'account-verify').hash, KEY_HASH: keyHash });
   return inTempDir((dir) => {
