@@ -87,8 +87,9 @@ to. Its rules, each pinned by a test in [`test/signer.test.ts`](test/signer.test
    same next leaf. A run removes its lock when it ends, also on Ctrl-C. A
    lock left by a run that was killed is not taken over, because two runs
    doing that at once could both go on: the signer refuses and names the
-   file. Delete it only when no other run uses this keys directory, on this
-   machine or another, and run again.
+   file. After a crash its process id may belong to another program; the
+   refusal says how to tell. Delete the file only when no other run uses
+   this keys directory, on this machine or another, and run again.
 
 The LMS code, [`src/lms.ts`](src/lms.ts), is checked against both test
 cases of RFC 8554 Appendix F (one of whose trees uses exactly this

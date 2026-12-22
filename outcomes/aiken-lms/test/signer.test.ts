@@ -371,8 +371,16 @@ test('rule 6: a lock of a running process, an empty lock and a lock left by a de
     assert.equal(readFileSync(file, 'utf8'), held);
     assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith(`${LOCK_FILE}.`)), []);
   };
-  // The test runner that started this file is alive: its pid in the lock means another process is signing.
-  refused(String(process.ppid), /another process \(pid \d+\) is using the LMS signer/);
+  // A live pid that is not this process's may be a run's, or, after a crash and a reboot, any program's (here the test
+  // runner's): the refusal says how to tell and, if it is not a run, what to do.
+  refused(
+    String(process.ppid),
+    new RegExp(
+      `pid ${process.ppid} is running.*ps -p ${process.ppid} -o args=.*a run of this demo \\(node demo\\.ts\\), wait for it to end.*` +
+        'anything else.*from a run that has ended.*If no other run uses this keys directory, on this machine or another, delete .*lms\\.lock and run again; lms\\.state\\.json is not touched',
+      's',
+    ),
+  );
   refused('', /lms\.lock is empty: another process may be taking it/);
   const stale = /lms\.lock was left by a run that has ended \(pid \d+\).*If no other run uses this keys directory.*delete .*lms\.lock and run again/s;
   refused('999999', stale);
@@ -413,7 +421,7 @@ test('rule 6: of several processes started at once exactly one gets the signer; 
   const said = await Promise.all(all.map((cs) => Promise.all(cs.map((c) => c.said))));
   await Promise.all(all.flat().map((c) => c.end()));
   assert.equal(said[0].filter((x) => x === 'held').length, 1, said[0].join('\n'));
-  assert.equal(said[0].filter((x) => /is using the LMS signer|is empty/.test(x)).length, 3, said[0].join('\n'));
+  assert.equal(said[0].filter((x) => /may be using the LMS signer|is empty/.test(x)).length, 3, said[0].join('\n'));
   assert.ok(said[1].every((x) => /left by a run that has ended/.test(x)), said[1].join('\n'));
   // The holder released its lock when it exited; the dead run's is still there.
   assert.equal(existsSync(join(free, LOCK_FILE)), false);

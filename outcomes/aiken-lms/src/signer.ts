@@ -34,7 +34,9 @@
 //    is a read, a removal and a new lock, and Node has no way to do them as
 //    one (it has no flock), so a run could remove the lock of one that got
 //    there first, and both would go on. It is refused, and the message says
-//    which file to delete and when that is safe.
+//    which file to delete and when that is safe. So is a lock whose pid is
+//    alive, which may since belong to another program: the message says how
+//    to tell.
 
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
@@ -189,7 +191,12 @@ function lockRefusal(dir: string, file: string, by: string | undefined): Error {
   // An empty lock is one another process has made and not yet written its pid into.
   if (by === '') return new Error(`${file} is empty: another process may be taking it. ${byHand}`);
   if (!/^[1-9][0-9]*$/.test(by)) return new Error(`${file} holds no process id. ${byHand}`);
-  if (Number(by) !== process.pid && running(Number(by))) return new Error(`another process (pid ${by}) is using the LMS signer of ${dir}: ${twoSigners}. Wait for it to end`);
+  // A live pid proves nothing: after a crash and a reboot, or once pids wrap, it can be another program's.
+  if (Number(by) !== process.pid && running(Number(by)))
+    return new Error(
+      `another run may be using the LMS signer of ${dir}: ${file} names pid ${by}, and pid ${by} is running; ${twoSigners}. See what it is with \`ps -p ${by} -o args=\`. ` +
+        `If it is a run of this demo (node demo.ts), wait for it to end. If it is anything else, the lock is from a run that has ended, and its pid now belongs to another program. ${byHand}`,
+    );
   return new Error(`${file} was left by a run that has ended (pid ${by}). It is not taken over: two runs doing that at once could both go on, and ${twoSigners}. ${byHand}`);
 }
 
