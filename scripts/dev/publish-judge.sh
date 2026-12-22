@@ -11,9 +11,11 @@
 #  3. scripts/ci/get-judge.sh, which a scoring job will run on it, accepts the archive with the
 #     new judges.pin: the sha256, the archive's members and every line of the pin file. It
 #     extracts into a temporary directory; nothing from the archive is ever run.
-#  4. Release judge-<slug>-<key> is created with the archive, its tag on the run's commit. If
-#     there is one already, this stops.
+#  4. Release judge-<slug>-<key> is created with the archive, its tag on the commit the
+#     run was dispatched at (the run built main as it was when its job started; its log names that
+#     commit). If there is a release already, this stops.
 #  5. Only then judges.pin is replaced: <slug>'s line, or a new last line. The rest is kept.
+#     If that fails, the line to add by hand is printed.
 # Open a pull request with that diff.
 #
 # Everything read from the API and the artifact is untrusted: each value is checked against a
@@ -76,7 +78,9 @@ awk -v slug="$slug" -v line="$slug $key $sum" '
   $1 == slug { if (!done) print line; done = 1; next }
   { print }
   END { if (!done) print line }' "$pin" >"$new"
-JUDGES_PIN=$new JUDGES_URL_BASE=file://$tmp/artifact JUDGES_PLATFORM='Linux x86_64' \
+# This machine's CPU does not matter here, so the script gets one that passes.
+echo 'flags : adx bmi2' >"$tmp/cpuinfo"
+JUDGES_PIN=$new JUDGES_CPUINFO=$tmp/cpuinfo JUDGES_URL_BASE=file://$tmp/artifact JUDGES_PLATFORM='Linux x86_64' \
   CB_UPLC_CACHE=$tmp/cache CB_PQV_CACHE=$tmp/cache \
   "$root/scripts/ci/get-judge.sh" "$slug" >"$tmp/log" || true
 [ -d "$tmp/cache/$key/bin" ] || die "a scoring job would not use it: $(cat "$tmp/log")"
@@ -88,7 +92,8 @@ gh release create "$name" "$file" --repo "$REPO" --target "$sha" --latest=false 
   die "could not create release $name (is there one already?); judges.pin is unchanged"
 
 # 5. The pin.
-mv -f -- "$new" "$pin"
-echo "published $name, built by run $run from commit $sha"
+mv -f -- "$new" "$pin" ||
+  die "$name is published, but $pin could not be written: put this line there by hand, in place of $slug's if it has one: $slug $key $sum"
+echo "published $name, built by run $run, dispatched at commit $sha"
 echo "judges.pin: $slug $key $sum"
 echo "now open a pull request with the judges.pin diff"

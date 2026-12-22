@@ -11,12 +11,17 @@
 # Trust: judges.pin is trusted as it is on `main`. The download is not: nothing reads it before
 # its sha256 is the pinned one, and even then only plain files and directories under bin/ are
 # extracted. setup.sh computes the key from the sources itself, so a pin left behind by a change
-# to the judge seeds an entry that setup.sh never looks at.
+# to the judge seeds an entry that setup.sh never looks at. The key does not name what else a
+# judge takes from the machine that built it: the image's C library (judges.yml builds on the image
+# that scores) and its CPU. blst's build compiles its ADX code alone when the build machine has
+# ADX, with no other path at run time, so on a CPU without ADX or BMI2 nothing is seeded: that
+# judge would die there, and setup.sh would not build another.
 #
 # This only saves time. A bad SLUG is an error; anything else that goes wrong is a warning, leaves
 # nothing in the cache and exits 0, and setup.sh builds the judge from source.
 #
-# Overrides, for tests only: JUDGES_PIN, JUDGES_URL_BASE, JUDGES_PLATFORM.
+# Overrides, for tests and scripts/dev/publish-judge.sh only: JUDGES_PIN, JUDGES_URL_BASE,
+# JUDGES_PLATFORM, JUDGES_CPUINFO.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -70,8 +75,19 @@ read_pin() {
   done <"$1"
 }
 
+# cpu_has <flag>...: the CPU's flags, in the file below, list each of them as a word.
+cpu_has() {
+  local flags f
+  flags=$(grep -m 1 '^flags[[:space:]]*:' "$cpuinfo" 2>/dev/null) || return 1
+  for f in "$@"; do
+    case " ${flags#*:} " in *" $f "*) ;; *) return 1 ;; esac
+  done
+}
+
 platform=${JUDGES_PLATFORM:-$(uname -s) $(uname -m)}
 [ "$platform" = 'Linux x86_64' ] || skip "prebuilt judges are for Linux x86_64 only"
+cpuinfo=${JUDGES_CPUINFO:-/proc/cpuinfo}
+cpu_has adx bmi2 || skip "this CPU lacks ADX or BMI2, which a prebuilt judge may use"
 pin=${JUDGES_PIN:-$here/../../judges.pin}
 [ -f "$pin" ] || skip "no judges.pin"
 read_pin "$pin" || give_up "judges.pin is malformed"

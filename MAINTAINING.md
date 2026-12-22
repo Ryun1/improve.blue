@@ -147,28 +147,39 @@ minute less per job).
 
 The pin only saves time. `setup.sh` computes the key from the sources it
 finds, so a stale pin (the judge has changed since) is ignored, and a
-missing pin, a failed download or an archive with another sha256 is a
-warning at most; in each case the job builds the judge from source, as it
-would with no pin. What the pin does decide is which bytes judge: review a
-`judges.pin` diff as a change to the judge.
+missing pin, a failed download, an archive with another sha256 or a CPU that
+might not run it is a warning at most; in each case the job builds the judge
+from source, as it would with no pin. What the pin does decide is which
+bytes judge: review a `judges.pin` diff as a change to the judge.
+
+A judge takes two things from the machine that builds it, and its key names
+neither; one that cannot run where it is installed fails there, with no
+fall-back to a build:
+
+- the image's C library. So the Judges workflow must stay on the image that
+  Submission and Accept score on, `ubuntu-24.04`;
+- the CPU. blst, which the Plutus judges link, is compiled for ADX alone
+  when the build machine has it. So `get-judge.sh` leaves the pinned judge
+  out on a CPU without ADX or BMI2, and that job builds its own.
 
 After a change to a judge is merged:
 
-1. Build it from `main`: `gh workflow run judges.yml -f slug=<slug>`. The
-   Judges workflow builds on `ubuntu-24.04`, the image that scores, and must
-   stay on the same image as Submission and Accept. The key does not name
-   the image, so a judge built on a newer one could be installed and then
-   fail to start (it links that image's C library), and that would not fall
-   back to a build. When the scoring image changes, empty `judges.pin` in the
-   same pull request and publish again after the merge.
+1. Build it from `main`: `gh workflow run judges.yml -f slug=<slug>`.
 2. When the run has succeeded, publish and pin what it built:
    `scripts/dev/publish-judge.sh <slug> <run id>`. It checks that the run is
    a successful dispatch of `judges.yml` on `main` and that a scoring job
    would accept the archive, creates the release with your `gh` login, and
    only then rewrites the challenge's line in `judges.pin`. If the release
-   exists already it stops and changes nothing.
+   exists already it stops and changes nothing. If it made the release but
+   could not write `judges.pin`, it prints the line to add by hand.
 3. Open a pull request with the `judges.pin` diff. Its sha256 must be the one
    the run's log prints.
+
+When the scoring image changes, remove every pin in the same pull request,
+and publish again after the merge. A Plutus judge rebuilt for the new image
+has the same key, so its release's name is taken: once no pin names it,
+delete the old release and its tag first, with
+`gh release delete judge-<slug>-<key> --cleanup-tag`.
 
 mldsa44-verify's key also covers the versions of gcc, clang, the linker and
 libsodium, so it moves when GitHub updates the runner image, with no change

@@ -21,7 +21,7 @@ trap 'rm -rf "$BASE"' EXIT
 
 # Nothing from the caller's environment steers the scripts under test.
 unset GITHUB_ACTIONS GITHUB_OUTPUT GITHUB_STEP_SUMMARY RUNNER_TEMP CB_REHEARSAL CB_UPLC_CACHE CB_PQV_CACHE STUB_DIR FAKE \
-  JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM \
+  JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO \
   BASELINE PR HEAD_SHA AUTHOR LOGIN LOGIN_ID ARTIFACTS CONCLUSION SLUG ID STAGE LANDING BY \
   BY_ID RUNS DIFFERENTIAL SHA REPO HEAD_OWNER HEAD_BRANCH BASE_REF ACTOR CAP
 export PATH="$STUB:$PATH"
@@ -856,8 +856,14 @@ judge_release() {
   fi
   pack_judge "$1" bin
   pin_judge "$1"
-  export JUDGES_PIN=$PWD/judges.pin JUDGES_URL_BASE=file://$PWD/rel JUDGES_PLATFORM='Linux x86_64'
+  export JUDGES_PIN=$PWD/judges.pin JUDGES_URL_BASE=file://$PWD/rel
   export CB_UPLC_CACHE=$PWD/uplc CB_PQV_CACHE=$PWD/pqv
+  scoring_cpu
+}
+# scoring_cpu: a Linux x86_64 machine whose CPU a prebuilt judge can run on.
+scoring_cpu() {
+  printf 'processor\t: 0\nflags\t\t: fpu avx2 bmi1 bmi2 adx sha_ni\n' >cpuinfo
+  export JUDGES_PLATFORM='Linux x86_64' JUDGES_CPUINFO=$PWD/cpuinfo
 }
 # pack_judge <key> <member>...: the archive, of these members of ./pack, named as given.
 pack_judge() {
@@ -961,6 +967,29 @@ test_get_judge_without_a_pin_does_nothing() {
   done
 }
 
+# A judge built on a machine with ADX has no other code path: it would die on a CPU without it.
+test_get_judge_skips_a_cpu_it_may_not_run_on() {
+  local c
+  judge_release "$K1"
+  for c in no-adx no-bmi2 longer-words other-line no-file; do
+    case $c in
+      no-adx) printf 'flags\t\t: fpu avx2 bmi2\n' >cpuinfo ;;
+      no-bmi2) printf 'flags\t\t: fpu avx2 bmi1 adx\n' >cpuinfo ;;
+      longer-words) printf 'flags\t\t: fpu xadx adx_x bmi2\n' >cpuinfo ;;
+      other-line) printf 'model name\t: x adx bmi2 x\nflags\t\t: fpu avx2\n' >cpuinfo ;;
+      no-file) mv cpuinfo elsewhere ;;
+    esac
+    # A download would fail, with a warning.
+    JUDGES_URL_BASE=file://$PWD/none get_judge
+    expect "$c: says why" has log '^::notice::.*this CPU lacks ADX or BMI2'
+    expect "$c: no download tried" hasnt log '^::warning::'
+    expect "$c: nothing seeded" nothing_in uplc
+  done
+  scoring_cpu
+  get_judge
+  expect "with both flags: seeded" test -x "uplc/$K1/bin/verify"
+}
+
 test_get_judge_warns_on_a_malformed_pin() {
   local c
   for c in 'garbage' "Bad $K1 $(printf %064d 0)" "other $K1 abc" "other  $K1 $(printf %064d 0)" \
@@ -1004,7 +1033,7 @@ test_get_judge_refuses_bad_arguments() {
 # The repository's own judges.pin is where the script looks, and parses.
 test_get_judge_reads_the_repository_pin() {
   expect "judges.pin" test -f "$ROOT/judges.pin"
-  export JUDGES_PLATFORM='Linux x86_64'
+  scoring_cpu
   get_judge
   expect "no judge pinned for toy" has log '^::notice::.*pins no judge for toy'
 }
@@ -1028,6 +1057,9 @@ touch -t "\${BUILT:-202601010000}" "\$d/bin/verify"
 printf '%s\n' "\$SAYS"
 EOF
   chmod 755 challenges/toy/setup.sh
+  git init -q .
+  git add challenges
+  git commit -q -m judge
 }
 # build_judge: build-judge.sh for toy, its output in ./log.
 build_judge() { SLUG=toy TMPDIR=$PWD/tmp "$CI/build-judge.sh" >log 2>&1; }
@@ -1042,7 +1074,7 @@ test_build_judge_packs_the_cache_entry() {
   expect "only the archive" test "$(ls -A judge-out)" = "judge-toy-$K1.tar.gz"
   expect "its members" test "$(tar -tzf "$a" | LC_ALL=C sort | tr '\n' ' ')" = 'bin/ bin/ref/ bin/ref/gcc bin/verify '
   sum=$(shasum -a 256 <"$a" | cut -c1-64)
-  expect "prints the key and the sha256" has log "$K1.*$sum"
+  expect "prints the key, the commit and the sha256" has log "$K1.*commit $(git rev-parse HEAD).*$sum"
   expect "this build's bytes" test "$(tar -xzOf "$a" bin/verify)" = verify
   expect "no temporary files left" nothing_in tmp
   case $(tar --version) in
@@ -1075,8 +1107,8 @@ test_built_judge_round_trips() {
   build_judge
   mv judge-out rel
   pin_judge "$K1"
-  export JUDGES_PIN=$PWD/judges.pin JUDGES_URL_BASE=file://$PWD/rel JUDGES_PLATFORM='Linux x86_64'
-  export CB_UPLC_CACHE=$PWD/uplc
+  export JUDGES_PIN=$PWD/judges.pin JUDGES_URL_BASE=file://$PWD/rel CB_UPLC_CACHE=$PWD/uplc
+  scoring_cpu
   get_judge
   expect "get-judge.sh accepts it" test -x "uplc/$K1/bin/verify"
   expect "with what was built" test "$(cat "uplc/$K1/bin/ref/gcc")" = gcc
@@ -1123,6 +1155,7 @@ test_publish_judge_pins_after_the_release() {
   expect "with the artifact's bytes" cmp "stub/artifact-77/$t.tar.gz" "stub/release-$t/$t.tar.gz"
   sed "s/^toy .*/toy $K1 $sum/" pin.before >want
   expect "only toy's line changed" cmp want judges.pin
+  expect "says what the commit is" has log "built by run 77, dispatched at commit $A"
   expect "nothing from the archive ran" test ! -e ran
   expect "no temporary files left" nothing_in tmp
   expect "nor next to the pin" test -z "$(find . -name 'judges.pin.*')"
@@ -1181,6 +1214,21 @@ test_publish_judge_stops_if_the_release_exists() {
   expect "exit 1 (got $rc)" test "$rc" = 1
   expect "says so" has log "could not create release judge-toy-$K1"
   expect "the pin is unchanged" cmp pin.before judges.pin
+}
+
+test_publish_judge_prints_the_pin_it_could_not_write() {
+  local rc=0 sum
+  judges_run
+  sum=$(shasum -a 256 <"stub/artifact-77/judge-toy-$K1.tar.gz" | cut -c1-64)
+  mkdir no-mv
+  printf '#!/bin/sh\nexit 1\n' >no-mv/mv
+  chmod 755 no-mv/mv
+  PATH=$PWD/no-mv:$PATH publish toy 77 || rc=$?
+  expect "exit 1 (got $rc)" test "$rc" = 1
+  expect "the release is there" test -d "stub/release-judge-toy-$K1"
+  expect "the line to add by hand" has log "by hand.*: toy $K1 $sum\$"
+  expect "the pin is unchanged" cmp pin.before judges.pin
+  expect "nothing left next to it" test -z "$(find . -name 'judges.pin.*')"
 }
 
 test_publish_judge_refuses_bad_arguments() {

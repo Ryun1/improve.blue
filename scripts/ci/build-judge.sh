@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Builds one challenge's judge from source and packs it, for the Judges workflow. Writes
-# judge-out/judge-<slug>-<key>.tar.gz and prints the key and the archive's sha256.
+# judge-out/judge-<slug>-<key>.tar.gz and prints the key, the commit it built
+# and the archive's sha256.
 #
 # Env: SLUG. Working directory: a checkout of main.
 #
 # It must run on the image that scores (ubuntu-24.04: submission.yml, accept.yml). setup.sh's key
-# names the OS and the machine, not the C library: a judge built on a newer image would be taken
-# from the cache by a scoring job and then not start there, with no fall-back to a build.
+# names the OS and `uname -m`, not the C library: a judge built on a newer image would be taken
+# from the cache by a scoring job and then not start there, with no fall-back to a build. Nor does
+# it name the CPU, which decides the code blst compiles in: get-judge.sh checks that before it uses
+# the judge.
 #
 # It always builds: the cache is an empty directory of its own, never one that a pinned judge or
 # an earlier build may have filled. The archive holds bin/, as in a cache entry (get-judge.sh).
@@ -18,6 +21,9 @@ here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 need SLUG "$RE_SLUG"
 runner_hygiene
 [ -x "challenges/$SLUG/setup.sh" ] || die "no challenges/$SLUG/setup.sh"
+
+commit=$(git rev-parse HEAD) || die "not in a git checkout"
+valid "$commit" "$RE_SHA" || die "git gave no commit id"
 
 umask 022
 rt=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
@@ -42,4 +48,4 @@ esac
 mkdir -p judge-out
 archive=judge-out/judge-$SLUG-$key.tar.gz
 tar -C "$tmp/cache/$key" ${fixed[@]+"${fixed[@]}"} -cf - bin | gzip -n >"$archive"
-note "judge $key for $SLUG: sha256 $(sha256_of "$archive")"
+note "judge $key for $SLUG, built from commit $commit: sha256 $(sha256_of "$archive")"
