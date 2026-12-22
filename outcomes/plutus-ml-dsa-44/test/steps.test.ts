@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { buildMint } from '../../lib/src/compose.ts';
 import { B } from '../../lib/src/data.ts';
 import { fromHex, toHex } from '../../lib/src/hex.ts';
-import { useFetch, type Evaluated, type OnChain, type Utxo } from '../../lib/src/koios.ts';
+import { KoiosError, useFetch, type Evaluated, type OnChain, type Utxo } from '../../lib/src/koios.ts';
 import { blake2b256 } from '../../lib/src/hash.ts';
 import { keygen } from '../src/mldsa.ts';
 import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord } from '../../lib/src/results.ts';
@@ -222,14 +222,14 @@ test('submitting records the transaction as pending before it is submitted, then
 test('a submission the node refuses (4xx) clears its pending record; one that may have reached it keeps it', async () => {
   const { env } = fakeEnv({ submit: true, utxos: operatorUtxos, registered: true });
   env.chain.submit = async () => {
-    throw new Error('Koios /submittx answered 400: {"error":"FeeTooSmallUTxO"}');
+    throw new KoiosError('/submittx', 400, '{"error":"FeeTooSmallUTxO"}');
   };
   await assert.rejects(smoke(env), /refused on submission and its pending record cleared.*FeeTooSmallUTxO/);
   assert.deepEqual(load().steps, []);
   env.chain.submit = async () => {
-    throw new Error('fetch failed');
+    throw new KoiosError('/submittx', 503, 'gateway');
   };
-  await assert.rejects(smoke(env), /fetch failed/);
+  await assert.rejects(smoke(env), /answered 503/);
   assert.deepEqual(
     load().steps.map((s) => s.status),
     ['pending'],

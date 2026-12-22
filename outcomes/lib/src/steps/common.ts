@@ -10,7 +10,7 @@
 import type { Address, TxOut } from '../ctx.ts';
 import { toHex } from '../hex.ts';
 import type { Outcome } from '../judge.ts';
-import type { OnChain, Utxo, evaluate } from '../koios.ts';
+import { KoiosError, type OnChain, type Utxo, type evaluate } from '../koios.ts';
 import { checkHeader, clearPending, confirm, explorerLink, load, recordPending, recordRefusal, type Refusal, type ScriptEntry } from '../results.ts';
 import type { Built } from '../script.ts';
 import type { Deps, Draft, Settled } from '../settle.ts';
@@ -156,10 +156,58 @@ function describe(env: Env, step: string, s: Settled): void {
     env.log(`  ${r.name} ${r.purpose}: declared ${units(r.declared)}; local ${units(r.local)}; Ogmios ${r.ogmios ? units(r.ogmios) : '(not run)'}`);
 }
 
+/** What submitAndConfirm needs of a settled transaction. */
+export type Submission = Pick<Settled, 'cborHex' | 'txId' | 'fee' | 'scripts' | 'resigns' | 'marginBips'> & { validToSlot: number };
+
+/**
+ * Signs a settled transaction with the operator's key, records it as
+ * pending, submits it, waits for it on chain, records it as confirmed, and
+ * waits until Koios no longer lists `spent.refs` at `spent.address`.
+ * `extra` are the entry's own public fields of the record, such as the leaf
+ * of an LMS signature. Returns the transaction's hash.
+ */
+export async function submitAndConfirm(env: Env, step: string, s: Submission, spent: { address: string; refs: string[] }, extra: Record<string, unknown> = {}): Promise<string> {
+  const signed = env.signWithOperator(s.cborHex);
+  // Recorded before it is submitted: a crash from here on leaves a pending
+  // record, which the next run confirms or clears instead of submitting again.
+  recordPending({
+    step,
+    txHash: s.txId,
+    status: 'pending',
+    validToSlot: s.validToSlot,
+    fee: String(s.fee),
+    bytes: signed.length / 2 - 1,
+    scripts: s.scripts,
+    resigns: s.resigns,
+    marginBips: s.marginBips,
+    explorer: explorerLink(s.txId),
+    ...extra,
+  });
+  let hash: string;
+  try {
+    hash = await env.chain.submit(signed);
+  } catch (e) {
+    // A 4xx answer is a refusal (by the node, or Koios's rate limit): the
+    // transaction is in no mempool, so its record can go. Anything else
+    // (a network error, a 5xx) may have reached the node: the record stays.
+    if (e instanceof KoiosError && e.path === '/submittx' && e.status >= 400 && e.status < 500) {
+      clearPending(s.txId);
+      throw new Error(`${step}: the transaction was refused on submission and its pending record cleared: ${e.message}`);
+    }
+    throw e;
+  }
+  if (hash !== s.txId) throw new Error(`${step}: Koios returned hash ${hash} for transaction ${s.txId}`);
+  env.log(`${step}: submitted ${hash}; waiting for it on chain`);
+  const onChain = await env.chain.awaitTx(hash);
+  confirm(hash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
+  env.log(`${step}: confirmed at slot ${onChain.slot}, ${onChain.bytes} bytes: ${explorerLink(hash)}`);
+  if (spent.refs.length > 0) await env.chain.awaitSpent(spent.address, spent.refs);
+  return hash;
+}
+
 /**
  * One transaction of a step: skipped if confirmed; otherwise settled, and,
- * when submitting, signed with the operator's key, recorded as pending,
- * submitted, awaited and confirmed. A dry run stops after settling, saying
+ * when submitting, submitted and confirmed (submitAndConfirm). A dry run stops after settling, saying
  * what would come next. Returns the transaction's hash, or null if skipped.
  */
 export async function runTx(env: Env, step: string, makeDraft: () => Promise<Draft>, next: string, validToSlot: number): Promise<string | null> {
@@ -172,42 +220,8 @@ export async function runTx(env: Env, step: string, makeDraft: () => Promise<Dra
   describe(env, step, s);
   if (!env.submit) throw new Stop(`dry run: ${step} settled and evaluated, not submitted. Next: ${next}`, 0);
 
-  const signed = env.signWithOperator(s.cborHex);
-  // Recorded before it is submitted: a crash from here on leaves a pending
-  // record, which the next run confirms or clears instead of submitting again.
-  recordPending({
-    step,
-    txHash: s.txId,
-    status: 'pending',
-    validToSlot,
-    fee: String(s.fee),
-    bytes: signed.length / 2 - 1,
-    scripts: s.scripts,
-    resigns: s.resigns,
-    marginBips: s.marginBips,
-    explorer: explorerLink(s.txId),
-  });
-  let hash: string;
-  try {
-    hash = await env.chain.submit(signed);
-  } catch (e) {
-    // A 4xx answer is a refusal (by the node, or Koios's rate limit): the
-    // transaction is in no mempool, so its record can go. Anything else
-    // (a network error, a 5xx) may have reached the node: the record stays.
-    if (/\/submittx answered 4\d\d/.test((e as Error).message)) {
-      clearPending(s.txId);
-      throw new Error(`${step}: the transaction was refused on submission and its pending record cleared: ${(e as Error).message}`);
-    }
-    throw e;
-  }
-  if (hash !== s.txId) throw new Error(`${step}: Koios returned hash ${hash} for transaction ${s.txId}`);
-  env.log(`${step}: submitted ${hash}; waiting for it on chain`);
-  const onChain = await env.chain.awaitTx(hash);
-  confirm(hash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
-  env.log(`${step}: confirmed at slot ${onChain.slot}, ${onChain.bytes} bytes: ${explorerLink(hash)}`);
   const spent = s.plan.inputs.filter((i) => i.utxo.address === env.operator).map((i) => refText(i.utxo));
-  if (spent.length > 0) await env.chain.awaitSpent(env.operator, spent);
-  return hash;
+  return submitAndConfirm(env, step, { ...s, validToSlot }, { address: env.operator, refs: spent });
 }
 
 /** True if this refusal is recorded already (then it is not evaluated again). */

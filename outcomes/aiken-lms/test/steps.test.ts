@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { useFetch } from '../../lib/src/koios.ts';
+import { KoiosError, useFetch } from '../../lib/src/koios.ts';
 import { load } from '../../lib/src/results.ts';
 import { execFee, sizeFee } from '../../lib/src/report.ts';
 import { verify } from '../src/lms.ts';
@@ -229,7 +229,7 @@ test('a submission that may have reached the node keeps its pending record and l
 test('a submission refused by the node clears its record; the leaf stays bound to that spend, and the next run signs the same spend at it again', async () => {
   const sim = simulate(keys, { submit: true });
   await runAll(sim, 'lock');
-  sim.failNext = { submit: new Error('Koios /submittx answered 400: {"error":"BadInputsUTxO"}') };
+  sim.failNext = { submit: new KoiosError('/submittx', 400, '{"error":"BadInputsUTxO"}') };
   await assert.rejects(spend(sim.env), /refused on submission and its pending record cleared/);
   assert.deepEqual(load().steps.filter((s) => s.step.startsWith('spend')), []);
   const again = simulate(keys, { submit: true, world: sim.world });

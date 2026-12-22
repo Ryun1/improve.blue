@@ -26,7 +26,7 @@ import { entry } from '../../../lib/src/entry.ts';
 import { toHex } from '../../../lib/src/hex.ts';
 import type { Units } from '../../../lib/src/judge.ts';
 import type { Utxo } from '../../../lib/src/koios.ts';
-import { clearPending, confirm, explorerLink, load, recordPending, setHeader, type JudgeVault, type Refusal, type StepRecord } from '../../../lib/src/results.ts';
+import { load, setHeader, type JudgeVault, type Refusal, type StepRecord } from '../../../lib/src/results.ts';
 import type { Built } from '../../../lib/src/script.ts';
 import { KEY_WITNESS_BYTES, MAX_TX_BYTES, type ScriptRun } from '../../../lib/src/settle.ts';
 import {
@@ -38,6 +38,7 @@ import {
   refuse,
   requireCollateral,
   scriptEntry,
+  submitAndConfirm,
   type Env as BaseEnv,
 } from '../../../lib/src/steps/common.ts';
 import type { Plan } from '../../../lib/src/tx.ts';
@@ -67,7 +68,8 @@ export function declaredFromHeadroom(file: string = join(entry().root, 'results/
 }
 
 /** A results record of a vault spend: the library's, with the leaf it used, the message that leaf signed, and the minimum fee. */
-export type LeafRecord = StepRecord & { leaf: number; message: string; minFee: string };
+export type LeafRecord = StepRecord & LeafFields;
+type LeafFields = { leaf: number; message: string; minFee: string };
 /** A refusal with the leaf of the signature it presented. */
 export type LeafRefusal = Refusal & { leaf: number };
 
@@ -183,10 +185,9 @@ export async function checkSpend(env: Env, step: string, plan: Plan, signed: Sig
 }
 
 /**
- * Step 5, as the library's runTx does it for its own drafts: a dry run
- * stops here; with --submit the transaction is signed with the operator's
- * key, recorded as pending (with its leaf) before it is submitted, then
- * awaited and confirmed, and the spent lock awaited out of Koios's view.
+ * Step 5: a dry run stops here; with --submit, the library's
+ * submitAndConfirm, with the leaf in the record from before it is submitted,
+ * and the spent lock awaited out of Koios's view.
  */
 export async function submitSpend(env: Env, step: string, s: SettledSpend, next: string, validToSlot: number): Promise<string> {
   if (s.plan.validToSlot !== validToSlot) throw new Error(`${step}: the plan's validity bound is ${s.plan.validToSlot}, not ${validToSlot}`);
@@ -195,41 +196,9 @@ export async function submitSpend(env: Env, step: string, s: SettledSpend, next:
   env.log(`  ${u.name} ${u.purpose}: declared ${fmt(u.declared)}; local ${fmt(u.local)}; Ogmios ${fmt(u.ogmios)}`);
   if (!env.submit) throw new Stop(`dry run: ${step} settled and evaluated, not submitted. Next: ${next}`, 0);
 
-  const signed = env.signWithOperator(s.cborHex);
-  const rec: LeafRecord = {
-    step,
-    txHash: s.txId,
-    status: 'pending',
-    validToSlot,
-    fee: String(s.fee),
-    bytes: signed.length / 2 - 1,
-    scripts: s.scripts,
-    resigns: 0,
-    marginBips: env.declared.marginBips,
-    explorer: explorerLink(s.txId),
-    leaf: s.leaf,
-    message: s.message,
-    minFee: String(s.minFee),
-  };
-  recordPending(rec);
-  let hash: string;
-  try {
-    hash = await env.chain.submit(signed);
-  } catch (e) {
-    if (/\/submittx answered 4\d\d/.test((e as Error).message)) {
-      clearPending(s.txId);
-      throw new Error(`${step}: the transaction was refused on submission and its pending record cleared: ${(e as Error).message}`);
-    }
-    throw e;
-  }
-  if (hash !== s.txId) throw new Error(`${step}: Koios returned hash ${hash} for transaction ${s.txId}`);
-  env.log(`${step}: submitted ${hash}; waiting for it on chain`);
-  const onChain = await env.chain.awaitTx(hash);
-  confirm(hash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
-  env.log(`${step}: confirmed at slot ${onChain.slot}, ${onChain.bytes} bytes: ${explorerLink(hash)}`);
   const lock = s.plan.inputs[0].utxo;
-  await env.chain.awaitSpent(lock.address, [refText(lock)]);
-  return hash;
+  const own: LeafFields = { leaf: s.leaf, message: s.message, minFee: String(s.minFee) };
+  return submitAndConfirm(env, step, { ...s, validToSlot, resigns: 0, marginBips: env.declared.marginBips }, { address: lock.address, refs: [refText(lock)] }, own);
 }
 
 /** A refusal (the library's refuse), recorded in one write with the leaf of the signature it presents. */
