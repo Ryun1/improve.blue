@@ -84,19 +84,43 @@ expect() {
   }
 }
 has() { grep -q -- "$2" "$1" 2>/dev/null; }
-hasnt() { ! grep -q -- "$2" "$1" 2>/dev/null; }
+# hasnt: the file is there and has no such line. A missing file fails: it would prove nothing.
+hasnt() {
+  local rc=0
+  [ -e "$1" ] || {
+    echo "hasnt: there is no $1"
+    return 1
+  }
+  grep -q -- "$2" "$1" || rc=$?
+  [ "$rc" = 1 ]
+}
 
-# stub_dir: a fresh $STUB_DIR in the current directory.
+# stub_dir: a fresh $STUB_DIR in the current directory, with an empty gh.log.
 stub_dir() {
   mkdir -p stub
+  : >stub/gh.log
   STUB_DIR=$PWD/stub
   export STUB_DIR
 }
-# fake_dir: a fresh $FAKE in the current directory.
+# fake_dir: a fresh $FAKE in the current directory, with an empty cb.log.
 fake_dir() {
   mkdir -p fake
+  : >fake/cb.log
   FAKE=$PWD/fake
   export FAKE
+}
+
+# hours_ago <hours>: that time, as the API writes times.
+hours_ago() { jq -nr --argjson h "$1" 'now - $h * 3600 | floor | todate'; }
+# run_page <login> <hours ago> <id>...: one page of the workflow runs API: that login's runs,
+# created then. An id that is not a number stays text.
+run_page() {
+  local login=$1 at
+  at=$(hours_ago "$2")
+  shift 2
+  printf '%s\n' "$@" | jq -Rnc --arg login "$login" --arg at "$at" '[inputs | tonumber? // .] | to_entries
+    | {total_count: length, workflow_runs: map({id: .value, run_number: (.key + 1), workflow_id: 77,
+        actor: {login: $login}, created_at: $at})}'
 }
 
 # origin_repo: ./origin.git (bare) holding challenges/toy (patch mode) on main, and a
@@ -119,6 +143,21 @@ origin_repo() {
 runner_clone() { git clone -q origin.git "$1"; }
 # origin_log <format>: the last commit on origin's main, in that format.
 origin_log() { git --git-dir=origin.git log -1 --format="$1" main; }
+
+# ---------------------------------------------------------------- the helpers above
+
+test_hasnt_fails_when_the_file_is_missing() {
+  echo here >there
+  expect "no such line" hasnt there gone
+  if hasnt there here; then
+    echo "hasnt passed on a line that is there"
+    return 1
+  fi
+  if hasnt missing here; then
+    echo "hasnt passed on a missing file"
+    return 1
+  fi
+}
 
 # ---------------------------------------------------------------- lib.sh
 
@@ -379,12 +418,17 @@ test_stub_gh_answers_and_logs() {
   expect "comment-4-2.md" cmp -s stub/comment-4-2.md b2
   gh pr close 4 --comment "bye"
   expect "closed-4" has stub/closed-4 bye
-  echo '{"state":"OPEN"}' >stub/pr-4.json
-  expect "pr view prints pr-4.json" test "$(gh pr view 4 --json state,headRefOid,baseRefName)" = '{"state":"OPEN"}'
+  echo '{"state":"OPEN","headRefOid":"abc","title":"t"}' >stub/pr-4.json
+  expect "pr view prints the fields asked for" test "$(gh pr view 4 --json state,headRefOid)" = '{"state":"OPEN","headRefOid":"abc"}'
   echo '[]' >stub/pulls.json
   expect "api pulls" test "$(gh api -X GET repos/o/r/pulls -f state=open)" = '[]'
-  printf '1\n2\n' >stub/runs.txt
-  expect "api runs" test "$(gh api --paginate 'repos/o/r/actions/workflows/submission.yml/runs?actor=a' --jq x | wc -l | tr -d ' ')" = 2
+  {
+    run_page a 1 11 12
+    run_page b 1 13
+    run_page a 30 14
+  } >stub/runs.json
+  expect "api runs: every page, through --jq" test "$(gh api --paginate 'repos/o/r/actions/workflows/submission.yml/runs?actor=a' \
+    --jq '.workflow_runs[].id' | tr '\n' ' ')" = '11 12 14 '
   gh workflow run accept.yml --ref main -R o/r
   expect "workflow run logged" has stub/gh.log '^gh workflow run accept.yml --ref main -R o/r$'
   local rc=0
@@ -392,6 +436,26 @@ test_stub_gh_answers_and_logs() {
   expect "anything else exits 99 (got $rc)" test "$rc" = 99
   expect "and says so" has log 'stub gh: unexpected call'
   expect "every call logged" test "$(wc -l <stub/gh.log | tr -d ' ')" = 8
+}
+
+# What a wrong field list or filter does on GitHub, it does here.
+test_stub_gh_applies_json_jq_and_the_runs_query() {
+  stub_dir
+  echo '{"state":"OPEN"}' >stub/pr-4.json
+  local rc=0
+  gh pr view 4 --json state,headRefOid >log 2>&1 || rc=$?
+  expect "a field pr-4.json lacks fails" test "$rc" != 0
+  {
+    run_page a 1 11
+    run_page a 30 12
+  } >stub/runs.json
+  expect "runs created before the query's time are left out" \
+    test "$(gh api --paginate "repos/o/r/actions/workflows/submission.yml/runs?actor=a&created=>=$(hours_ago 24)&per_page=100" \
+      --jq '.workflow_runs[].id')" = 11
+  echo 'from the bot' >stub/comment-4-1.md
+  echo '[{"user":{"login":"mallory"},"body":"from mallory"}]' >stub/issue-comments-4.json
+  expect "comments, raw" test "$(gh api --paginate repos/o/r/issues/4/comments | jq -sc '[.[][].user.login]')" = '["github-actions[bot]","mallory"]'
+  expect "comments, filtered" test "$(gh api --paginate repos/o/r/issues/4/comments --jq '.[] | select(.user.login == "mallory") | .body')" = 'from mallory'
 }
 
 # The one call scripts/ci/site.sh makes: gh api graphql --paginate, answered in the real shape.
@@ -601,7 +665,7 @@ test_resolve_refuses_a_bad_login() {
     echo "a login with a space was accepted"
     return 1
   fi
-  expect "no login output" hasnt out '^login='
+  expect "no outputs at all" test ! -s out
   expect "the login is not echoed" hasnt log 'a b'
 }
 
@@ -613,14 +677,14 @@ test_resolve_refuses_a_bad_head_sha_env() {
     echo "a malformed HEAD_SHA was accepted"
     return 1
   fi
-  expect "no API call" test ! -e stub/gh.log
+  expect "no API call" test ! -s stub/gh.log
 }
 
 # ---------------------------------------------------------------- daily-cap.sh
 
 test_daily_cap_under_the_cap() {
   stub_dir
-  printf '1\n2\n3\n' >stub/runs.txt
+  run_page alice 1 1 2 3 >stub/runs.json
   REPO=o/r ACTOR=alice CAP=10 GITHUB_RUN_ID=3 GITHUB_OUTPUT=$PWD/out "$CI/daily-cap.sh" >log 2>&1
   expect "capped=false" has out '^capped=false$'
   expect "no gate.json" test ! -e gate.json
@@ -629,7 +693,8 @@ test_daily_cap_under_the_cap() {
 
 test_daily_cap_over_the_cap() {
   stub_dir
-  seq 1 11 >stub/runs.txt
+  # shellcheck disable=SC2046 # one id per word
+  run_page alice 1 $(seq 1 11) >stub/runs.json
   REPO=o/r ACTOR=alice CAP=10 GITHUB_RUN_ID=11 GITHUB_OUTPUT=$PWD/out "$CI/daily-cap.sh" >log 2>&1
   expect "capped=true" has out '^capped=true$'
   expect "gate.json refuses" test "$(jq -r '.ok' gate.json)" = false
@@ -642,7 +707,8 @@ test_daily_cap_over_the_cap() {
 # and 1011-1015 capped, whichever asks first.
 test_daily_cap_a_burst_judges_the_first_cap_runs() {
   stub_dir
-  seq 1015 -1 1001 >stub/runs.txt
+  # shellcheck disable=SC2046 # one id per word
+  run_page alice 1 $(seq 1015 -1 1001) >stub/runs.json
   local id judged='' capped=''
   for id in 1015 1003 1010 1011 1001 1014 1007 1012 1002 1004 1005 1006 1008 1009 1013; do
     unlink out 2>/dev/null || true
@@ -656,21 +722,40 @@ test_daily_cap_a_burst_judges_the_first_cap_runs() {
 
 test_daily_cap_the_tenth_run_is_judged_even_after_the_eleventh_exists() {
   stub_dir
-  seq 1 12 >stub/runs.txt
+  # shellcheck disable=SC2046 # one id per word
+  run_page alice 1 $(seq 1 12) >stub/runs.json
   REPO=o/r ACTOR=alice CAP=10 GITHUB_RUN_ID=10 GITHUB_OUTPUT=$PWD/out "$CI/daily-cap.sh" >log 2>&1
   expect "capped=false" has out '^capped=false$'
   expect "counted 10" has log 'up to run 10: 10 (cap 10)'
 }
 
+# Only the actor's runs of the last 24 hours count, over every page.
+test_daily_cap_counts_one_actor_over_24_hours() {
+  stub_dir
+  {
+    run_page alice 1 101 102
+    run_page alice 23 103
+    run_page alice 25 90 91 92
+    run_page alice 72 80 81 82
+    run_page bob 1 104 105 106
+  } >stub/runs.json
+  REPO=o/r ACTOR=alice CAP=2 GITHUB_RUN_ID=110 GITHUB_OUTPUT=$PWD/out "$CI/daily-cap.sh" >log 2>&1
+  expect "three runs" has log 'up to run 110: 3 (cap 2)'
+  expect "capped" has out '^capped=true$'
+  unlink out
+  REPO=o/r ACTOR=alice CAP=3 GITHUB_RUN_ID=110 GITHUB_OUTPUT=$PWD/out "$CI/daily-cap.sh" >log 2>&1
+  expect "at the cap: not capped" has out '^capped=false$'
+}
+
 test_daily_cap_needs_the_run_id() {
   stub_dir
-  seq 1 3 >stub/runs.txt
+  run_page alice 1 1 2 3 >stub/runs.json
   # env -u: on a runner the test itself has a GITHUB_RUN_ID.
   if env -u GITHUB_RUN_ID REPO=o/r ACTOR=alice CAP=10 GITHUB_OUTPUT=$PWD/out "$CI/daily-cap.sh" >log 2>&1; then
     echo "ran without GITHUB_RUN_ID"
     return 1
   fi
-  printf '1\nx\n' >stub/runs.txt
+  run_page alice 1 1 x >stub/runs.json
   if REPO=o/r ACTOR=alice CAP=10 GITHUB_RUN_ID=3 GITHUB_OUTPUT=$PWD/out "$CI/daily-cap.sh" >log 2>&1; then
     echo "accepted a malformed run id"
     return 1
@@ -733,7 +818,7 @@ test_gate_refuses_a_base_other_than_main() {
     echo "base Main accepted"
     return 1
   fi
-  expect "cb never ran" test ! -e fake/cb.log
+  expect "cb never ran" test ! -s fake/cb.log
   expect "no outputs" test ! -e job/outputs.env
 }
 
@@ -744,7 +829,7 @@ test_gate_refuses_a_head_that_moved() {
     echo "a head other than refs/pull/5/head accepted"
     return 1
   fi
-  expect "cb never ran" test ! -e fake/cb.log
+  expect "cb never ran" test ! -s fake/cb.log
 }
 
 test_gate_refuses_a_forged_slug() {
@@ -755,7 +840,7 @@ test_gate_refuses_a_forged_slug() {
     echo "a slug with a newline accepted"
     return 1
   fi
-  expect "no ok output at all" hasnt job/outputs.env '^ok='
+  expect "no outputs at all" test ! -s job/outputs.env
 }
 
 # ---------------------------------------------------------------- score.sh
@@ -812,7 +897,7 @@ test_score_refuses_bad_arguments() {
       return 1
     fi
   done
-  expect "cb never ran" test ! -e fake/cb.log
+  expect "cb never ran" test ! -s fake/cb.log
 }
 
 test_score_cache_is_under_runner_temp_on_a_runner() {
@@ -1569,6 +1654,26 @@ test_land_a_comment_whose_answer_was_lost_is_not_posted_twice() {
   expect "the two markers differ" test "$(grep -h '^<!-- cb:post' stub/comment-5-*.md | sort -u | wc -l | tr -d ' ')" = 2
 }
 
+# Only the bot's comments are looked at: a participant who copies a marker does not stop the post.
+test_land_anothers_comment_with_the_marker_is_not_the_post() {
+  land_repo
+  mkdir -p failgh
+  cat >failgh/gh <<EOF
+#!/usr/bin/env bash
+if [ "\${1:-} \${2:-}" = "pr comment" ] && [ ! -e "\$STUB_DIR/issue-comments-5.json" ]; then
+  jq -Rsc '[{user: {login: "mallory"}, body: .}]' "\$5" >"\$STUB_DIR/issue-comments-5.json"
+  exit 1
+fi
+exec "$STUB/gh" "\$@"
+EOF
+  chmod +x failgh/gh
+  local rc=0
+  run_land_failing || rc=$?
+  expect "exit 0 (got $rc)" test "$rc" = 0
+  expect "the marker was copied" has stub/issue-comments-5.json 'cb:post'
+  expect "the Landed comment is posted all the same" has stub/comment-5-1.md '^Landed on main'
+}
+
 # A close that took effect is not repeated: the PR's state says CLOSED.
 test_land_a_close_whose_answer_was_lost_is_not_repeated() {
   land_repo
@@ -2043,7 +2148,7 @@ test_record_refuses_malformed_env() {
     echo "STAGE=accept accepted"
     return 1
   fi
-  expect "cb never ran" test ! -e fake/cb.log
+  expect "cb never ran" test ! -s fake/cb.log
 }
 
 # ---------------------------------------------------------------- accept-notify.sh
@@ -2254,6 +2359,15 @@ test_notify_does_not_post_twice() {
   expect "says so" has log '^::notice::PR #5: the verdict (promoted at 2026-12-13T10:00:00Z) is already posted$'
 }
 
+# Only the bot's comments are looked at: a participant who posts the marker does not hide the verdict.
+test_notify_anothers_comment_with_the_marker_is_not_the_verdict() {
+  notify_repo "$(entry promoted)"
+  jq -nc '[{user: {login: "mallory"}, body: "<!-- cb:verdict toy/alice-x 2026-12-13T10:00:00Z promoted -->"}]' \
+    >stub/issue-comments-5.json
+  expect "exit 0" run_notify
+  expect "posted" test "$(comments_on_5)" = 1
+}
+
 # The post went through but its answer was lost: the retry finds the marker and stops.
 test_notify_a_post_whose_answer_was_lost_is_not_repeated() {
   notify_repo "$(entry promoted)"
@@ -2290,7 +2404,7 @@ test_notify_refuses_malformed_env_and_skips_a_baseline() {
   (cd job && REPO=o/r SLUG=toy ID=alice-x STAGE=promotion PR=5 REPO='o/r x' "$CI/accept-notify.sh") >log 2>&1 || rc=$?
   expect "a malformed REPO fails (got $rc)" test "$rc" = 1
   (cd job && REPO=o/r SLUG=toy STAGE=baseline "$CI/accept-notify.sh") >log 2>&1
-  expect "a baseline does nothing" test ! -e stub/gh.log
+  expect "a baseline does nothing" test ! -s stub/gh.log
 }
 
 # ---------------------------------------------------------------- accept-next.sh
