@@ -13,8 +13,9 @@
 # 4. .gitattributes: `git check-attr text -- x.patch` is `unset`.
 # 5. cb.pin parses: scripts/get-cb.sh, pointed at a release URL that does not exist and an
 #    empty directory, so it never downloads; its exit 4 (bad cb.pin) is a failure.
-# 6. web/: `npm ci --prefix web --ignore-scripts`, `tsc -p web` and the web tests, when node is
-#    24 or newer (otherwise a skip line is printed). node_modules is ignored by web/.gitignore.
+# 6. web/: `npm ci --prefix web --ignore-scripts`, `tsc -p web` (scripts/**/*.ts too), the web
+#    tests and scripts/test/*.test.ts, when node is 24 or newer (otherwise a skip line is
+#    printed). node_modules is ignored by web/.gitignore.
 #
 # Every check runs; the script exits 1 if any failed. Needs curl, tar, shasum, git, shellcheck,
 # ruby (workflows.test.sh) and jq.
@@ -186,6 +187,7 @@ web_check() {
   fi
   if npx --prefix web tsc -p web; then pass 'web: tsc'; else failed 'web: tsc'; fi
   if node --test "web/test/*.test.*"; then pass 'web: tests'; else failed 'web: tests'; fi
+  if node --test "scripts/test/*.test.ts"; then pass 'scripts/test/*.test.ts'; else failed 'scripts/test/*.test.ts'; fi
 }
 web_check
 
