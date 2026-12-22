@@ -1,5 +1,9 @@
 # Submitting to aiken-lms, by hand
 
+> **Closed.** This challenge stopped taking submissions on 21 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/aiken-lms/index.html>.
+
 The task, in short: a Plutus V3 program that verifies one LMS signature
 (RFC 8554 HSS with L = 1, `LMS_SHA256_M32_H10`, `LMOTS_SHA256_N32_W4`) and
 costs less to run on mainnet than the current record, measured by

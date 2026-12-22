@@ -40,6 +40,9 @@ re_slug='^[a-z0-9][a-z0-9-]{0,62}$'
 re_short='^[a-z0-9][a-z0-9-]*$'
 re_id='^[a-z0-9][a-z0-9-]{2,62}$' # cb's id rule
 if ! [[ $slug =~ $re_slug ]] || ! [ -d "challenges/$slug" ]; then die "no challenge '$slug' in challenges/" 5; fi
+if grep -Eq "^status *= *[\"']closed[\"']" "challenges/$slug/challenge.toml" 2>/dev/null; then
+  warn "$slug is closed: you can still work on it, but a submission is refused"
+fi
 [[ $short =~ $re_short ]] || die "short name '$short': use a-z, 0-9 and -, not starting with -" 5
 
 # 1. The tools.
