@@ -187,21 +187,28 @@ def kit(w):
     a(f"  kit_x{w}(fn(width, permute, to_wide, from_wide) {{ permute_with(width, permute, to_wide, from_wide, states) }})")
     a("}")
     a("")
+    def sponge_call(rate, domain):
+        return (f"  kit_x{w}(fn(width, permute, to_wide, from_wide) {{ sponge_with(width, permute, "
+                f"to_wide, from_wide, msgs, {rate}, {domain}, n) }})")
     a(f"/// `keccak.sponge` on up to {w} messages of one length at once: the n-byte outputs, in")
     a("/// the order of the messages. Fails if the messages differ in length, if there are none")
-    a(f"/// or if there are more than {w}.")
+    a(f"/// or if there are more than {w}, on a rate outside 1 to 199, on a domain outside 0x01 to")
+    a("/// 0x7f and on a negative n.")
     a(f"pub fn sponge_x{w}(msgs: List<ByteArray>, rate: Int, domain: Int, n: Int) -> List<ByteArray> {{")
-    a(f"  kit_x{w}(fn(width, permute, to_wide, from_wide) {{ sponge_with(width, permute, to_wide, from_wide, msgs, rate, domain, n) }})")
+    a("  expect good_parameters(rate, domain)")
+    a(sponge_call("rate", "domain"))
     a("}")
     a("")
-    a(f"/// SHAKE128 of up to {w} messages of one length at once, n bytes each.")
+    a(f"/// SHAKE128 of up to {w} messages of one length at once, n bytes each. Fails as")
+    a(f"/// `sponge_x{w}` does.")
     a(f"pub fn shake128_x{w}(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {{")
-    a(f"  sponge_x{w}(msgs, 168, 0x1f, n)")
+    a(sponge_call(168, "0x1f"))
     a("}")
     a("")
-    a(f"/// SHAKE256 of up to {w} messages of one length at once, n bytes each.")
+    a(f"/// SHAKE256 of up to {w} messages of one length at once, n bytes each. Fails as")
+    a(f"/// `sponge_x{w}` does.")
     a(f"pub fn shake256_x{w}(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {{")
-    a(f"  sponge_x{w}(msgs, 136, 0x1f, n)")
+    a(sponge_call(136, "0x1f"))
     a("}")
     a("")
     return "\n".join(L)
@@ -399,6 +406,12 @@ fn squeeze_wide(
   }
 }
 
+/// The rates and domain bytes of `keccak.sponge`. Only `sponge_xW` checks them: SHAKE's
+/// are fixed.
+fn good_parameters(rate: Int, domain: Int) -> Bool {
+  0 < rate && rate < 200 && 0 < domain && domain < 0x80
+}
+
 fn sponge_with(
   width: Int,
   permute: Perm,
@@ -409,6 +422,7 @@ fn sponge_with(
   domain: Int,
   n: Int,
 ) -> List<ByteArray> {
+  expect n >= 0
   let count = length(msgs)
   expect count <= width
   expect [first, ..] = msgs

@@ -196,6 +196,12 @@ fn squeeze_wide(
   }
 }
 
+/// The rates and domain bytes of `keccak.sponge`. Only `sponge_xW` checks them: SHAKE's
+/// are fixed.
+fn good_parameters(rate: Int, domain: Int) -> Bool {
+  0 < rate && rate < 200 && 0 < domain && domain < 0x80
+}
+
 fn sponge_with(
   width: Int,
   permute: Perm,
@@ -206,6 +212,7 @@ fn sponge_with(
   domain: Int,
   n: Int,
 ) -> List<ByteArray> {
+  expect n >= 0
   let count = length(msgs)
   expect count <= width
   expect [first, ..] = msgs
@@ -875,13 +882,15 @@ pub fn keccak_f1600_x2(states: List<ByteArray>) -> List<ByteArray> {
 
 /// `keccak.sponge` on up to 2 messages of one length at once: the n-byte outputs, in
 /// the order of the messages. Fails if the messages differ in length, if there are none
-/// or if there are more than 2.
+/// or if there are more than 2, on a rate outside 1 to 199, on a domain outside 0x01 to
+/// 0x7f and on a negative n.
 pub fn sponge_x2(
   msgs: List<ByteArray>,
   rate: Int,
   domain: Int,
   n: Int,
 ) -> List<ByteArray> {
+  expect good_parameters(rate, domain)
   kit_x2(
     fn(width, permute, to_wide, from_wide) {
       sponge_with(width, permute, to_wide, from_wide, msgs, rate, domain, n)
@@ -889,14 +898,24 @@ pub fn sponge_x2(
   )
 }
 
-/// SHAKE128 of up to 2 messages of one length at once, n bytes each.
+/// SHAKE128 of up to 2 messages of one length at once, n bytes each. Fails as
+/// `sponge_x2` does.
 pub fn shake128_x2(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x2(msgs, 168, 0x1f, n)
+  kit_x2(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 168, 0x1f, n)
+    },
+  )
 }
 
-/// SHAKE256 of up to 2 messages of one length at once, n bytes each.
+/// SHAKE256 of up to 2 messages of one length at once, n bytes each. Fails as
+/// `sponge_x2` does.
 pub fn shake256_x2(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x2(msgs, 136, 0x1f, n)
+  kit_x2(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 136, 0x1f, n)
+    },
+  )
 }
 
 /// The width-4 kit: builds the constants of the round and of the transposition
@@ -1575,13 +1594,15 @@ pub fn keccak_f1600_x4(states: List<ByteArray>) -> List<ByteArray> {
 
 /// `keccak.sponge` on up to 4 messages of one length at once: the n-byte outputs, in
 /// the order of the messages. Fails if the messages differ in length, if there are none
-/// or if there are more than 4.
+/// or if there are more than 4, on a rate outside 1 to 199, on a domain outside 0x01 to
+/// 0x7f and on a negative n.
 pub fn sponge_x4(
   msgs: List<ByteArray>,
   rate: Int,
   domain: Int,
   n: Int,
 ) -> List<ByteArray> {
+  expect good_parameters(rate, domain)
   kit_x4(
     fn(width, permute, to_wide, from_wide) {
       sponge_with(width, permute, to_wide, from_wide, msgs, rate, domain, n)
@@ -1589,14 +1610,24 @@ pub fn sponge_x4(
   )
 }
 
-/// SHAKE128 of up to 4 messages of one length at once, n bytes each.
+/// SHAKE128 of up to 4 messages of one length at once, n bytes each. Fails as
+/// `sponge_x4` does.
 pub fn shake128_x4(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x4(msgs, 168, 0x1f, n)
+  kit_x4(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 168, 0x1f, n)
+    },
+  )
 }
 
-/// SHAKE256 of up to 4 messages of one length at once, n bytes each.
+/// SHAKE256 of up to 4 messages of one length at once, n bytes each. Fails as
+/// `sponge_x4` does.
 pub fn shake256_x4(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x4(msgs, 136, 0x1f, n)
+  kit_x4(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 136, 0x1f, n)
+    },
+  )
 }
 
 /// The width-8 kit: builds the constants of the round and of the transposition
@@ -2312,13 +2343,15 @@ pub fn keccak_f1600_x8(states: List<ByteArray>) -> List<ByteArray> {
 
 /// `keccak.sponge` on up to 8 messages of one length at once: the n-byte outputs, in
 /// the order of the messages. Fails if the messages differ in length, if there are none
-/// or if there are more than 8.
+/// or if there are more than 8, on a rate outside 1 to 199, on a domain outside 0x01 to
+/// 0x7f and on a negative n.
 pub fn sponge_x8(
   msgs: List<ByteArray>,
   rate: Int,
   domain: Int,
   n: Int,
 ) -> List<ByteArray> {
+  expect good_parameters(rate, domain)
   kit_x8(
     fn(width, permute, to_wide, from_wide) {
       sponge_with(width, permute, to_wide, from_wide, msgs, rate, domain, n)
@@ -2326,14 +2359,24 @@ pub fn sponge_x8(
   )
 }
 
-/// SHAKE128 of up to 8 messages of one length at once, n bytes each.
+/// SHAKE128 of up to 8 messages of one length at once, n bytes each. Fails as
+/// `sponge_x8` does.
 pub fn shake128_x8(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x8(msgs, 168, 0x1f, n)
+  kit_x8(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 168, 0x1f, n)
+    },
+  )
 }
 
-/// SHAKE256 of up to 8 messages of one length at once, n bytes each.
+/// SHAKE256 of up to 8 messages of one length at once, n bytes each. Fails as
+/// `sponge_x8` does.
 pub fn shake256_x8(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x8(msgs, 136, 0x1f, n)
+  kit_x8(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 136, 0x1f, n)
+    },
+  )
 }
 
 /// The width-16 kit: builds the constants of the round and of the transposition
@@ -3074,13 +3117,15 @@ pub fn keccak_f1600_x16(states: List<ByteArray>) -> List<ByteArray> {
 
 /// `keccak.sponge` on up to 16 messages of one length at once: the n-byte outputs, in
 /// the order of the messages. Fails if the messages differ in length, if there are none
-/// or if there are more than 16.
+/// or if there are more than 16, on a rate outside 1 to 199, on a domain outside 0x01 to
+/// 0x7f and on a negative n.
 pub fn sponge_x16(
   msgs: List<ByteArray>,
   rate: Int,
   domain: Int,
   n: Int,
 ) -> List<ByteArray> {
+  expect good_parameters(rate, domain)
   kit_x16(
     fn(width, permute, to_wide, from_wide) {
       sponge_with(width, permute, to_wide, from_wide, msgs, rate, domain, n)
@@ -3088,14 +3133,24 @@ pub fn sponge_x16(
   )
 }
 
-/// SHAKE128 of up to 16 messages of one length at once, n bytes each.
+/// SHAKE128 of up to 16 messages of one length at once, n bytes each. Fails as
+/// `sponge_x16` does.
 pub fn shake128_x16(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x16(msgs, 168, 0x1f, n)
+  kit_x16(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 168, 0x1f, n)
+    },
+  )
 }
 
-/// SHAKE256 of up to 16 messages of one length at once, n bytes each.
+/// SHAKE256 of up to 16 messages of one length at once, n bytes each. Fails as
+/// `sponge_x16` does.
 pub fn shake256_x16(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x16(msgs, 136, 0x1f, n)
+  kit_x16(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 136, 0x1f, n)
+    },
+  )
 }
 
 /// The width-32 kit: builds the constants of the round and of the transposition
@@ -3862,13 +3917,15 @@ pub fn keccak_f1600_x32(states: List<ByteArray>) -> List<ByteArray> {
 
 /// `keccak.sponge` on up to 32 messages of one length at once: the n-byte outputs, in
 /// the order of the messages. Fails if the messages differ in length, if there are none
-/// or if there are more than 32.
+/// or if there are more than 32, on a rate outside 1 to 199, on a domain outside 0x01 to
+/// 0x7f and on a negative n.
 pub fn sponge_x32(
   msgs: List<ByteArray>,
   rate: Int,
   domain: Int,
   n: Int,
 ) -> List<ByteArray> {
+  expect good_parameters(rate, domain)
   kit_x32(
     fn(width, permute, to_wide, from_wide) {
       sponge_with(width, permute, to_wide, from_wide, msgs, rate, domain, n)
@@ -3876,12 +3933,22 @@ pub fn sponge_x32(
   )
 }
 
-/// SHAKE128 of up to 32 messages of one length at once, n bytes each.
+/// SHAKE128 of up to 32 messages of one length at once, n bytes each. Fails as
+/// `sponge_x32` does.
 pub fn shake128_x32(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x32(msgs, 168, 0x1f, n)
+  kit_x32(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 168, 0x1f, n)
+    },
+  )
 }
 
-/// SHAKE256 of up to 32 messages of one length at once, n bytes each.
+/// SHAKE256 of up to 32 messages of one length at once, n bytes each. Fails as
+/// `sponge_x32` does.
 pub fn shake256_x32(msgs: List<ByteArray>, n: Int) -> List<ByteArray> {
-  sponge_x32(msgs, 136, 0x1f, n)
+  kit_x32(
+    fn(width, permute, to_wide, from_wide) {
+      sponge_with(width, permute, to_wide, from_wide, msgs, 136, 0x1f, n)
+    },
+  )
 }
