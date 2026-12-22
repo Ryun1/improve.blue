@@ -48,8 +48,8 @@ export function unitsOf(results: CaseResult[]): Units[] {
   return results.map((r) => r.units);
 }
 
-const scripts = builtScripts();
-const fileOf = (name: string): string => join(buildDir(), `${name}.flat.hex`);
+const scripts = builtScripts(ENTRY);
+const fileOf = (name: string): string => join(buildDir(ENTRY), `${name}.flat.hex`);
 
 /** One vault input locked to pk, one output; the redeemer signs vaultMessage. */
 function vaultTx(pk: Uint8Array, sk: Uint8Array, rnd: Uint8Array): TxModel {
@@ -119,9 +119,9 @@ export function measure(start: number, count: number): Measured {
     for (let k = 0; k < 3; k++) spend.push({ id: `spend-${i}-${k}`, args: [scriptContext(a, { kind: 'spend', ref: a.inputs[k].ref })] });
   }
   const pair = (u: Units): [number, number] => [u.mem, u.cpu];
-  const vaultUnits = unitsOf(evalCases(fileOf('vault'), vault));
-  const verifyUnits = unitsOf(evalCases(fileOf('account-verify'), verify));
-  const spendUnits = unitsOf(evalCases(fileOf('account-spend'), spend));
+  const vaultUnits = unitsOf(evalCases(ENTRY, fileOf('vault'), vault));
+  const verifyUnits = unitsOf(evalCases(ENTRY, fileOf('account-verify'), verify));
+  const spendUnits = unitsOf(evalCases(ENTRY, fileOf('account-spend'), spend));
   const account = verifyUnits.map((u, j) => {
     const s = spendUnits.slice(3 * j, 3 * j + 3);
     return pair(s.reduce((t, x) => ({ mem: t.mem + x.mem, cpu: t.cpu + x.cpu }), u));

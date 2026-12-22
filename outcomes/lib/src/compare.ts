@@ -6,20 +6,17 @@
 // key's public half), contracts/build/scripts.json (the vault's size),
 // verifier/program.flat.hex and verifier/PROVENANCE.md (the record), and its
 // scheme module's PK_BYTES, SIG_BYTES and LEAVES.
-//
-// Only one entry can be registered per process (entry.ts), and every
-// entry's src/entry.ts registers itself on import, as do the two bool
-// entries' scheme modules. So this module imports no entry: it starts one
-// short child process per entry that imports the entry's src/entry.ts and
-// scheme module and prints the entry description and the constants as JSON;
-// the results file is then parsed here with the entry's keyField.
 
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { ENTRY as LMS } from '../../aiken-lms/src/entry.ts';
+import * as lms from '../../aiken-lms/src/lms.ts';
+import { ENTRY as ML_DSA } from '../../plutus-ml-dsa-44/src/entry.ts';
+import * as mldsa from '../../plutus-ml-dsa-44/src/mldsa.ts';
+import { ENTRY as SLH_DSA } from '../../plutus-slh-dsa/src/entry.ts';
+import * as slhdsa from '../../plutus-slh-dsa/src/slhdsa.ts';
 import { B, serialiseData } from './data.ts';
-import type { Entry } from './entry.ts';
 import { LIB_ROOT } from './entry.ts';
 import type { Units } from './judge.ts';
 import { int, pct, table, tada, txLink } from './report.ts';
@@ -32,11 +29,11 @@ export const COMPARE_END = '<!-- compare:end -->';
 /** outcomes/: the entries' parent directory. */
 const OUTCOMES = join(LIB_ROOT, '..');
 
-/** What no file of an entry says: the scheme's full name and kind, its scheme module, and which step is its first vault spend. */
+/** What no file of an entry says: the scheme's full name and kind, its scheme module, its number of leaves if it is stateful, and which step is its first vault spend. */
 export const COMPARED = [
-  { slug: 'plutus-ml-dsa-44', scheme: 'ML-DSA-44', kind: 'lattice', module: 'mldsa.ts', spend: 'vault:spend-1' },
-  { slug: 'plutus-slh-dsa', scheme: 'SLH-DSA-SHA2-128s', kind: 'hash-based, stateless', module: 'slhdsa.ts', spend: 'vault:spend-1' },
-  { slug: 'aiken-lms', scheme: 'LMS', kind: 'hash-based, stateful', module: 'lms.ts', spend: 'spend:1' },
+  { slug: ML_DSA.slug, entry: ML_DSA, scheme: 'ML-DSA-44', kind: 'lattice', sizes: mldsa, leaves: null, spend: 'vault:spend-1' },
+  { slug: SLH_DSA.slug, entry: SLH_DSA, scheme: 'SLH-DSA-SHA2-128s', kind: 'hash-based, stateless', sizes: slhdsa, leaves: null, spend: 'vault:spend-1' },
+  { slug: LMS.slug, entry: LMS, scheme: 'LMS', kind: 'hash-based, stateful', sizes: lms, leaves: lms.LEAVES, spend: 'spend:1' },
 ] as const;
 
 /** One entry's row: its scheme, key and signature sizes, its record, and its first vault spend. */
@@ -55,41 +52,20 @@ export type CompareRow = {
   units: Units;
 };
 
-type Described = { entry: Entry; PK_BYTES: number; SIG_BYTES: number; LEAVES?: number };
-
-const CHILD = `
-const e = await import(process.env.COMPARE_ENTRY);
-const m = await import(process.env.COMPARE_MODULE);
-process.stdout.write(JSON.stringify({ entry: e.ENTRY, PK_BYTES: m.PK_BYTES, SIG_BYTES: m.SIG_BYTES, LEAVES: m.LEAVES }));
-`;
-
-/** The entry's description and its scheme module's constants, from a child process that registers that entry alone. */
-function describe(slug: string, module: string): Described {
-  const src = join(OUTCOMES, slug, 'src');
-  const out = execFileSync(process.execPath, ['--input-type=module', '--no-warnings', '-e', CHILD], {
-    env: { ...process.env, COMPARE_ENTRY: pathToFileURL(join(src, 'entry.ts')).href, COMPARE_MODULE: pathToFileURL(join(src, module)).href },
-    stdio: ['ignore', 'pipe', 'inherit'],
-    encoding: 'utf8',
-  });
-  const d = JSON.parse(out) as Described;
-  if (d.entry?.slug !== slug || !Number.isInteger(d.PK_BYTES) || !Number.isInteger(d.SIG_BYTES)) throw new Error(`${slug}: ${module} or src/entry.ts did not give PK_BYTES, SIG_BYTES and the entry`);
-  return d;
-}
-
 /** Reads one entry's row from its files. */
 export function loadRow(c: (typeof COMPARED)[number]): CompareRow {
-  const d = describe(c.slug, c.module);
-  const root = d.entry.root;
+  const { entry, sizes } = c;
+  const root = entry.root;
   const file = join(root, 'results/preview.json');
-  const r = parseResults(readFileSync(file, 'utf8'), file, d.entry.keyField);
-  if (r.key === null) throw new Error(`${file} records no ${d.entry.keyField} key`);
-  if (r.key.pk.length !== 2 * d.PK_BYTES) throw new Error(`${file}: the key is ${r.key.pk.length / 2} bytes, but ${c.module} says PK_BYTES = ${d.PK_BYTES}`);
+  const r = parseResults(readFileSync(file, 'utf8'), file, entry.keyField);
+  if (r.key === null) throw new Error(`${file} records no ${entry.keyField} key`);
+  if (r.key.pk.length !== 2 * sizes.PK_BYTES) throw new Error(`${file}: the key is ${r.key.pk.length / 2} bytes, but its scheme module says PK_BYTES = ${sizes.PK_BYTES}`);
   const spend = r.steps.find((s) => s.step === c.spend);
   if (spend === undefined || spend.status !== 'confirmed') throw new Error(`${file} has no confirmed ${c.spend}`);
   const provenance = readFileSync(join(root, 'verifier/PROVENANCE.md'), 'utf8');
   const record = /^\| Submission \| `([^`]+)` \|/m.exec(provenance)?.[1];
   if (record === undefined) throw new Error(`${c.slug}/verifier/PROVENANCE.md names no submission`);
-  const hex = readFileSync(d.entry.verifierHex, 'utf8').replace(/\s/g, '');
+  const hex = readFileSync(entry.verifierHex, 'utf8').replace(/\s/g, '');
   const built = JSON.parse(readFileSync(join(root, 'contracts/build/scripts.json'), 'utf8')) as { name: string; bytes: number }[];
   const vault = built.find((b) => b.name === 'vault');
   if (vault === undefined) throw new Error(`${c.slug}/contracts/build/scripts.json has no vault`);
@@ -98,9 +74,9 @@ export function loadRow(c: (typeof COMPARED)[number]): CompareRow {
     slug: c.slug,
     scheme: c.scheme,
     kind: c.kind,
-    pkBytes: d.PK_BYTES,
-    sigBytes: d.SIG_BYTES,
-    leaves: d.LEAVES ?? null,
+    pkBytes: sizes.PK_BYTES,
+    sigBytes: sizes.SIG_BYTES,
+    leaves: c.leaves,
     record,
     verifierBytes: hex.length / 2,
     vaultBytes: vault.bytes,

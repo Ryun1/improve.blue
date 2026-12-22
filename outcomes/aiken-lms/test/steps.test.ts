@@ -4,13 +4,13 @@
 // in which leaves are used, that no leaf ever signs two messages (dry runs,
 // re-runs and failures included), and the fee-first settling.
 
-import '../src/entry.ts';
+import { ENTRY } from '../src/entry.ts';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { useFetch } from '../../lib/src/koios.ts';
+import { KoiosError, useFetch } from '../../lib/src/koios.ts';
 import { load } from '../../lib/src/results.ts';
 import { execFee, sizeFee } from '../../lib/src/report.ts';
 import { verify } from '../src/lms.ts';
@@ -56,19 +56,19 @@ async function runAll(sim: Sim, upTo = 'close'): Promise<void> {
 
 type State = { next: number; used: { q: number; msg: string }[] };
 const state = (): State => JSON.parse(readFileSync(join(keys, STATE_FILE), 'utf8'));
-const leafSteps = () => (load().steps as LeafRecord[]).filter((s) => s.leaf !== undefined).map((s) => [s.step, s.leaf]);
-const refusalLeaves = () => (load().refusals as { case: string; leaf?: number }[]).map((r) => [r.case, r.leaf]);
+const leafSteps = () => (load(ENTRY).steps as LeafRecord[]).filter((s) => s.leaf !== undefined).map((s) => [s.step, s.leaf]);
+const refusalLeaves = () => (load(ENTRY).refusals as { case: string; leaf?: number }[]).map((r) => [r.case, r.leaf]);
 /** Every leaf the state binds is bound once (the state's form), and every message the chain saw signed at a leaf is that leaf's bound message. */
 function assertOneMessagePerLeaf(): void {
   const bound = new Map(state().used.map((u) => [u.q, u.msg]));
   assert.equal(bound.size, state().used.length);
-  for (const s of load().steps as LeafRecord[]) if (s.leaf !== undefined) assert.equal(bound.get(s.leaf), s.message, s.step);
+  for (const s of load(ENTRY).steps as LeafRecord[]) if (s.leaf !== undefined) assert.equal(bound.get(s.leaf), s.message, s.step);
 }
 
 test('the whole demo: leaves 0 to 4, then 12 and 13, one message each; every spend fee first, within its declared units, as Ogmios counts them', async () => {
   const sim = simulate(keys, { submit: true });
   await runAll(sim);
-  assert.deepEqual(load().steps.map((s) => [s.step, s.status]), [
+  assert.deepEqual(load(ENTRY).steps.map((s) => [s.step, s.status]), [
     ['setup', 'confirmed'],
     ['publish', 'confirmed'],
     ['lock', 'confirmed'],
@@ -101,7 +101,7 @@ test('the whole demo: leaves 0 to 4, then 12 and 13, one message each; every spe
   assertOneMessagePerLeaf();
 
   const pk = sim.env.pq.pk;
-  for (const s of load().steps as LeafRecord[]) {
+  for (const s of load(ENTRY).steps as LeafRecord[]) {
     if (s.leaf === undefined) continue;
     const [run] = s.scripts;
     assert.deepEqual(run.declared, sim.env.declared.units, s.step);
@@ -118,7 +118,7 @@ test('the whole demo: leaves 0 to 4, then 12 and 13, one message each; every spe
     assert.equal(verify(pk, fromHex(s.message), sig), s.leaf, s.step);
   }
   // The chain: lock A goes 10 tADA -> 3 spends paying 1 tADA each -> closed to the operator.
-  const a = sim.submitted.filter((x) => ['spend:1', 'spend:2', 'spend:3', 'close'].includes(load().steps.find((s) => s.txHash === x.hash)!.step));
+  const a = sim.submitted.filter((x) => ['spend:1', 'spend:2', 'spend:3', 'close'].includes(load(ENTRY).steps.find((s) => s.txHash === x.hash)!.step));
   assert.equal(a.length, 4);
   for (const x of a.slice(0, 3)) {
     assert.equal(x.plan.outputs[1].value.lovelace, 1_000_000n);
@@ -129,8 +129,8 @@ test('the whole demo: leaves 0 to 4, then 12 and 13, one message each; every spe
   assert.equal(closed.outputs[0].address.payment.kind, 'key');
   assert.equal(closed.outputs[0].value.lovelace, closed.inputs[0].utxo.out.value.lovelace - closed.fee);
   // Every refusal was refused by the local evaluation and by (fake) Ogmios, and nothing refused was submitted.
-  assert.equal(load().refusals.length, 5);
-  assert.ok(load().refusals.every((r) => r.local === 'error' && r.ogmios.startsWith('Ogmios 3010')));
+  assert.equal(load(ENTRY).refusals.length, 5);
+  assert.ok(load(ENTRY).refusals.every((r) => r.local === 'error' && r.ogmios.startsWith('Ogmios 3010')));
   // The results file holds no seed and no state.
   const text = readFileSync(process.env.PQ_DEMO_RESULTS!, 'utf8');
   assert.ok(!text.includes(readFileSync(join(keys, 'lms.seed'), 'utf8').trim()));
@@ -172,7 +172,7 @@ test('a dry run of spend signs spend:1 at leaf 0 and writes no results; the paid
   const paid = simulate(keys, { submit: true, world: sim.world });
   await spend(paid.env);
   assert.deepEqual(leafSteps().slice(0, 1), [['spend:1', 0]]);
-  assert.equal((load().steps as LeafRecord[]).find((s) => s.step === 'spend:1')!.message, dryMessage);
+  assert.equal((load(ENTRY).steps as LeafRecord[]).find((s) => s.step === 'spend:1')!.message, dryMessage);
   assert.deepEqual(state().used.map((u) => u.q), [0, 1, 2, 3]);
 });
 
@@ -198,7 +198,7 @@ test('spend:2 failing after its leaf is bound (Ogmios unreachable) and run again
     ['spend:2', 2],
     ['spend:3', 3],
   ]);
-  assert.equal((load().steps as LeafRecord[]).find((s) => s.step === 'spend:2')!.message, bound2);
+  assert.equal((load(ENTRY).steps as LeafRecord[]).find((s) => s.step === 'spend:2')!.message, bound2);
   assert.deepEqual(state().used.map((u) => u.q), [0, 1, 2, 3]);
   assertOneMessagePerLeaf();
 });
@@ -208,7 +208,7 @@ test('a submission that may have reached the node keeps its pending record and l
   await runAll(sim, 'lock');
   sim.failNext = { submit: new Error('fetch failed'), reached: true };
   await assert.rejects(spend(sim.env), /fetch failed/);
-  const [pending] = load().steps.filter((s) => s.status === 'pending') as LeafRecord[];
+  const [pending] = load(ENTRY).steps.filter((s) => s.status === 'pending') as LeafRecord[];
   assert.deepEqual([pending.step, pending.leaf], ['spend:1', 0]);
   const used = readFileSync(join(keys, STATE_FILE), 'utf8');
   // A dry run will not go past a pending record that is on chain.
@@ -229,9 +229,9 @@ test('a submission that may have reached the node keeps its pending record and l
 test('a submission refused by the node clears its record; the leaf stays bound to that spend, and the next run signs the same spend at it again', async () => {
   const sim = simulate(keys, { submit: true });
   await runAll(sim, 'lock');
-  sim.failNext = { submit: new Error('Koios /submittx answered 400: {"error":"BadInputsUTxO"}') };
+  sim.failNext = { submit: new KoiosError('/submittx', 400, '{"error":"BadInputsUTxO"}') };
   await assert.rejects(spend(sim.env), /refused on submission and its pending record cleared/);
-  assert.deepEqual(load().steps.filter((s) => s.step.startsWith('spend')), []);
+  assert.deepEqual(load(ENTRY).steps.filter((s) => s.step.startsWith('spend')), []);
   const again = simulate(keys, { submit: true, world: sim.world });
   await spend(again.env);
   assert.deepEqual(leafSteps()[0], ['spend:1', 0]);
@@ -296,7 +296,7 @@ test('a spend whose local units exceed the declared ones stops before anything i
   await runAll(sim, 'lock');
   sim.env.declared = { ...sim.env.declared, units: { mem: 700_000, cpu: 300_000_000 } };
   await assert.rejects(spend(sim.env), /over the declared/);
-  assert.equal(load().steps.filter((s) => s.step.startsWith('spend')).length, 0);
+  assert.equal(load(ENTRY).steps.filter((s) => s.step.startsWith('spend')).length, 0);
 });
 
 test('close waits for spend:3, and spend waits for the lock', async () => {

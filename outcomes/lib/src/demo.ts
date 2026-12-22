@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { requireTools } from './cli.ts';
-import { challengePath, entry } from './entry.ts';
+import { challengePath, type Entry } from './entry.ts';
 import { evalCases, wrapperCases } from './judge.ts';
 import * as koios from './koios.ts';
 import type { JudgeVault } from './results.ts';
@@ -40,15 +40,16 @@ export function koiosChain(submitting: boolean): Chain {
   };
 }
 
-/** The library's part of a real Env: Koios, cardano-cli, the judge, the operator from the keys directory, log to stdout. */
-export function baseEnv(submitting: boolean, pq: Env['pq']): Env {
+/** The library's part of a real Env: Koios, cardano-cli, the judge, the operator from the keys directory, log to stdout. `settleOpts` are the entry's, if settle's defaults do not suit its scheme. */
+export function baseEnv(entry: Entry, submitting: boolean, pq: Env['pq'], settleOpts: { marginBips?: number; maxResigns?: number } = {}): Env {
   return {
+    entry,
     submit: submitting,
     chain: koiosChain(submitting),
     signWithOperator: submitting ? signWithOperator : () => dryRunRefusal('sign with the operator key'),
-    settle: (draft) => settle(draft),
+    settle: (draft) => settle(entry, draft, settleOpts),
     build: buildUnsigned,
-    localUnits,
+    localUnits: (plan, txId) => localUnits(entry, plan, txId),
     minLovelace,
     operator: operator().address,
     pq,
@@ -57,9 +58,9 @@ export function baseEnv(submitting: boolean, pq: Env['pq']): Env {
 }
 
 /** The judge's evaluation of the record in the challenge's judge/wrapper/wrapper.flat.hex on wrapper-cases seed 1. */
-export function judgeVault(): JudgeVault {
-  const wrapper = challengePath('judge/wrapper/wrapper.flat.hex');
-  const cases = evalCases(entry().verifierHex, wrapperCases(1), { wrapperHexFile: wrapper });
+export function judgeVault(entry: Entry): JudgeVault {
+  const wrapper = challengePath(entry, 'judge/wrapper/wrapper.flat.hex');
+  const cases = evalCases(entry, entry.verifierHex, wrapperCases(entry, 1), { wrapperHexFile: wrapper });
   return {
     from: 'uplc-judge eval of the record in judge/wrapper/wrapper.flat.hex on wrapper-cases 1',
     cases: cases.map((c) => ({ id: c.id, outcome: c.outcome, units: c.units, feeLovelace: String((c.raw as { fee_lovelace: number }).fee_lovelace) })),
@@ -75,6 +76,7 @@ export function judgeVault(): JudgeVault {
  * could). Returns the exit code; 2 for a usage error.
  */
 export async function runDemo<E extends Env>(
+  entry: Entry,
   argv: string[],
   steps: Record<string, (env: E) => Promise<void>>,
   status: (env: E) => Promise<void>,
@@ -85,14 +87,14 @@ export async function runDemo<E extends Env>(
   const [name, ...rest] = argv.filter((a) => !a.startsWith('--'));
   if (name === undefined || rest.length > 0 || unknown.length > 0 || !(name === 'status' || name === 'all' || name in steps)) {
     console.error(`usage: node demo.ts <status|${Object.keys(steps).join('|')}|all> [--submit]`);
-    console.error(`Every step, status included, first makes the entry's ${entry().scheme} key if the keys directory has none.`);
+    console.error(`Every step, status included, first makes the entry's ${entry.scheme} key if the keys directory has none.`);
     return 2;
   }
-  requireTools();
-  const seed = join(keysDir(), entry().keyFile);
+  requireTools(entry);
+  const seed = join(keysDir(), entry.keyFile);
   const hadKey = existsSync(seed);
   const env = makeEnv(submitting);
-  if (!hadKey && existsSync(seed)) console.log(`made a new ${entry().scheme} key: its seed is ${seed}`);
+  if (!hadKey && existsSync(seed)) console.log(`made a new ${entry.scheme} key: its seed is ${seed}`);
   try {
     if (name === 'status') await status(env);
     else for (const step of name === 'all' ? Object.keys(steps) : [name]) await steps[step](env);

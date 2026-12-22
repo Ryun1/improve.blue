@@ -3,9 +3,10 @@
 The code the entries under [`outcomes/`](../) share: the transaction
 model and script context, building and settling transactions with
 `cardano-cli`, chain access through Koios, the challenge judge's binaries,
-keys and addresses, the results file, the steps' common machinery, and the
-arithmetic and tables of a report. An entry keeps only what is its own:
-its signer, its contracts, its steps, its report and its README.
+keys and addresses, the results file, the steps' common machinery, the steps
+of an entry whose verifier returns a bool, and the arithmetic and tables of a
+report. An entry keeps only what is its own: its signer, its contracts, its
+own steps, its report and its README.
 
 `outcomes/` is one npm package. From `outcomes/`: `npm ci --ignore-scripts`
 installs it, `npm test` runs every `*/test/*.test.ts` (this library's
@@ -15,15 +16,16 @@ contracts) as their fixture: see [`test/entry.ts`](test/entry.ts).
 
 ## The entry description
 
-Every path that differs between entries comes from one `Entry`, which the
-entry registers once with `useEntry` (in [`src/entry.ts`](src/entry.ts)).
-Nothing in the library reads it at import time, so an entry's programs and
-tests only need to import the entry's own `src/entry.ts` before calling
-anything.
+Every path that differs between entries comes from one `Entry` (its type is
+in [`src/entry.ts`](src/entry.ts)), which the entry's own `src/entry.ts`
+exports as `ENTRY`. A function that needs it takes it as its first argument;
+the steps find it in their environment, as `env.entry`. `parseResults` and
+`renderResultsFile` take only the `keyField`, and `buildMint` takes the entry
+last.
 
 | Field | For plutus-ml-dsa-44 | Used for |
 | --- | --- | --- |
-| `slug` | `plutus-ml-dsa-44` | messages; a second, different entry in one process is refused |
+| `slug` | `plutus-ml-dsa-44` | messages |
 | `root` | the entry's directory | `results/preview.json`, `contracts/build/` |
 | `challenge` | `challenges/plutus-ml-dsa-44` | `judge/bin/` (the judge binaries), `judge/wrapper/` (the vault) |
 | `verifierHex` | `<root>/verifier/program.flat.hex` | the record, applied to each wrapper |
@@ -46,7 +48,7 @@ anything.
 
 | Module | Exports |
 | --- | --- |
-| `entry.ts` | `Entry`, `useEntry`, `entry`, `challengePath`, `REPO_ROOT`, `LIB_ROOT` |
+| `entry.ts` | `Entry`, `challengePath`, `REPO_ROOT`, `LIB_ROOT` |
 | `hex.ts` | `toHex`, `fromHex` |
 | `hash.ts` | `blake2b256`, `blake2b224` |
 | `data.ts` | Plutus `Data` and its builders `C`, `B`, `I`, `L`, `M`; `serialiseData`, `decodeData`, `dataEquals` |
@@ -55,14 +57,21 @@ anything.
 | `judge.ts` | `judgeBin`, `check`, `importUplc`, `evalCases` (an integer result is in `CaseResult.int`), `wrapperCases`; `Units`, `Outcome`, `CaseResult` |
 | `compose.ts` | `applyToVerifier`, `withConstants`, `importText`, `buildContracts` (vault, account-verify, account-spend, and always-true if asked), `builtScript`, `builtScripts`, `buildMint`, `buildDir`, `wrapperUplc`, `contract`, `CONTRACTS_DIR`, `readBuilt`, `writeScriptsJson`, `hexDigits`, `writeText`, `inTempDir` |
 | `cli.ts` | `cli` (runs `cardano-cli`), `requireTools` |
-| `koios.ts` | `tip`, `utxosAt`, `isRegistered`, `paramsFile`, `evaluate` (Ogmios), `submit`, `txOnChain`, `awaitTx`, `awaitUtxo`, `useFetch` (a fake fetch for tests); `Utxo`, `Evaluated`, `OnChain`, `PREVIEW_SYSTEM_START` |
+| `koios.ts` | `KoiosError`, `tip`, `utxosAt`, `isRegistered`, `paramsFile`, `evaluate` (Ogmios), `submit`, `txOnChain`, `awaitTx`, `awaitUtxo`, `useFetch` (a fake fetch for tests); `Utxo`, `Evaluated`, `OnChain`, `PREVIEW_SYSTEM_START` |
 | `tx.ts` | `Plan`, `PlanOutput`, `ScriptUse`; `toModel`, `buildUnsigned`, `minFee`, `minLovelace`, `signWithOperator`, `slotToMs`, `PREVIEW_MAGIC`, `STAKE_DEPOSIT` |
 | `settle.ts` | `settle` (fee, units, re-signs, local units against Ogmios), `planScripts`, `withUnits`, `localUnits`; `Draft`, `Settled`, `ScriptRun`, `LocalRun`, `Deps`, `PlanScript`, `TX_LIMITS`, `MAX_TX_BYTES`, `KEY_WITNESS_BYTES` |
 | `wallet.ts` | `keysDir`, `operator`, `pqSeed`, `addressToBech32`, `addressFromBech32`, `scriptAddress`, `rewardAddress` |
 | `results.ts` | `load`, `resultsFile`, `parseResults`, `renderResultsFile`, `checkHeader`, `setHeader`, `recordPending`, `confirm`, `clearPending`, `recordRefusal`, `explorerLink`; `Results`, `PqKey`, `StepRecord`, `Refusal`, `ScriptEntry`, `JudgeVault` |
-| `steps/common.ts` | `Env`, `Chain`, `Stop`, `begin`, `runTx`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
+| `steps/common.ts` | `Env`, `Chain`, `Stop`, `begin`, `runTx`, `submitAndConfirm` (sign, record, submit, await, confirm: `runTx` ends with it), `Submission`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
+| `steps/bool.ts` | what the steps below share, for an entry whose verifier is `λpk. λmsg. λsig. bool`: `BoolEnv` (with the entry's `Scheme`: `sign`, `otherKey`, `tokenName`), `KeyPair`, `refreshHeader`, `pkDatum`, `keyHashDatum` |
+| `steps/setup.ts` | `setup`: the operator's collateral |
+| `steps/publish.ts` | `publish`: the stake credential of account-verify and the reference scripts |
+| `steps/vault.ts` | `vault`, and `vaultSpendPlan`, `vaultSig`, `VaultSetting`, `LOCK_LOVELACE` |
+| `steps/account.ts` | `account`, and `accountSpendPlan`, `signAccount`, `AccountSetting`, `ACCOUNT_LOVELACE` |
+| `steps/mint.ts` | `mint`, and `mintDraft`, `MintSetting` |
+| `steps/status.ts` | `status`: the results file set beside the chain |
 | `demo.ts` | `runDemo` (the command line of `demo.ts`), `baseEnv`, `koiosChain`, `judgeVault`, `dryRunRefusal` |
-| `compare.ts` | the section of [`outcomes/README.md`](../README.md) that sets the entries' first vault spends side by side (`node lib/src/compare.ts [--check]`): `COMPARED`, `CompareRow`, `loadRow`, `loadRows` (each entry described by a child process that imports its `src/entry.ts` and scheme module, so this process registers no entry), `sigDataBytes`, `renderCompare`, `replaceCompare`, `compareMain`, `COMPARE_BEGIN`, `COMPARE_END` |
+| `compare.ts` | the section of [`outcomes/README.md`](../README.md) that sets the entries' first vault spends side by side (`node lib/src/compare.ts [--check]`): `COMPARED`, `CompareRow`, `loadRow`, `loadRows` `sigDataBytes`, `renderCompare`, `replaceCompare`, `compareMain`, `COMPARE_BEGIN`, `COMPARE_END` |
 | `report.ts` | `sizeFee`, `feeParts`, `execFee`, `FEE_PER_BYTE`, `FEE_FIXED`; `int`, `tada`, `tadaOf`, `pct`, `short`, `txLink`, `addressLink`, `table`, `ogmiosBrief`; `BEGIN`, `END`, `replaceBlock`, `writeOrCheck`, `reencodedNote` |
 
 `contracts/` holds the UPLC sources shared by entries whose verifier is
@@ -74,27 +83,30 @@ the challenge's own wrapper, to the entry's record.
 
 ```text
 outcomes/<slug>/
-  src/entry.ts        useEntry({ slug, root, challenge, verifierHex,
-                        verifierSha256, keyFile, keyField, scheme })
-  src/<scheme>.ts     keygen, sign, verify; the key from pqSeed()
+  src/entry.ts        ENTRY: { slug, root, challenge, verifierHex,
+                        verifierSha256, keyFile, keyField, scheme }
+  src/<scheme>.ts     keygen, sign, verify; the key from pqSeed(ENTRY)
   verifier/           program.flat.hex, PROVENANCE.md, check.sh
-  contracts/build.ts  import '../src/entry.ts';
-                      buildContracts(buildDir()) or its own build
+  contracts/build.ts  buildContracts(ENTRY, buildDir(ENTRY)) or its own
+                        build
   contracts/build/    the built scripts and scripts.json
   src/steps/common.ts its Env: the library's Env & { pq: { pk, keyHash,
                         and its signing half }, scripts, ... }; its begin,
                         which passes the refreshHeader that calls setHeader
                         with { operator, key: { pk, keyHash }, scripts }
-  src/steps/*.ts      one function (env) => Promise<void> per step, each
+  src/steps/*.ts      the steps the library does not have (for a bool
+                        verifier, steps/{setup,publish,vault,account,
+                        mint,status}.ts there take a BoolEnv): one
+                        function (env) => Promise<void> per step, each
                         begin, then runTx per transaction and refuse per
                         refusal case
-  demo.ts             import './src/entry.ts'; runDemo(argv, steps,
-                        status, (submitting) => ({ ...baseEnv(submitting,
-                        pq), pq, scripts, ... }))
+  demo.ts             runDemo(ENTRY, argv, steps, status, (submitting) =>
+                        ({ ...baseEnv(ENTRY, submitting, pq), pq,
+                        scripts, ... }))
   src/report.ts       its tables from results/*.json, with the helpers of
                         report.ts; writeOrCheck(readme, block, args)
   results/            preview.json (written by the steps), headroom.json
-  test/               its tests; each imports ../src/entry.ts first
+  test/               its tests
   README.md           with one <!-- results:begin --> … end block
 ```
 

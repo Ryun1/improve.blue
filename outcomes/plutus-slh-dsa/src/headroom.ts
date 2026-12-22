@@ -28,14 +28,14 @@ import { blake2b256 } from '../../lib/src/hash.ts';
 import type { Units } from '../../lib/src/judge.ts';
 import { useFetch, type Evaluated, type Utxo } from '../../lib/src/koios.ts';
 import { KEY_WITNESS_BYTES, MAX_TX_BYTES, TX_LIMITS, localUnits, settle, type Draft, type LocalRun } from '../../lib/src/settle.ts';
+import { accountSpendPlan, signAccount } from '../../lib/src/steps/account.ts';
+import { mintDraft } from '../../lib/src/steps/mint.ts';
+import { vaultSig, vaultSpendPlan } from '../../lib/src/steps/vault.ts';
 import { buildUnsigned, minFee, minLovelace, type Plan } from '../../lib/src/tx.ts';
 import { addressFromBech32, addressToBech32, scriptAddress } from '../../lib/src/wallet.ts';
 import { ENTRY } from './entry.ts';
-import { SEED_BYTES, keygen } from './slhdsa.ts';
-import { MARGIN_BIPS, SETTLE_OPTS, entryScripts } from './steps/common.ts';
-import { accountSpendPlan, signAccount } from './steps/account.ts';
-import { mintDraft } from './steps/mint.ts';
-import { vaultSig, vaultSpendPlan } from './steps/vault.ts';
+import { SEED_BYTES, keygen, sign } from './slhdsa.ts';
+import { MARGIN_BIPS, SCHEME, SETTLE_OPTS, entryScripts } from './steps/common.ts';
 
 /** Per-transaction limits on preview and mainnet. */
 export const LIMITS: Units = TX_LIMITS;
@@ -80,12 +80,12 @@ const utxo = (k: number, index: number, lovelace: bigint, extra: Partial<Utxo['o
 async function settleOne(draft: Draft, verifier: string): Promise<Sample> {
   const calls: LocalRun[][] = [];
   const recording = (plan: Plan, txId?: Uint8Array): LocalRun[] => {
-    const runs = localUnits(plan, txId);
+    const runs = localUnits(ENTRY, plan, txId);
     calls.push(runs);
     return runs;
   };
   const last = (): LocalRun[] => calls[calls.length - 1];
-  const s = await settle(draft, {
+  const s = await settle(ENTRY, draft, {
     ...SETTLE_OPTS,
     deps: {
       build: buildUnsigned,
@@ -130,13 +130,13 @@ export async function measure(start: number, count: number): Promise<Measured> {
     const keyHash = blake2b256(pk);
     const locked = utxo(0x20, 0, 10_000_000n, { datum: B(pk) }, scriptAddress(scripts.vault.hash));
     const vs = { operator: OPERATOR, script: scripts.vault, ref: vaultRef, collateral, validToSlot: VALID_TO };
-    out.vault.push(await settleOne(async (fee, units) => vaultSpendPlan(vs, locked, fee, units, vaultSig(sk, locked)), 'vault'));
+    out.vault.push(await settleOne(async (fee, units) => vaultSpendPlan(vs, locked, fee, units, vaultSig(sign, sk, locked)), 'vault'));
     const accountAddress = scriptAddress(scripts.accountSpend.hash);
     const funded = [0, 1, 2].map((k) => utxo(0x30, k, 5_000_000n, { datum: B(keyHash) }, accountAddress));
     const as = { operator: OPERATOR, accountVerify: scripts.accountVerify, accountSpend: scripts.accountSpend, verifyRef, spendRef, collateral, validToSlot: VALID_TO };
-    out.account.push(await settleOne(async (fee, units) => signAccount(accountSpendPlan(as, funded, fee, units), pk, sk), 'account-verify'));
-    const ms = { operator: OPERATOR, accountVerify: scripts.accountVerify, verifyRef, collateral, funding, validToSlot: VALID_TO };
-    const draft = await mintDraft(ms, buildMint(keyHash), pk, sk, minLovelace);
+    out.account.push(await settleOne(async (fee, units) => signAccount(accountSpendPlan(as, funded, fee, units), sign, { pk, sk }), 'account-verify'));
+    const ms = { tokenName: SCHEME.tokenName, operator: OPERATOR, accountVerify: scripts.accountVerify, verifyRef, collateral, funding, validToSlot: VALID_TO };
+    const draft = await mintDraft(ms, buildMint(keyHash, ENTRY), sign, { pk, sk }, minLovelace);
     out.mint.push(await settleOne(async (fee, units) => draft(fee, units), 'account-verify'));
   }
   return out;

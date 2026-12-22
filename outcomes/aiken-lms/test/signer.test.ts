@@ -1,4 +1,3 @@
-import '../src/entry.ts';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -397,7 +396,6 @@ test('rule 6: a lock of a running process, an empty lock and a lock left by a de
 /** A process that opens the signer of dir, prints `held` or the refusal, and keeps the signer until its input ends. */
 function contender(dir: string): { said: Promise<string>; end: () => Promise<void>; child: ChildProcess } {
   const code = `
-    await import(${JSON.stringify(new URL('../src/entry.ts', import.meta.url).href)});
     const { openSigner } = await import(${JSON.stringify(new URL('../src/signer.ts', import.meta.url).href)});
     try {
       openSigner({ dir: process.argv[1], resultsLeaves: () => [] });

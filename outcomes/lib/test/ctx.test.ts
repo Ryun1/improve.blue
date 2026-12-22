@@ -7,7 +7,7 @@ import { B, C, I, L, M, dataEquals, type Data } from '../src/data.ts';
 import { toHex } from '../src/hex.ts';
 import { evalCases, importUplc, wrapperCases } from '../src/judge.ts';
 import { verify } from '../../plutus-ml-dsa-44/src/mldsa.ts';
-import './entry.ts';
+import { ENTRY } from './entry.ts';
 import {
   accountMessage,
   accountRedeemer,
@@ -66,7 +66,7 @@ function parseSimpleTxOut(d: Data): TxOut {
 }
 
 test('(a) the vault message recomputed from each mock context of seed 1 verifies under its datum key', () => {
-  const cases = wrapperCases(1);
+  const cases = wrapperCases(ENTRY, 1);
   assert.equal(cases.length, 4);
   for (const { id, args } of cases) {
     const [txInfo, redeemer, scriptInfo] = fieldsOf(args[0], 0);
@@ -181,7 +181,7 @@ function probe(name: string, pick: (ctx: string) => string): string {
   const uplc = join(scratch, `${name}.uplc`);
   const hex = join(scratch, `${name}.hex`);
   writeFileSync(uplc, `(program 1.1.0 (lam ctx (lam want [(builtin equalsData) ${pick('ctx')} want])))`);
-  importUplc(uplc, hex);
+  importUplc(ENTRY, uplc, hex);
   return hex;
 }
 
@@ -194,7 +194,7 @@ test('(b) a UPLC probe reads the fee, the scriptInfo tag, the datum and the rede
     redeemer: [(c) => field(c, 1), spendRedeemer, I(0)],
   };
   for (const [name, [pick, want, wrong]] of Object.entries(picks)) {
-    const results = evalCases(probe(name, pick), [
+    const results = evalCases(ENTRY, probe(name, pick), [
       { id: 'right', args: [ctx, want] },
       { id: 'wrong', args: [ctx, wrong] },
     ]);

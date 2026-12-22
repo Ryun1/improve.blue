@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scriptContext, type Purpose } from './ctx.ts';
+import type { Entry } from './entry.ts';
 import { toHex } from './hex.ts';
 import { evalCases, type Outcome, type Units } from './judge.ts';
 import { evaluate, type Evaluated } from './koios.ts';
@@ -48,7 +49,7 @@ export type Deps = {
   evaluate: typeof evaluate;
 };
 
-const realDeps: Deps = { build: buildUnsigned, minFee, localUnits, evaluate };
+const realDeps = (entry: Entry): Deps => ({ build: buildUnsigned, minFee, localUnits: (plan, txId) => localUnits(entry, plan, txId), evaluate });
 
 /** One script run of a plan: what it is, the ledger's purpose for it, and Ogmios's name for that purpose. */
 export type PlanScript = { script: Built; purpose: Purpose; ogmios: Pick<Evaluated, 'purpose' | 'index'>; label: string; units: Units };
@@ -103,7 +104,7 @@ const fmt = (u: Units): string => `mem ${u.mem.toLocaleString('en')}, cpu ${u.cp
  * the per-transaction limits is reported as an error here, as the ledger
  * would.
  */
-export function localUnits(plan: Plan, txId?: Uint8Array): LocalRun[] {
+export function localUnits(entry: Entry, plan: Plan, txId?: Uint8Array): LocalRun[] {
   const model = toModel(plan, txId);
   const scripts = planScripts(plan);
   const dir = mkdtempSync(join(tmpdir(), 'pq-settle-'));
@@ -119,7 +120,7 @@ export function localUnits(plan: Plan, txId?: Uint8Array): LocalRun[] {
     for (const [key, { script, at }] of byScript) {
       const file = join(dir, `${key}.flat.hex`);
       writeFileSync(file, script.flatHex);
-      const results = evalCases(file, at.map((i) => ({ id: `s${i}`, args: [scriptContext(model, scripts[i].purpose)] })));
+      const results = evalCases(entry, file, at.map((i) => ({ id: `s${i}`, args: [scriptContext(model, scripts[i].purpose)] })));
       results.forEach((r, j) => {
         const s = scripts[at[j]];
         runs[at[j]] = { name: s.script.name, purpose: s.label, outcome: within(r.units, TX_LIMITS) ? r.outcome : 'error', units: r.units };
@@ -142,10 +143,10 @@ function withMargin(u: Units, bips: number): Units {
 }
 
 /** Settles one transaction; see the file comment. Defaults: a 50-bip margin on verifier scripts, 20 re-signs. */
-export async function settle(draft: Draft, opts: { marginBips?: number; maxResigns?: number; deps?: Deps } = {}): Promise<Settled> {
+export async function settle(entry: Entry, draft: Draft, opts: { marginBips?: number; maxResigns?: number; deps?: Deps } = {}): Promise<Settled> {
   const marginBips = opts.marginBips ?? 50;
   const maxResigns = opts.maxResigns ?? 20;
-  const deps = opts.deps ?? realDeps;
+  const deps = opts.deps ?? realDeps(entry);
 
   // 1. A first draft, to measure each script.
   const first = await draft(FIRST_FEE, []);

@@ -39,8 +39,8 @@ export async function spend(env: Env): Promise<void> {
   const { validToSlot } = await begin(env, 'spend');
   for (let k = 1; k <= SPENDS; k++) {
     const step = `spend:${k}`;
-    if (isConfirmed(step)) {
-      env.log(`${step}: confirmed earlier (${leafRecord(step).txHash}, leaf ${leafRecord(step).leaf}), skipped`);
+    if (isConfirmed(env, step)) {
+      env.log(`${step}: confirmed earlier (${leafRecord(env, step).txHash}, leaf ${leafRecord(env, step).leaf}), skipped`);
       continue;
     }
     const ctx = await vaultCtx(env, step);
@@ -50,12 +50,12 @@ export async function spend(env: Env): Promise<void> {
     const fee = await feeFor(env, ctx, lock, shape, validToSlot);
 
     if (k >= 2) {
-      if (!isRefused('vault', 'replay')) {
-        const rec = leafRecord(prev);
+      if (!isRefused(env, 'vault', 'replay')) {
+        const rec = leafRecord(env, prev);
         const sig = env.signer.published(rec.leaf, fromHex(rec.message));
         await refuseAt(env, 'replay', planOf(env, ctx, lock, shape(rec.leaf, fee), sig, fee, validToSlot), rec.leaf);
       }
-      if (!isRefused('vault', 'wrong-counter')) {
+      if (!isRefused(env, 'vault', 'wrong-counter')) {
         const w = signSpend(env, lock, wrongCounterShape(lock, env.pq.pk, ctx.operator), fee, { from: counter });
         await refuseAt(env, 'wrong-counter', planOf(env, ctx, lock, w.outputs, w.sig, fee, validToSlot), w.q);
       }
@@ -63,12 +63,12 @@ export async function spend(env: Env): Promise<void> {
 
     const signed = signSpend(env, lock, shape, fee, { from: counter });
     const plan = planOf(env, ctx, lock, signed.outputs, signed.sig, fee, validToSlot);
-    if (!isRefused('vault', 'flipped-bit')) {
+    if (!isRefused(env, 'vault', 'flipped-bit')) {
       const flipped = signed.sig.slice();
       flipped[1000] ^= 0x01;
       await refuseAt(env, 'flipped-bit', planOf(env, ctx, lock, signed.outputs, flipped, fee, validToSlot), signed.q);
     }
-    if (!isRefused('vault', 'outputs-changed')) {
+    if (!isRefused(env, 'vault', 'outputs-changed')) {
       const [cont, pay] = signed.outputs;
       const moved = [
         { ...cont, value: { ...cont.value, lovelace: cont.value.lovelace - 1n } },

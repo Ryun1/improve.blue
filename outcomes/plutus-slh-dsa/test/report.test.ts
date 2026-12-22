@@ -138,9 +138,9 @@ test('the results file, once there, keeps its key under "slhdsa" and reads and w
   const file = join(O_ROOT, 'results/preview.json');
   if (!existsSync(file)) return;
   const text = readFileSync(file, 'utf8');
-  const r = parseResults(text, file);
+  const r = parseResults(text, file, ENTRY.keyField);
   if (r.key !== null) assert.equal(r.key.pk, JSON.parse(text).slhdsa.pk);
-  assert.equal(renderResultsFile(r), text);
+  assert.equal(renderResultsFile(r, ENTRY.keyField), text);
 });
 
 // --- The prose: each number it quotes is checked against the evidence. ---
@@ -167,7 +167,7 @@ test('the numbers in the prose match the headroom study, the scripts and the cha
     [`**Vault** (${int(bytes('vault'))} bytes)`, true],
     [`**\`account-verify\`** (${int(bytes('account-verify'))} bytes)`, true],
     [`**\`account-spend\`** (${bytes('account-spend')} bytes)`, true],
-    [`**\`pq-mint\`** (${buildMint(new Uint8Array(32)).bytes} bytes)`, true],
+    [`**\`pq-mint\`** (${buildMint(new Uint8Array(32), ENTRY).bytes} bytes)`, true],
     ['2,371 bytes of flat', readFileSync(join(O_ROOT, 'verifier/program.flat.hex'), 'utf8').trim().length === 2 * 2371],
     ['it is 7,856 bytes, against a 32-byte public key', true],
     ['its 7,856 bytes take 8,104 bytes on the wire, about 0.36 tADA of size fee', ((SIG_IN_DATA * 44) / 1e6).toFixed(2) === '0.36'],

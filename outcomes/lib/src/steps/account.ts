@@ -3,23 +3,23 @@
 // then spend all three in one transaction whose zero withdrawal from
 // account-verify carries one signature over the whole transaction.
 
-import { accountMessage, accountRedeemer, type TxOut } from '../../../lib/src/ctx.ts';
-import { I, dataEquals } from '../../../lib/src/data.ts';
-import { toHex } from '../../../lib/src/hex.ts';
-import type { Units } from '../../../lib/src/judge.ts';
-import type { Utxo } from '../../../lib/src/koios.ts';
-import type { Built } from '../../../lib/src/script.ts';
-import { sign } from '../slhdsa.ts';
-import { load } from '../../../lib/src/results.ts';
-import { withUnits } from '../../../lib/src/settle.ts';
-import { toModel, type Plan } from '../../../lib/src/tx.ts';
-import { scriptAddress } from '../../../lib/src/wallet.ts';
-import { OTHER_KEY, Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, keyHashDatum, payTo, refuse, requireCollateral, runTx, type Env } from './common.ts';
+import { accountMessage, accountRedeemer, type TxOut } from '../ctx.ts';
+import { I, dataEquals } from '../data.ts';
+import { toHex } from '../hex.ts';
+import type { Units } from '../judge.ts';
+import type { Utxo } from '../koios.ts';
+import type { Built } from '../script.ts';
+import { load } from '../results.ts';
+import { withUnits } from '../settle.ts';
+import { toModel, type Plan } from '../tx.ts';
+import { scriptAddress } from '../wallet.ts';
+import { keyHashDatum, refreshHeader, type BoolEnv, type KeyPair, type Scheme } from './bool.ts';
+import { Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, payTo, refuse, requireCollateral, runTx } from './common.ts';
 
 export const ACCOUNT_LOVELACE = 5_000_000n;
 
-/** Signs the plan's account message with sk and puts [pk, sig] in its withdrawal's redeemer. */
-export function signAccount(plan: Plan, pk: Uint8Array, sk: Uint8Array): Plan {
+/** Signs the plan's account message with the key and puts [pk, sig] in its withdrawal's redeemer. */
+export function signAccount(plan: Plan, sign: Scheme['sign'], { pk, sk }: Pick<KeyPair, 'pk' | 'sk'>): Plan {
   if (plan.withdrawal === undefined) throw new Error('an account transaction needs its withdrawal from account-verify');
   const sig = sign(sk, accountMessage(toModel(plan)));
   return { ...plan, withdrawal: { ...plan.withdrawal, redeemer: accountRedeemer(pk, sig) } };
@@ -51,8 +51,8 @@ export function accountSpendPlan(s: AccountSetting, funded: Utxo[], fee: bigint,
   );
 }
 
-export async function account(env: Env): Promise<void> {
-  const { validToSlot } = await begin(env, 'account');
+export async function account(env: BoolEnv): Promise<void> {
+  const { validToSlot } = await begin(env, 'account', refreshHeader);
   const { accountVerify, accountSpend } = env.scripts;
   const address = scriptAddress(accountSpend.hash);
   const operatorUtxos = await env.chain.utxosAt(env.operator);
@@ -73,12 +73,12 @@ export async function account(env: Env): Promise<void> {
     'the account refusals and account:spend, which need the funded outputs on chain',
     validToSlot,
   );
-  if (isConfirmed('account:spend')) {
+  if (isConfirmed(env, 'account:spend')) {
     env.log('account:spend: confirmed earlier, skipped');
     return;
   }
 
-  const fundTx = load().steps.find((s) => s.step === 'account:fund')!.txHash;
+  const fundTx = load(env.entry).steps.find((s) => s.step === 'account:fund')!.txHash;
   const funded = (await env.chain.utxosAt(address, fundTx)).filter(
     (u) => toHex(u.ref.txId) === fundTx && u.out.datum !== undefined && dataEquals(u.out.datum, keyHashDatum(env)),
   );
@@ -86,20 +86,20 @@ export async function account(env: Env): Promise<void> {
 
   const setting: AccountSetting = { operator: env.operator, accountVerify, accountSpend, verifyRef, spendRef, collateral, validToSlot };
   const unsigned = (fee: bigint, units: Units[], opts: { outputs?: TxOut[]; withdraw?: boolean } = {}): Plan => accountSpendPlan(setting, funded, fee, units, opts);
-  const { pk, sk } = env.pq;
+  const { sign, otherKey } = env.scheme;
   const FEE = 2_500_000n;
 
-  const flipped = signAccount(unsigned(FEE, []), pk, sk);
+  const flipped = signAccount(unsigned(FEE, []), sign, env.pq);
   const [, sig] = (flipped.withdrawal!.redeemer as { list: { bytes: Uint8Array }[] }).list;
   sig.bytes[100] ^= 1;
   await refuse(env, 'account-verify', 'flipped-bit', flipped);
   // A valid signature by another key: account-verify accepts it; account-spend refuses its key hash.
-  await refuse(env, 'account-spend', 'other-key', signAccount(unsigned(FEE, []), OTHER_KEY.pk, OTHER_KEY.sk));
+  await refuse(env, 'account-spend', 'other-key', signAccount(unsigned(FEE, []), sign, otherKey));
   // Signed with the change at its full amount; the transaction moves one lovelace of it to the fee.
-  const signed = signAccount(unsigned(FEE, []), pk, sk);
+  const signed = signAccount(unsigned(FEE, []), sign, env.pq);
   const changed = unsigned(FEE + 1n, [], { outputs: [payTo(env.operator, change(funded, [], FEE + 1n))] });
   await refuse(env, 'account-verify', 'output-changed', { ...changed, withdrawal: signed.withdrawal });
   await refuse(env, 'account-spend', 'no-withdrawal', unsigned(FEE, [], { withdraw: false }));
 
-  await runTx(env, 'account:spend', async () => async (fee, units) => signAccount(unsigned(fee, units), pk, sk), 'mint', validToSlot);
+  await runTx(env, 'account:spend', async () => async (fee, units) => signAccount(unsigned(fee, units), sign, env.pq), 'mint', validToSlot);
 }

@@ -8,11 +8,11 @@ import { Stop, begin, checkSpend, feeFor, isConfirmed, leafRecord, lockOf, planO
 
 export async function close(env: Env): Promise<void> {
   const { validToSlot } = await begin(env, 'close');
-  if (isConfirmed('close')) {
-    env.log(`close: confirmed earlier (${leafRecord('close').txHash}, leaf ${leafRecord('close').leaf}), skipped`);
+  if (isConfirmed(env, 'close')) {
+    env.log(`close: confirmed earlier (${leafRecord(env, 'close').txHash}, leaf ${leafRecord(env, 'close').leaf}), skipped`);
     return;
   }
-  if (!isConfirmed('spend:3')) throw new Stop('close: lock A is closed after spend:3: run `node demo.ts spend --submit` first', 1);
+  if (!isConfirmed(env, 'spend:3')) throw new Stop('close: lock A is closed after spend:3: run `node demo.ts spend --submit` first', 1);
   const ctx = await vaultCtx(env, 'close');
   const { utxo: a, counter } = await lockOf(env, ctx, 'spend:3');
   const shape = finalShape(a, env.pq.pk, ctx.operator);

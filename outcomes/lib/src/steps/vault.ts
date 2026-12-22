@@ -3,21 +3,42 @@
 // never submitted); then spend each output in its own transaction with its
 // own signature over [its reference, the transaction's outputs].
 
-import { vaultMessage, type TxOut } from '../../../lib/src/ctx.ts';
-import { B, dataEquals } from '../../../lib/src/data.ts';
-import { toHex } from '../../../lib/src/hex.ts';
-import type { Utxo } from '../../../lib/src/koios.ts';
-import { sign } from '../mldsa.ts';
-import { withUnits } from '../../../lib/src/settle.ts';
-import type { Plan } from '../../../lib/src/tx.ts';
-import { scriptAddress } from '../../../lib/src/wallet.ts';
-import { load } from '../../../lib/src/results.ts';
-import { OTHER_KEY, Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, payTo, pkDatum, refuse, requireCollateral, runTx, type Env } from './common.ts';
+import { vaultMessage, type TxOut } from '../ctx.ts';
+import { B, dataEquals } from '../data.ts';
+import { toHex } from '../hex.ts';
+import type { Units } from '../judge.ts';
+import type { Utxo } from '../koios.ts';
+import type { Built } from '../script.ts';
+import { withUnits } from '../settle.ts';
+import type { Plan } from '../tx.ts';
+import { scriptAddress } from '../wallet.ts';
+import { load } from '../results.ts';
+import { pkDatum, refreshHeader, type BoolEnv, type Scheme } from './bool.ts';
+import { Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, payTo, refuse, requireCollateral, runTx } from './common.ts';
 
 export const LOCK_LOVELACE = 10_000_000n;
 
-export async function vault(env: Env): Promise<void> {
-  const { validToSlot } = await begin(env, 'vault');
+/** What a vault spend is built from besides the output it spends. */
+export type VaultSetting = { operator: string; script: Built; ref: Utxo; collateral: Utxo; validToSlot: number };
+
+/** A spend of one locked output to the operator (or to `outputs`), with the redeemer B (redeemerFor(outputs)). */
+export function vaultSpendPlan(s: VaultSetting, u: Utxo, fee: bigint, units: Units[], redeemerFor: (outputs: TxOut[]) => Uint8Array, outputs?: TxOut[]): Plan {
+  const outs = outputs ?? [payTo(s.operator, change([u], [], fee))];
+  const plan: Plan = {
+    inputs: [{ utxo: u, script: { use: { script: s.script, ref: s.ref }, redeemer: B(redeemerFor(outs)), units: ZERO_UNITS } }],
+    outputs: outs,
+    fee,
+    collateral: s.collateral,
+    validToSlot: s.validToSlot,
+  };
+  return withUnits(plan, units);
+}
+
+/** The signature of sk over the vault message of u and these outputs. */
+export const vaultSig = (sign: Scheme['sign'], sk: Uint8Array, u: Utxo) => (outs: TxOut[]): Uint8Array => sign(sk, vaultMessage(u.ref, outs));
+
+export async function vault(env: BoolEnv): Promise<void> {
+  const { validToSlot } = await begin(env, 'vault', refreshHeader);
   const script = env.scripts.vault;
   const address = scriptAddress(script.hash);
   const operatorUtxos = await env.chain.utxosAt(env.operator);
@@ -37,25 +58,15 @@ export async function vault(env: Env): Promise<void> {
     validToSlot,
   );
 
-  const lockTx = load().steps.find((s) => s.step === 'vault:lock')!.txHash;
+  const lockTx = load(env.entry).steps.find((s) => s.step === 'vault:lock')!.txHash;
   const locked = (await env.chain.utxosAt(address, lockTx)).filter((u) => toHex(u.ref.txId) === lockTx && u.out.datum !== undefined && dataEquals(u.out.datum, pkDatum(env)));
   const [first, second] = [0, 1].map((i) => locked.find((u) => u.ref.index === i));
+  const setting: VaultSetting = { operator: env.operator, script, ref, collateral, validToSlot };
+  const spend = (u: Utxo, fee: bigint, units: Units[], redeemerFor: (outputs: TxOut[]) => Uint8Array, outputs?: TxOut[]): Plan =>
+    vaultSpendPlan(setting, u, fee, units, redeemerFor, outputs);
+  const ownSig = (u: Utxo) => vaultSig(env.scheme.sign, env.pq.sk, u);
 
-  /** A spend of one locked output to the operator (or to `outputs`), with the redeemer B (redeemerFor(outputs)). */
-  const spend = (u: Utxo, fee: bigint, units: Parameters<typeof withUnits>[1], redeemerFor: (outputs: TxOut[]) => Uint8Array, outputs?: TxOut[]): Plan => {
-    const outs = outputs ?? [payTo(env.operator, change([u], [], fee))];
-    const plan: Plan = {
-      inputs: [{ utxo: u, script: { use: { script, ref }, redeemer: B(redeemerFor(outs)), units: ZERO_UNITS } }],
-      outputs: outs,
-      fee,
-      collateral,
-      validToSlot,
-    };
-    return withUnits(plan, units);
-  };
-  const ownSig = (u: Utxo) => (outs: TxOut[]) => sign(env.pq.sk, vaultMessage(u.ref, outs));
-
-  if (!isConfirmed('vault:spend-1')) {
+  if (!isConfirmed(env, 'vault:spend-1')) {
     if (first === undefined || second === undefined) throw new Stop(`vault: the two outputs of vault:lock (${lockTx}) are not both unspent at ${address}`, 1);
     const FEE = 2_500_000n;
     const flipped = (outs: TxOut[]): Uint8Array => {
@@ -64,12 +75,12 @@ export async function vault(env: Env): Promise<void> {
       return sig;
     };
     await refuse(env, 'vault', 'flipped-bit', spend(first, FEE, [], flipped));
-    await refuse(env, 'vault', 'other-key', spend(first, FEE, [], (outs) => sign(OTHER_KEY.sk, vaultMessage(first.ref, outs))));
+    await refuse(env, 'vault', 'other-key', spend(first, FEE, [], vaultSig(env.scheme.sign, env.scheme.otherKey.sk, first)));
     // Signed with the change at its full amount; the transaction moves one lovelace of it to the fee.
     const signedOuts = [payTo(env.operator, change([first], [], FEE))];
     const changedOuts = [payTo(env.operator, change([first], [], FEE + 1n))];
     await refuse(env, 'vault', 'output-changed', spend(first, FEE + 1n, [], () => ownSig(first)(signedOuts), changedOuts));
-    await refuse(env, 'vault', 'other-output-signature', spend(second, FEE, [], (outs) => sign(env.pq.sk, vaultMessage(first.ref, outs))));
+    await refuse(env, 'vault', 'other-output-signature', spend(second, FEE, [], ownSig(first)));
   }
 
   for (const [step, u, next] of [
