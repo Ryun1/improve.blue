@@ -79,7 +79,7 @@ export async function account(env: Env): Promise<void> {
   }
 
   const fundTx = load().steps.find((s) => s.step === 'account:fund')!.txHash;
-  const funded = (await env.chain.utxosAt(address)).filter(
+  const funded = (await env.chain.utxosAt(address, fundTx)).filter(
     (u) => toHex(u.ref.txId) === fundTx && u.out.datum !== undefined && dataEquals(u.out.datum, keyHashDatum(env)),
   );
   if (funded.length !== 3) throw new Stop(`account: ${funded.length} of the three outputs of account:fund (${fundTx}) are unspent at ${address}`, 1);

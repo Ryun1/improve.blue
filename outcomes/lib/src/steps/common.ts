@@ -19,7 +19,8 @@ import { addressFromBech32 } from '../wallet.ts';
 
 export type Chain = {
   tip(): Promise<{ slot: number }>;
-  utxosAt(address: string): Promise<Utxo[]>;
+  /** With txHash, only the outputs of that transaction. */
+  utxosAt(address: string, txHash?: string): Promise<Utxo[]>;
   isRegistered(stakeAddress: string): Promise<boolean>;
   txOnChain(hash: string): Promise<OnChain | null>;
   awaitTx(hash: string): Promise<OnChain>;

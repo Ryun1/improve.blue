@@ -1,14 +1,18 @@
 import '../src/entry.ts';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { REPO_ROOT } from '../../lib/src/entry.ts';
 import { BEGIN, END, replaceBlock } from '../../lib/src/report.ts';
 import { parseResults, type Results } from '../../lib/src/results.ts';
 import { ENTRY } from '../src/entry.ts';
 import type { Headroom } from '../src/headroom.ts';
-import { loadInputs, readChallengeRecord, renderResults, stepFeeParts } from '../src/report.ts';
+import { RAN, loadInputs, readChallengeRecord, renderResults, stepFeeParts } from '../src/report.ts';
+
+const scratch = mkdtempSync(join(tmpdir(), 'lms-report-test-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const HASH = (k: number): string => k.toString(16).padStart(2, '0').repeat(32);
 const VAULT = { name: 'vault', purpose: 'spend#0', declared: { mem: 949_823, cpu: 542_537_181 }, local: { mem: 830_000, cpu: 450_000_000 }, ogmios: { mem: 830_000, cpu: 450_000_000 } };
@@ -93,6 +97,19 @@ test('an empty or missing results file renders "not yet run on preview" and the 
   assert.ok(out.includes('| chain spend (lock continues, operator paid) | memory |'));
 });
 
+test('the report reads the record this demo ran, that of verifier/PROVENANCE.md, whatever is promoted later', () => {
+  const provenance = readFileSync(join(ENTRY.root, 'verifier/PROVENANCE.md'), 'utf8');
+  assert.ok(provenance.includes(`| Submission | \`${RAN}\` |`));
+  const rows = readFileSync(join(REPO_ROOT, 'challenges/aiken-lms/results.jsonl'), 'utf8');
+  const ran = readChallengeRecord();
+  assert.equal(ran.submission, RAN);
+  const later = join(scratch, 'results.jsonl');
+  const promoted = rows.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)).findLast((x) => x.status === 'promoted');
+  writeFileSync(later, `${rows.trimEnd()}\n${JSON.stringify({ ...promoted, submission: 'a-later-record', builds_on: promoted.submission, value: 999 })}\n`);
+  assert.deepEqual(readChallengeRecord(later), ran);
+  assert.throws(() => readChallengeRecord(later, 'nobody'), /no promoted line for nobody/);
+});
+
 test('a pending step fails the render', () => {
   const pending = structuredClone(fixture);
   pending.steps[1].status = 'pending';
@@ -120,7 +137,7 @@ test('the numbers in the prose match the challenge, the verifier, the contract a
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l))
-    .filter((x) => x.by !== 'baseline');
+    .filter((x) => x.by !== 'baseline' && x.at.slice(0, 10) <= '2026-12-22'); // the README's "as of": later rows change nothing it says
   const people = new Set(rows.map((x) => x.by));
   const subs = new Set(rows.map((x) => x.submission));
   const days = rows.map((x) => x.at.slice(0, 10)).sort();
@@ -130,7 +147,7 @@ test('the numbers in the prose match the challenge, the verifier, the contract a
   const chain = (sub: string): { by: string; pr: number; builds_on: string } => rows.find((x) => x.submission === sub && x.status === 'promoted');
   const claims: string[] = [
     `Between 5 and 7 December 2026, ${people.size} people sent ${subs.size} submissions`,
-    `record is [\`${rec.submission}\`](${prPath(rec.pr)}) by ${rec.by}`,
+    `As of 22 December 2026, the record is [\`${rec.submission}\`](${prPath(rec.pr)}) by ${rec.by}`,
     `[\`${rec.buildsOn}\`](${prPath(chain(rec.buildsOn).pr)})`,
     `a \`fee_ratio\` (the baseline's fee divided by the entry's) of ${rec.value.toFixed(2)}; its two scoring runs measured ${rec.runs.map((x) => x.feeRatio.toFixed(2)).join(' and ')}`,
     `about ${(0.643118 / rec.value).toFixed(3)} ₳`,
@@ -140,6 +157,7 @@ test('the numbers in the prose match the challenge, the verifier, the contract a
     `${h.n.toLocaleString('en')} spends: ${h.keys} keys, ${h.leavesPerKey} leaves each`,
     `plus ${h.marginBips / 100}%`,
   ];
+  assert.equal(rows.filter((x) => x.status === 'promoted').at(-1).submission, rec.submission);
   assert.equal(rec.runs.length, 2);
   assert.equal(readFileSync(join(ENTRY.root, 'verifier/program.flat.hex'), 'utf8').trim().length, 2 * 1193);
   assert.ok(readFileSync(join(REPO_ROOT, 'challenges/aiken-lms/README.md'), 'utf8').includes('643,118 lovelace per run'));

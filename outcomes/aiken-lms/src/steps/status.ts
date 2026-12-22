@@ -1,4 +1,6 @@
-// status: the results file set beside the chain, and the signer's next leaf. Reads only; signs nothing.
+// status: the results file set beside the chain, and the signer's next leaf.
+// It only reads and signs nothing, but demo.ts opens the signer before any
+// step, this one too, which makes the LMS key and its state if there is none.
 
 import { toHex } from '../../../lib/src/hex.ts';
 import { load, resultsFile } from '../../../lib/src/results.ts';

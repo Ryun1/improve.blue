@@ -42,7 +42,7 @@ import {
 } from '../../../lib/src/steps/common.ts';
 import type { Plan } from '../../../lib/src/tx.ts';
 import { addressFromBech32, scriptAddress } from '../../../lib/src/wallet.ts';
-import type { Signer } from '../signer.ts';
+import type { LeafRange, Signer } from '../signer.ts';
 import { DRAFT_FEE, PLACEHOLDER_LEAF, PLACEHOLDER_SIG, readLockDatum, spendMessage, spendPlan, type Shape } from '../vault.ts';
 import '../entry.ts';
 
@@ -107,7 +107,7 @@ export async function vaultCtx(env: Env, step: string): Promise<VaultCtx> {
 export async function lockOf(env: Env, ctx: VaultCtx, step: string): Promise<{ utxo: Utxo; counter: number }> {
   const rec = load().steps.find((s) => s.step === step && s.status === 'confirmed');
   if (rec === undefined) throw new Stop(`${step} is not confirmed: run it with --submit first`, 1);
-  const utxo = (await env.chain.utxosAt(ctx.address)).find((u) => toHex(u.ref.txId) === rec.txHash && u.ref.index === 0);
+  const utxo = (await env.chain.utxosAt(ctx.address, rec.txHash)).find((u) => toHex(u.ref.txId) === rec.txHash && u.ref.index === 0);
   if (utxo === undefined) throw new Stop(`the lock made by ${step} (${rec.txHash}#0) is not unspent at ${ctx.address}; if it was spent a moment ago, run again`, 1);
   const d = readLockDatum(utxo.out.datum);
   if (d === undefined || toHex(d.pk) !== toHex(env.pq.pk)) throw new Error(`${refText(utxo)} does not carry this key's lock datum`);
@@ -133,9 +133,9 @@ export async function feeFor(env: Env, ctx: VaultCtx, lock: Utxo, shape: Shape, 
 /** A spend signed once: its leaf, the message the leaf is bound to, the outputs and the signature. */
 export type Signed = { q: number; msg: Uint8Array; outputs: TxOut[]; sig: Uint8Array };
 
-/** Step 3: the outputs for the fee, signed at a leaf from `from` on (see Signer.signFor). */
-export function signSpend(env: Env, lock: Utxo, shape: Shape, fee: bigint, from: number): Signed {
-  const r = env.signer.signFor((q) => spendMessage(lock, shape(q, fee)), { from });
+/** Step 3: the outputs for the fee, signed at a leaf of `range` (see Signer.signFor). */
+export function signSpend(env: Env, lock: Utxo, shape: Shape, fee: bigint, range: LeafRange): Signed {
+  const r = env.signer.signFor((q) => spendMessage(lock, shape(q, fee)), range);
   const outputs = shape(r.q, fee);
   if (toHex(spendMessage(lock, outputs)) !== toHex(r.msg)) throw new Error('the outputs do not give the message the leaf was bound to');
   return { q: r.q, msg: r.msg, outputs, sig: r.sig };
