@@ -625,9 +625,11 @@ sort -u "$T/wf-words" -o "$T/wf-words"
 nw=0
 while IFS= read -r w; do
   nw=$((nw + 1))
-  if printf '%s\n' "$names" | grep -Fxq -- "$w"; then
+  # Here-strings: grep -q leaves at the first match, and a printf still writing would then fail the
+  # pipe (pipefail).
+  if grep -Fxq -- "$w" <<<"$names"; then
     ok "facts: the $w workflow exists"
-  elif printf '%s\n' "$names" | grep -Fxiq -- "$w"; then
+  elif grep -Fxiq -- "$w" <<<"$names"; then
     fail "facts: the docs write the '$w' workflow; its name is $(printf '%s\n' "$names" | grep -Fxi -- "$w")"
   else
     lw=$(printf '%s' "$w" | tr 'A-Z' 'a-z')
