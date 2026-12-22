@@ -104,8 +104,11 @@ mkdir -p "$root" || give_up "cannot create the judge cache directory"
 tmp=$(mktemp -d "$root/.get-judge.XXXXXXXX") || give_up "cannot write to the judge cache directory"
 name=judge-$slug-$key
 archive=$tmp/$name.tar.gz
-curl -fsSL --proto '=https,file' --proto-redir '=https' --retry 3 --max-time 120 \
-  --max-filesize "$MAX_BYTES" -o "$archive" "${JUDGES_URL_BASE:-$RELEASES/$name}/$name.tar.gz" ||
+# --max-time starts again at each retry; --retry-max-time stops retrying after 60 s. A stalled
+# download thus costs about two minutes at most.
+curl -fsSL --proto '=https,file' --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+  --retry 3 --retry-max-time 60 --max-filesize "$MAX_BYTES" -o "$archive" \
+  "${JUDGES_URL_BASE:-$RELEASES/$name}/$name.tar.gz" ||
   give_up "download failed"
 
 # 2. The pinned bytes, before anything reads them.
@@ -129,9 +132,9 @@ fi
 # 4. Extract, and publish complete or not at all.
 mkdir "$tmp/entry" &&
   tar -xzf "$archive" -C "$tmp/entry" --no-same-owner --no-same-permissions &&
-  [ -d "$tmp/entry/bin" ] &&
   chmod -R 755 "$tmp/entry" ||
   give_up "the archive cannot be extracted"
+[ -d "$tmp/entry/bin" ] || give_up "the archive has no bin/"
 # rename(2), as in setup.sh: mv would move into an entry that another run has just published.
 perl -e 'rename($ARGV[0], $ARGV[1]) or exit 1' "$tmp/entry" "$root/$key" ||
   give_up "cannot put the judge in the cache"

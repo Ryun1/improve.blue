@@ -921,16 +921,18 @@ test_get_judge_refuses_bad_archives() {
   ln -s verify pack/bin/symlink
   ln pack/bin/verify pack/bin/hardlink
   head -c 100000 /dev/urandom >pack/bin/big
-  for c in missing hash symlink hardlink dotdot absolute outside truncated; do
+  for c in missing hash symlink hardlink dot dotdot absolute outside empty truncated; do
     judge_release "$K1"
     case $c in
       missing) mv "$a" elsewhere && want='download failed' ;;
       hash) echo x >>"$a" && want='sha256' ;;
       symlink) pack_judge "$K1" bin/verify bin/symlink && want='neither a file nor a directory' ;;
       hardlink) pack_judge "$K1" bin/verify bin/hardlink && want='neither a file nor a directory' ;;
+      dot) pack_judge "$K1" bin/verify bin/./big && want='outside bin/' ;;
       dotdot) pack_judge "$K1" bin/verify bin/../x && want='outside bin/' ;;
       absolute) pack_judge "$K1" bin/verify "$PWD/pack/bin/verify" && want='outside bin/' ;;
       outside) pack_judge "$K1" bin/verify other/x && want='outside bin/' ;;
+      empty) pack_judge "$K1" -T /dev/null && want='has no bin/' ;;
       truncated) pack_judge "$K1" bin/verify bin/big && head -c 50000 "$a" >short && mv short "$a" && want='cannot be read' ;;
     esac
     case $c in missing | hash) ;; *) pin_judge "$K1" ;; esac
