@@ -32,7 +32,7 @@ export type Round = {
 export type Rounds = Map<string, Round[]>;
 
 /** `v1` to `v999`. */
-export const isRoundId = (s: string): boolean => /^v[1-9][0-9]{0,2}$/.test(s);
+const isRoundId = (s: string): boolean => /^v[1-9][0-9]{0,2}$/.test(s);
 
 /** round.toml's keys and their limits in characters (code points). */
 const LIMITS = { title: 40, name: 80, summary: 600, metric: 40, direction: 40 } as const;

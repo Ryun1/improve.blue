@@ -155,11 +155,10 @@ export type Expect = {
   lines: readonly (readonly [string, number])[];
   fetches: readonly string[];
   tables: boolean;
-  dataMaps: readonly string[];
   consts: readonly string[];
 };
 
-/** The pins and guards of the DOM helpers `el`/`attr` (shared by research.js and enhance.js). */
+/** The pins and guards of the DOM helpers `el`/`attr` in enhance.js. */
 const HELPER_GUARDS: readonly string[] = [
   "var ATTRS = Object.freeze({",
   "var TAGS = Object.freeze({",
@@ -169,51 +168,6 @@ const HELPER_GUARDS: readonly string[] = [
   "if (!has(TAGS, tag)) throw",
   "if (!/^[a-z][a-z0-9 -]*$/.test(cls)) throw",
 ];
-
-export const RESEARCH_JS: Expect = {
-  name: "research.js",
-  globals: [
-    ["document", ["getElementById", "body.getAttribute", "body.appendChild", "createElement", "createElementNS", "createTextNode"]],
-    ["window", ["innerWidth", "addEventListener", "matchMedia"]],
-    ["matchMedia", [""]],
-    ["setTimeout", [""]],
-    ["clearTimeout", [""]],
-    ["fetch", [""]],
-  ],
-  pins: [
-    ["setAttribute", "e.setAttribute(key, value)", 1],
-    ["createElement", "document.createElement(tag)", 1],
-    ["createElementNS", "document.createElementNS(SVG, tag)", 1],
-    ["className", "e.className = cls", 1],
-    ["ATTRS", "has(ATTRS, key)", 1],
-    ["TAGS", "has(TAGS, tag)", 2],
-    ["removeAttribute", 'n.removeAttribute("aria-current")', 1],
-    ["removeAttribute", 'dialog.removeAttribute("open")', 1],
-  ],
-  guards: HELPER_GUARDS,
-  lines: [
-    [String.raw`var ROOT = /^(\.\.\/)*$/.test(root) ? root : "";`, 1],
-    [String.raw`if (u.indexOf("https://github.com/") === 0) return /^https:\/\/github\.com\/[A-Za-z0-9._~\/-]*$/.test(u) ? u : null;`, 1],
-    [String.raw`var up = /^(\.\.\/)*/.exec(u)[0];`, 1],
-    [String.raw`return /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(rest) ? u : null;`, 1],
-    [String.raw`if (!/^[a-z][a-z0-9 -]*$/.test(cls)) throw new Error("class not allowed");`, 1],
-    [String.raw`return t.replace(/-/g, "−");`, 1],
-    [String.raw`var raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));`, 1],
-    [String.raw`for (var t = Math.ceil(lo / step - 1e-9) * step; t <= hi + step * 1e-9 && out.length < 50; t += step) out.push(Math.abs(t) < step * 1e-9 ? 0 : t);`, 1],
-    [String.raw`function X(v) { return m.l + (v - xe[0]) / (xe[1] - xe[0]) * (W - m.l - m.r); }`, 1],
-    [String.raw`function Y(v) { return H - m.b - (v - ye[0]) / (ye[1] - ye[0]) * (H - m.t - m.b); }`, 1],
-    [String.raw`return /^diffs\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\.patch$/.test(p) && p.indexOf("..") < 0 ? p : null;`, 1],
-    [String.raw`text.replace(/\n$/, "").split("\n").forEach(function (line) {`, 1],
-    [String.raw`if (/^diff --git /.test(line)) {`, 1],
-    [String.raw`var m = /^diff --git a\/(.*) b\/(.*)$/.exec(line);`, 1],
-    [String.raw`if (/^(--- |\+\+\+ |index )/.test(line)) return; // the file header says it`, 1],
-    [String.raw`if (/^(new file|deleted file|similarity|rename |old mode|new mode|Binary )/.test(line) || line.charAt(0) === "[") cls += " dl-meta";`, 1],
-  ],
-  fetches: ["fetch(ROOT + diffPath(path))"],
-  tables: true,
-  dataMaps: ["R", "slots", "out", "kids", "seen"],
-  consts: ["ROOT"],
-};
 
 /** The one legacy redirect: to the target `CB.legacyTarget` checked, on the same line. */
 export const LEGACY_REDIRECT = "var legacy = CB.legacyTarget(location.hash, slugs); if (legacy !== null) location.replace(legacy);";
@@ -267,7 +221,6 @@ export const ENHANCE_JS: Expect = {
   ],
   fetches: ['fetch(ROOT + "state.json", { cache: "no-store" })'],
   tables: true,
-  dataMaps: [],
   consts: ["ROOT"],
 };
 
@@ -290,7 +243,6 @@ export const LIB_JS: Expect = {
   ],
   fetches: [],
   tables: false,
-  dataMaps: [],
   consts: ["CB"],
 };
 
@@ -309,15 +261,13 @@ export const THEME_JS: Expect = {
   lines: [],
   fetches: [],
   tables: false,
-  dataMaps: [],
   consts: [],
 };
 
 /** Every shipped script with its row, in the Rust's order, then web/'s own. */
-export const SCRIPTS: readonly Expect[] = [RESEARCH_JS, ENHANCE_JS, LIB_JS, THEME_JS];
+export const SCRIPTS: readonly Expect[] = [ENHANCE_JS, LIB_JS, THEME_JS];
 
 const WHOLE = -1;
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 // ---- Rust-shaped helpers --------------------------------------------------------------------
 
@@ -811,27 +761,7 @@ export function scan(src: string, x: Expect): string[] {
     if (c === 93) {
       const after = nextByte(code, i + 1);
       if (after !== null && after[1] === 40) bad(i, R_BRACKET, "a call through a computed member");
-      if (assignsAt(code, i + 1)) {
-        // The object: the identifier before the matching '['.
-        let depth = 0;
-        let k = i;
-        while (k > 0) {
-          k -= 1;
-          if (code[k] === 93) depth += 1;
-          else if (code[k] === 91 && depth === 0) break;
-          else if (code[k] === 91) depth -= 1;
-        }
-        const obj = prevWord(code, k);
-        let end = 0;
-        for (let n = k - 1; n >= 0; n--)
-          if (!isWs(code[n]!)) {
-            end = n + 1;
-            break;
-          }
-        const start = end - obj.length;
-        const plainObject = start === 0 || code[start - 1] !== 46;
-        if (!(plainObject && x.dataMaps.includes(obj))) bad(i, R_BRACKET, `an assignment to ${obj}[…]`);
-      }
+      if (assignsAt(code, i + 1)) bad(i, R_BRACKET, "an assignment to a computed member");
     }
   }
   if (x.tables) {
@@ -850,7 +780,7 @@ export function scan(src: string, x: Expect): string[] {
   for (const [at, lit] of lexed.literals) {
     const lower = lit.replace(/[A-Z]/g, (c) => c.toLowerCase());
     if (lower.includes("javascript:")) bad(at, R_LITERAL, `a javascript: literal ${dbg(lit)}`);
-    if (lit.includes("http://") && lit !== SVG_NS) bad(at, R_LITERAL, `an http:// literal ${dbg(lit)}`);
+    if (lit.includes("http://")) bad(at, R_LITERAL, `an http:// literal ${dbg(lit)}`);
     if (lit.includes("https://") && !lit.startsWith("https://github.com/")) {
       bad(at, R_LITERAL, `an https:// literal other than github.com: ${dbg(lit)}`);
     }

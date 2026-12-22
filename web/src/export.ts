@@ -17,7 +17,7 @@ import { pageSlugs } from "./slugs.ts";
 import { tarGz, type TarEntry } from "./tar.ts";
 import { escapeLine } from "./text.ts";
 
-export type ExportOpts = { data: string; root: string; cb: string; base: string; commit: string };
+type ExportOpts = { data: string; root: string; cb: string; base: string; commit: string };
 
 /** Everything the step may write for a challenge, under `<data>/<slug>/`. */
 export const OUTPUTS = ["record.tar.gz", "record.patch", "record.json", "record"];

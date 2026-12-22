@@ -31,7 +31,7 @@ const MODELS_SHOWN = 5;
 const COLS = ["Who", "Records", "Entries", "Best", "AI models used", "Joined"] as const;
 
 /** One person's standing across every challenge. */
-export type Person = {
+type Person = {
   login: string;
   /** Promotions on main that set a record (stage `promotion`, status `promoted`). */
   records: number;

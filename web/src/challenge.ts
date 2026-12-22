@@ -274,7 +274,7 @@ function aboutSection(c: Json): Html | null {
     const lines = rustLines(diagram.replace(/^\n+|\n+$/g, "")).map((l): [string, string] => ["", stripInvisible(l)]);
     const name = stripInvisible(set(get(c, "display", "diagram_title")) ?? "diagram.txt");
     const sd = seed(`challenge ${strOf(get(c, "slug"))}`);
-    const parts: Html[] = [mesh(500, 360, 9, 6, sd, "fill", "diagmesh"), term(name, lines, false)];
+    const parts: Html[] = [mesh(500, 360, 9, 6, sd, "fill", "diagmesh"), term(name, lines)];
     const cap = set(get(c, "display", "diagram_caption"));
     if (cap !== null) parts.push(el("p", [["class", "diagcap"]], untrustedPlain(cap)));
     artBox = el("div", [["class", "art diagram"]], concat(parts));

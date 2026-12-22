@@ -205,36 +205,8 @@ test("no claim note without claims", () => {
   assert.equal(droppedAttrs(), 0);
 });
 
-test("in place draws only decisions on main", () => {
+test("a hollow dot only for an id that was never promoted", () => {
   const commit = (n: number): string => `${n.toString(16)}${"a".repeat(39)}`;
-  const row = (at: string, stage: string, status: string, v: Json, n: number): O => ({
-    at, stage, status, value: v, by: "u", commit: commit(n),
-  });
-  const c = ch("maximise", 1.0, 1.3, [
-    row("2026-12-01T00:00:00Z", "baseline", "baseline", 1.0, 1),
-    row("2026-12-02T00:00:00Z", "pr", "valid_claim_better", 1.21, 2),
-    row("2026-12-02T01:00:00Z", "promotion", "promoted", 1.2, 3),
-    row("2026-12-03T00:00:00Z", "pr", "valid_not_promoted", 1.1, 4),
-    row("2026-12-03T01:00:00Z", "pr", "rejected", null, 5),
-    row("2026-12-04T00:00:00Z", "promotion", "rejected", null, 6),
-    // merged, scored, not a record (then reverted): decisions on main, one dot each
-    row("2026-12-04T02:00:00Z", "promotion", "valid_not_promoted", 1.15, 7),
-    row("2026-12-04T03:00:00Z", "promotion", "valid_not_promoted", 1.15, 8),
-    row("2026-12-04T04:00:00Z", "promotion", "infra_failed", 1.5, 9),
-  ]);
-  c["submission_mode"] = "inplace";
-  const decisions = (c["attempts"] as O[]).filter((a) => a["stage"] === "promotion" && a["status"] === "valid_not_promoted").length;
-  const w = check(c)[0]!;
-  assert.equal(count(w, "pt pt-try"), decisions, w);
-  assert.ok(w.includes("Valid, not a record: 1.1500, 7aaaaaa, 2026-12-04 02:00 UTC"));
-  assert.ok(w.includes("Valid, not a record: 1.1500, 8aaaaaa,"));
-  assert.ok(!w.includes("1.2100") && !w.includes("1.1000") && !w.includes("1.5000"));
-  assert.equal(count(w, "pt pt-rec"), 1);
-  assert.ok(w.includes("rejected on main") && !w.includes("failed checks"));
-  assert.ok(w.includes("Rejected on main, 6aaaaaa, 2026-12-04 00:00 UTC"), w);
-  assert.ok(!w.includes("5aaaaaa"), "a failed PR check is not drawn");
-  assert.ok(sum(c).endsWith("PR checks are not shown: only decisions on main."));
-  // patch mode: a hollow dot only for an id that was never promoted
   const p = ch("maximise", 1.0, 1.3, [
     baseEntry(1.0),
     att("2026-12-02T00:00:00Z", "pr", "valid_claim_better", 1.21, "a"),
@@ -245,7 +217,6 @@ test("in place draws only decisions on main", () => {
   assert.equal(count(s[0]!, "pt pt-try"), 1);
   // A PR-stage value is a claim, and says so.
   assert.ok(s[0]!.includes("Claims a record: 1.2500 (claim, not measured on main), b,") && !s[0]!.includes("1.2100"));
-  assert.ok(!sum(p).includes("PR checks"));
   // a claim without a submission id falls back to its commit: drawn once, not dropped
   const orphan = att("2026-12-03T05:00:00Z", "pr", "valid_claim_better", 1.27, "");
   orphan["commit"] = commit(0xc);
@@ -255,22 +226,6 @@ test("in place draws only decisions on main", () => {
   const s2 = check(p);
   assert.equal(count(s2[0]!, "pt pt-try"), 2, s2[0]);
   assert.ok(s2[0]!.includes("Claims a record: 1.2700 (claim, not measured on main), caaaaaa, 2026-12-03 05:00 UTC"));
-});
-
-test("an unknown mode is in place", () => {
-  for (const mode of [undefined, "weird", 7]) {
-    const c = ch("maximise", 1.0, 1.3, [
-      baseEntry(1.0),
-      att("2026-12-02T00:00:00Z", "pr", "valid_claim_better", 1.2, "a"),
-      att("2026-12-02T01:00:00Z", "pr", "rejected", null, "b"),
-    ]);
-    if (mode === undefined) delete c["submission_mode"];
-    else c["submission_mode"] = mode;
-    const s = check(c);
-    assert.equal(count(s[0]!, "pt pt-try"), 0);
-    assert.ok(!s[0]!.includes("failed checks") && !s[0]!.includes('<g class="fails"'));
-    assert.ok(sum(c).endsWith("only decisions on main."));
-  }
 });
 
 test("faces and labels stay off the edges", () => {

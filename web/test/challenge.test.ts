@@ -1,5 +1,5 @@
 // Ports of the patch-mode tests of cb 0.6.3 pages/challenge.rs that do not need the Rust fixture
-// site (that fixture's byte-for-byte check is scripts/test/web-parity.sh), plus the helpers.
+// site (that fixture's byte-for-byte check is web/test/golden.test.ts), plus the helpers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadSiteConfig } from "../src/config.ts";

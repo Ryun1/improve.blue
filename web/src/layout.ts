@@ -17,9 +17,8 @@ import { rustTrim } from "./text.ts";
 const STYLESHEET = "assets/style.css";
 /** The site's accent colours, written by the build from `site.toml`; after `style.css`. */
 export const ACCENT = "assets/accent.css";
-/** The Aero theme's sheet and wallpaper; the sheet after `accent.css`. */
+/** The Aero theme's sheet, after `accent.css`. */
 export const AERO = "assets/aero.css";
-export const AERO_WALL = "assets/aero-wall.svg";
 const FONT = "assets/instrument-sans.woff2";
 /** The site's icon, written by the build in the site's accent. */
 export const FAVICON = "assets/favicon.svg";
@@ -255,24 +254,13 @@ function orb(): Html {
   );
 }
 
-/** The header's link home. Under Aero: the orb and the site title. Otherwise `site.toml`'s
- * wordmark as small text art, else the site title. */
+/** The header's link home: the orb and the site title. */
 function brand(cfg: SiteConfig, home: Href | null): Html {
-  if (cfg.theme === "aero") {
-    return aAttrs(
-      home,
-      [["class", "brand brand-orb"], ["aria-label", cfg.title]],
-      concat([orb(), el("span", [["class", "brandtitle"]], text(cfg.title))]),
-    );
-  }
-  if (cfg.wordmark !== null) {
-    return aAttrs(
-      home,
-      [["class", "brand brand-art"], ["aria-label", cfg.title]],
-      el("span", [["class", "brandart"], ["aria-hidden", "true"]], text(cfg.wordmark)),
-    );
-  }
-  return aAttrs(home, [["class", "brand"]], text(cfg.title));
+  return aAttrs(
+    home,
+    [["class", "brand brand-orb"], ["aria-label", cfg.title]],
+    concat([orb(), el("span", [["class", "brandtitle"]], text(cfg.title))]),
+  );
 }
 
 /** `site.toml`'s wordmark (art, hidden from screen readers), else the site title as plain text;
@@ -322,9 +310,8 @@ export function page(shell: Shell, main: Html): string {
     link("preload-font", Href.asset(FONT, d)),
     link("stylesheet", Href.asset(STYLESHEET, d)),
     link("stylesheet", Href.asset(ACCENT, d)),
+    link("stylesheet", Href.asset(AERO, d)),
   ];
-  const aero = shell.cfg.theme === "aero";
-  if (aero) extra.push(link("stylesheet", Href.asset(AERO, d)));
   for (const [mime, h] of shell.alternates) {
     extra.push(link(mime === "json" ? "alternate-json" : "alternate-markdown", h));
   }
@@ -339,8 +326,7 @@ export function page(shell: Shell, main: Html): string {
     footer(shell.cfg, data, shell.generatedAt),
   );
   // Where the site root is, for scripts that fetch files (`state.json`, `diffs/`).
-  const attrs: [string, string][] = [["data-root", "../".repeat(d)]];
-  if (aero) attrs.push(["class", shell.home ? "aero aero-home" : "aero"]);
+  const attrs: [string, string][] = [["data-root", "../".repeat(d)], ["class", shell.home ? "aero aero-home" : "aero"]];
   return document(head(shell.cfg, shell.title, description, concat(extra)), attrs, body);
 }
 
@@ -351,8 +337,7 @@ export function notFound(cfg: SiteConfig, baseUrl: string, generatedAt: string):
   const data = Href.absolute(baseUrl, "challenges.json");
   const icon = Href.absoluteAsset(baseUrl, FAVICON);
   const extra: Html[] = [icon !== null ? link("icon", icon) : blankIcon()];
-  const aero = cfg.theme === "aero";
-  for (const sheet of aero ? [STYLESHEET, ACCENT, AERO] : [STYLESHEET, ACCENT]) {
+  for (const sheet of [STYLESHEET, ACCENT, AERO]) {
     const css = Href.absoluteAsset(baseUrl, sheet);
     if (css !== null) extra.push(link("stylesheet", css));
   }
@@ -364,7 +349,7 @@ export function notFound(cfg: SiteConfig, baseUrl: string, generatedAt: string):
   ]);
   return document(
     head(cfg, title, cfg.intro, concat(extra)),
-    aero ? [["class", "aero"]] : [],
+    [["class", "aero"]],
     bodyParts(header(cfg, nav, null), main, footer(cfg, data, generatedAt)),
   );
 }

@@ -1,6 +1,6 @@
 // Ports of cb 0.6.3 pages/hub.rs's tests that use an aero config: aero_hub_reads_in_order and
 // aero_hub_is_complete_without_script (on a small in-test site instead of the Rust fixture; the
-// byte-for-byte check against cb is scripts/test/web-parity.sh), plus the pure helpers.
+// byte-for-byte check of its pages is web/test/golden.test.ts), plus the pure helpers.
 // Skipped (plain theme, which web/ does not render): hub_shows_cost_now_and_was_and_the_crown_holder,
 // hub_without_records_says_no_one_yet, hub_lists_upcoming_greyed_with_when, the_fixture_hub_reads_in_order,
 // a_hub_with_fixed_inputs_claims_no_fresh_inputs, the_terminal_scores_the_first_open_challenge_that_is_not_research,
@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadSiteConfig } from "../src/config.ts";
 import { droppedAttrs, htmlStr, text } from "../src/html.ts";
-import { badge, hasRecord, holder, hub, hubPage, people, section, timeHtml } from "../src/hub.ts";
+import { hasRecord, holder, hub, hubPage, people, section, timeHtml } from "../src/hub.ts";
 import type { Json } from "../src/json.ts";
 
 const cfg = loadSiteConfig(new URL("../../site.toml", import.meta.url).pathname);
@@ -58,8 +58,7 @@ test("people counts only logins; a baseline is not a held record", () => {
   assert.equal(holder(base), null);
 });
 
-test("badge, timeHtml and section", () => {
-  assert.equal(htmlStr(badge(["✓", "Valid", "ok"])), '<span class="out out-ok"><span aria-hidden="true">✓</span> Valid</span>');
+test("timeHtml and section", () => {
   assert.equal(htmlStr(timeHtml("")), "–");
   assert.equal(htmlStr(timeHtml("2026-12-04T13:00:00Z")), '<time datetime="2026-12-04T13:00:00Z">2026-12-04 13:00 UTC</time>');
   assert.equal(htmlStr(section("x", "H", text("r"), text("b"))), '<section id="x"><div class="head"><h2>H</h2><span class="right">r</span></div>b</section>');

@@ -76,7 +76,7 @@ export function parseRgb(s: string): Rgb | null {
   return [h(1), h(3), h(5)];
 }
 
-export type BaseUrl = { ok: true; value: string } | { ok: false; error: string };
+type BaseUrl = { ok: true; value: string } | { ok: false; error: string };
 
 /** pages.rs `base_url`: `--base-url` as the site uses it, trailing slashes dropped. Refused:
  * anything not starting `http://` or `https://`; an empty authority; credentials; whitespace;

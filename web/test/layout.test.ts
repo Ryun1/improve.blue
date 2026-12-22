@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { parseSiteToml } from "../src/config.ts";
 import type { SiteConfig } from "../src/config.ts";
 import { Href, el, text } from "../src/html.ts";
-import { menuItems, notFound, page, ACCENT, AERO, AERO_WALL, FAVICON } from "../src/layout.ts";
+import { menuItems, notFound, page, ACCENT, AERO, FAVICON } from "../src/layout.ts";
 import type { MenuItem, Shell } from "../src/layout.ts";
 import type { Json } from "../src/json.ts";
 
@@ -39,7 +39,7 @@ const main = el("h1", [], text("Hi"));
 const item = (href: Href | null, when: string | null): MenuItem => ({ name: "N", headline: "", cost: null, href, when });
 
 test("constants name the assets", () => {
-  assert.deepEqual([ACCENT, AERO, AERO_WALL, FAVICON], ["assets/accent.css", "assets/aero.css", "assets/aero-wall.svg", "assets/favicon.svg"]);
+  assert.deepEqual([ACCENT, AERO, FAVICON], ["assets/accent.css", "assets/aero.css", "assets/favicon.svg"]);
 });
 
 test("page: shell, assets in order, aero body, no site-data script", () => {
@@ -77,13 +77,13 @@ test("page: alternates and page scripts", () => {
     shell({
       depth: 1,
       alternates: [["markdown", Href.internal("x/agent.md", 1)!], ["json", Href.internal("challenges.json", 1)!]],
-      scripts: [Href.asset("assets/research.js", 1)],
+      scripts: [Href.asset("assets/extra.js", 1)],
     }),
     main,
   );
   assert.ok(t.includes('<link rel="alternate" type="text/markdown" href="../x/agent.md">'));
   assert.ok(t.includes('<link rel="alternate" type="application/json" href="../challenges.json">'));
-  assert.ok(t.indexOf("enhance.js") < t.indexOf("research.js"));
+  assert.ok(t.indexOf("enhance.js") < t.indexOf("extra.js"));
 });
 
 test("a menu group with no items has no label", () => {
