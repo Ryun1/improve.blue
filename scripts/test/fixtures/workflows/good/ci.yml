@@ -1,6 +1,6 @@
 # Lint (with the web/ type-check and tests), the web/ parity check against cb, the docs test,
 # the challenges' own tests (five legs side by side), the end-to-end rehearsal (which runs
-# cb preflight, R01), and mldsa44-verify's unranked aarch64 check.
+# cb preflight, R01), mldsa44-verify's unranked aarch64 check, and outcomes/.
 # A fork PR's CI runs the PR's own copy of these files with a read-only token and no secrets:
 # that is the standard pull_request model, and it is why CI may run PR code. A submission PR
 # never triggers CI (paths-ignore). On the runner, the rehearsal runs the real Haskell
@@ -94,6 +94,22 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/ci/check-arm.sh mldsa44-verify
+  # outcomes/ (scripts/ci/check-outcomes.sh): the type-check, the offline tests of the demos, and
+  # aiken-keccak's generated files and `aiken check`. It builds three judges, and downloads the
+  # pinned Aiken and cardano-cli and checks their sha256. A tool that is missing fails the job,
+  # and so does any skipped test but the live Koios one. No demo step runs.
+  outcomes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+          package-manager-cache: false
+      - run: scripts/ci/check-outcomes.sh
   rehearsal:
     runs-on: ubuntu-24.04
     timeout-minutes: 75

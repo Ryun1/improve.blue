@@ -1,0 +1,6 @@
+# The cardano-cli the outcomes tests build transactions with. scripts/ci/check-outcomes.sh
+# downloads the Linux release from github.com/IntersectMBO/cardano-cli and checks its sha256;
+# elsewhere it uses the cardano-cli on PATH, which must be this version.
+version=11.0.0.0
+x86_64-linux=c37b26be04106ecd2ba88841e64d3b7ecdc80d838055102323691b087f7255b1
+source=GitHub release API digest, read 2026-12-22, and the sha256 of the download
