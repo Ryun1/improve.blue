@@ -54,8 +54,10 @@ pub const REFERENCE: &str = "reference/program.flat.hex";
 /// mainnet transaction when the reference's does: `bench` refuses it.
 pub const EXCEEDS_TX_LIMITS: &str = "exceeds-tx-limits";
 /// The most threads `bench` evaluates the reference's workload cases on. The
-/// reference is trusted and slow; the candidate always gets one thread.
-const REFERENCE_WORKERS: usize = 4;
+/// reference is trusted and slow; the candidate always gets one thread. The
+/// threads share the memory cap: one case must fit in this fraction of it
+/// (`tests/reference_memory.rs`).
+pub const REFERENCE_WORKERS: usize = 4;
 /// The longest integer an outcome description quotes; a longer one is
 /// described by its number of digits.
 const SHOWN_DIGITS: usize = 100;

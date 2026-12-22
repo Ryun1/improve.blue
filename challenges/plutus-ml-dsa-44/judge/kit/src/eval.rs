@@ -29,6 +29,7 @@
 
 use crate::costs::{Costs, ExUnits};
 use crate::data::PORTABLE_DATA_DEPTH;
+use crate::memory::count_in_batches;
 use crate::program::{with_programs, Checked, Fault};
 use crate::text::published;
 use crate::watchdog::Progress;
@@ -221,7 +222,9 @@ pub fn evaluate_cases_watched(
     keep_going: impl FnMut(usize, &Evaluation) -> bool + Send + 'static,
 ) -> Result<Vec<Evaluation>, Fault> {
     check_count(cases)?;
-    evaluate_from(0, program, wrapper, cases, costs, cap, progress, keep_going)
+    evaluate_from(
+        0, false, program, wrapper, cases, costs, cap, progress, keep_going,
+    )
 }
 
 /// [`evaluate_cases`] without a wrapper, on `workers` threads (at least one,
@@ -233,8 +236,10 @@ pub fn evaluate_cases_watched(
 /// Each case is reported to `progress` under its own index in `cases`. There
 /// is no early stop: every case runs, whatever the others returned, unless a
 /// `Fault` ends its chunk. With several faults, `Err` is the lowest chunk's.
-/// The chunks share the process's memory cap ([`crate::memory`]), so this is
-/// for trusted programs.
+///
+/// For trusted programs only: the chunks share the process's memory cap, and
+/// their threads count their memory in batches ([`crate::memory`]). The
+/// count is exact again when this returns.
 pub fn evaluate_cases_parallel(
     program: &Checked,
     cases: &[Vec<PlutusData>],
@@ -255,9 +260,17 @@ pub fn evaluate_cases_parallel(
                 thread::Builder::new()
                     .name("uplc-worker".into())
                     .spawn_scoped(scope, move || {
-                        evaluate_from(first, program, None, chunk, costs, cap, progress, |_, _| {
-                            true
-                        })
+                        evaluate_from(
+                            first,
+                            true,
+                            program,
+                            None,
+                            chunk,
+                            costs,
+                            cap,
+                            progress,
+                            |_, _| true,
+                        )
                     })
             })
             .collect();
@@ -280,10 +293,12 @@ pub fn evaluate_cases_parallel(
 
 /// The one evaluation loop: `cases` in order, in one [`with_programs`] call.
 /// They are part of a longer list, where the first of them is case `first`:
-/// `progress` and `keep_going` get each case's index in that list.
+/// `progress` and `keep_going` get each case's index in that list. With
+/// `batched`, the thread they run on counts its memory in batches meanwhile.
 #[allow(clippy::too_many_arguments)]
 fn evaluate_from(
     first: usize,
+    batched: bool,
     program: &Checked,
     wrapper: Option<&Checked>,
     cases: &[Vec<PlutusData>],
@@ -299,6 +314,7 @@ fn evaluate_from(
     let mut checked = vec![program];
     checked.extend(wrapper);
     with_programs(&checked, move |programs| {
+        let _batching = batched.then(count_in_batches);
         let p = &programs[0];
         let mut out = Vec::with_capacity(cases.len());
         for (i, args) in (first..).zip(&cases) {
@@ -1865,10 +1881,11 @@ mod tests {
     }
 
     #[test]
-    fn a_worker_panic_is_a_fault() {
+    fn a_panic_on_a_workers_guarded_thread_is_a_fault() {
         let c = mainnet().unwrap();
         // Hand-built, so never checked: decoding it again panics on every
-        // worker's guarded thread.
+        // worker's guarded thread, which turns the panic into a `Fault`
+        // before the worker is joined.
         let bad = Checked {
             flat: vec![0xff],
             script_bytes: 1,

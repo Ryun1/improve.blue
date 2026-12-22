@@ -6,8 +6,12 @@ fees. A submission is a Plutus V3 program, flat-encoded, as hex text in
 `program.flat.hex`. The judge checks that it is a program a Cardano node at
 protocol version 11 would accept, runs it on Data arguments, checks every
 result and prices each run as mainnet would. The judge was made from the
-UPLC kit of `cb`; the file `KIT_VERSION` names the kit version and the one
-change made to it here, the evaluation cap ("The evaluation cap" below).
+UPLC kit of `cb`; the file `KIT_VERSION` names the kit version and the
+changes made to it here: the evaluation cap ("The evaluation cap" below),
+the budget of the guarded twin run raised with it, and, in `bench`, the
+reference's workload cases run on up to four threads, which share the
+judge's 4 GiB memory cap and count their memory in batches. The candidate's
+cases run one at a time.
 
 This README is for anyone who wants to know exactly what is judged and how:
 participants, their coding agents and reviewers. To take part, follow
