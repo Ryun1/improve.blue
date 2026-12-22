@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { FRIENDS } from "../src/friends.ts";
 import { checkLinks, rawMarkupProblems, resolveFrom, scanPage, structureProblems } from "./links.ts";
 
 const PAGE = (body: string, title = "Site"): string =>
@@ -42,13 +43,15 @@ test("scan_page and resolve", () => {
 test("check_links finds broken links", () => {
   const out = mkdtempSync(join(tmpdir(), "web-links-"));
   mkdirSync(join(out, "d"));
-  writeFileSync(join(out, "index.html"), PAGE('<h1>a</h1><a href="d/p.html#x">p</a><a href="gone.html">g</a><a href="https://example.com/">e</a>'));
+  writeFileSync(join(out, "index.html"), PAGE(`<h1>a</h1><a href="d/p.html#x">p</a><a href="gone.html">g</a><a href="https://example.com/">e</a><a href="${FRIENDS[0]!.url}">f</a>`));
   writeFileSync(join(out, "d/p.html"), PAGE("<h1>p</h1>"));
   writeFileSync(join(out, "d/orphan.html"), PAGE("<h1>o</h1>"));
   const p = checkLinks(out, "https://improve.blue");
   assert.ok(p.some((x) => x.includes("not relative, nor under the base URL")));
   assert.ok(p.some((x) => x.includes("no such id on the target page")));
   assert.ok(p.some((x) => x.includes("no such file")));
+  // A friend's site (the Challenges menu) is allowed, as a challenge's own [[links]] are.
+  assert.ok(!p.some((x) => x.includes(FRIENDS[0]!.url)));
   assert.ok(p.some((x) => x.includes("not reachable")));
 });
 

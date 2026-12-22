@@ -264,7 +264,8 @@ file is not read until it closes again.
 ## The site
 
 The pages of improve.blue are built by `web/`, not by cb. `scripts/ci/site.sh`
-runs `cb feed` for the feeds and the data, then `node web/build.ts`, which
+runs `cb feed` for the feeds and the data, `node web/export.ts` for the
+records' files, then `node web/build.ts`, which
 writes the pages over them. A change to a page is a pull request here: edit
 `web/`, run the tests with cb on `PATH`, and open it:
 
@@ -279,10 +280,13 @@ The pages are checked by golden files, not by parity with cb. `web/test/golden.t
 builds the repository and the three fixtures of `scripts/dev/web-fixture.sh` (hostile,
 edge, private) from a pinned commit of this repository, so the goldens move only with
 `web/` or the pinned cb and not with the results landing on `main`. For each it runs
-the pinned `cb feed` (on `PATH`: `scripts/get-cb.sh`, then
-`PATH="$PWD/.cb/bin:$PATH"`) and `node web/build.ts`, and compares the files `web/` owns
-(of `assets/` only `accent.css` and `favicon.svg`, which are generated from
-`site.toml`; the rest is in review as `web/assets/`) with `web/test/golden/<name>/`.
+the steps of `scripts/ci/site.sh` (the pinned `cb feed`, `node web/export.ts` and
+`node web/build.ts`) and compares the files `web/` owns (of `assets/` only `accent.css`
+and `favicon.svg`, which are generated from `site.toml`; the rest is in review as
+`web/assets/`) with `web/test/golden/<name>/`. A selection of pages (`WHOLE` in the test)
+is kept as it is; the others, nearly all submissions' diffs, are kept as one SHA-256
+each in `hashes.txt`. When only a hash moves, build before and after with
+`WEB_GOLDEN_OUT=<dir>`, which copies the built sites there, and diff the two.
 It also runs the link and structure checks of `web/test/links.ts` on every page, and
 the hostile build's raw-markup check. CI runs it in the web-golden job.
 

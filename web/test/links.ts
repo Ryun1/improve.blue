@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { baseUrl, isExternal, isLink } from "../src/config-rules.ts";
+import { FRIENDS } from "../src/friends.ts";
 import { AVATARS, Href } from "../src/html.ts";
 import { rustTrim, splitWhitespace } from "../src/text.ts";
 
@@ -156,7 +157,7 @@ type Json = any; // challenges.json, read as the Rust reads it: a missing key is
 
 /** Every problem with the links of the site in `out`, served at `base`; empty when there is none.
  * Each `href`/`src` of each `.html` file must be `#id` with that id on the page; `data:,`; an
- * avatar; a `[[links]]` URL challenges.json lists; `https://github.com/` then `[A-Za-z0-9._/-]+`;
+ * avatar; a `[[links]]` URL challenges.json lists or a friend's (web/src/friends.ts); `https://github.com/` then `[A-Za-z0-9._/-]+`;
  * `<base>/<path>[#id]` naming an existing file; or, except in `404.html`, a relative
  * `<path>[#id]` naming an existing file inside `out`. Also: no `id` twice on a page, exactly one
  * `<h1>`, every page but 404.html reachable from index.html, and every page and agent that
@@ -175,6 +176,7 @@ export function checkLinks(out: string, base: string): string[] {
   const external: string[] = ((data?.challenges ?? []) as Json[]).flatMap((c) =>
     ((c?.display?.links ?? []) as Json[]).flatMap((l) => (typeof l?.url === "string" ? [l.url as string] : [])),
   );
+  external.push(...FRIENDS.map((f) => f.url));
   const pages = new Map<string, Scanned>();
   for (const rel of walkHtml(out)) {
     let t = "";

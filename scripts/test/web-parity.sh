@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# A local tool (not run in CI; the golden pages of web/test/golden.test.ts are the gate): parity of web/ (the TypeScript site generator) with cb: both build the site from the same
-# challenges and the files that web/ owns must be byte-identical.
+# Parity of web/ (the TypeScript site generator) with cb: both build the site from the same
+# challenges and the files that web/ owns must be byte-identical. A local tool: CI does not run it
+# (the golden pages of web/test/golden.test.ts are the gate).
 #
 #   scripts/test/web-parity.sh [--repo DIR [--hostile] | --all] [--only GLOB]...
 #
