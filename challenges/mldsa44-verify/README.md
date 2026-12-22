@@ -116,7 +116,12 @@ runners (eight; nine on x86_64), then, every run, the launcher's
 self-test: the reference's first 8 verify cases under each profile (the
 sanitizer build, memcheck, the constant-time check, Callgrind, and on
 x86_64 the emulated aarch64 build), ending with "the launcher's self-test
-passed" and the kernel's Landlock ABI. Then, for each submission:
+passed" and the kernel's Landlock ABI. A scoring job starts without a
+judge (its cache, `CB_PQV_CACHE`, is under `$RUNNER_TEMP`, and is never
+restored from `actions/cache`, which other jobs can write). It uses the
+archive that `judges.pin` pins by sha256 when that archive's key is the one
+`setup.sh` computes from the checked-out source and the installed
+compilers, and builds from source otherwise. Then, for each submission:
 
 1. **Build** (`build.sh`, the only step that compiles submission bytes;
    sandboxed in CI). The source policy; the cross-compiles of the

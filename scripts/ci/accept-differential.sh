@@ -6,9 +6,10 @@
 # stays pending) if it could not run.
 #
 # Env: SLUG ID (the plan job's outputs). RUNNER_TEMP (falls back to TMPDIR, for the rehearsal).
-# Working directory: a checkout of the planned commit of main. The judge is built by the
-# challenge's setup.sh from that checkout (trusted); the participant's program is data that
-# the judge and the Haskell executable evaluate. This job holds no secret.
+# Working directory: a checkout of the planned commit of main. The judge is built from that
+# checkout by the challenge's setup.sh, or is the prebuilt one its judges.pin pins (trusted
+# either way); the participant's program is data that the judge and the Haskell executable
+# evaluate. This job holds no secret.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -32,6 +33,7 @@ if [ ! -d "challenges/$SLUG/judge/differential" ]; then
 fi
 
 cb work "$SLUG" --from "$ID" --force
+"$here/get-judge.sh" "$SLUG"
 (cd "challenges/$SLUG" && ./setup.sh)
 # fetch-uplc.sh refuses anywhere but a Linux x86_64 runner; differential.sh then reports
 # what happened (not run, or an executable that is not the pinned one) in differential.json.

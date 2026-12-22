@@ -3,7 +3,7 @@
 # $FAKE/cb.log and answers from files in $FAKE:
 #   gate     copies $FAKE/gate-out.json to --json (exit 1 unless its .ok is true)
 #   score    copies $FAKE/score-<k>.json (k-th call) or $FAKE/score.json to --out;
-#            writes the environment it saw to $FAKE/score-env
+#            writes the environment and the judge cache entries it saw to $FAKE/score-env
 #   record   copies each --run file to $FAKE/run-<k>.json, appends a line to
 #            challenges/<slug>/results.jsonl and prints $FAKE/decision.json
 #   comment  prints "BODY <its arguments>"
@@ -35,7 +35,9 @@ case $cmd in
       [ "$1" != --out ] || out=$2
       shift
     done
-    printf 'CB_UPLC_CACHE=%s\ncore=%s\n' "${CB_UPLC_CACHE-unset}" "$(ulimit -c)" >"$F/score-env"
+    printf 'CB_UPLC_CACHE=%s\nCB_PQV_CACHE=%s\ncore=%s\nuplc-entries=%s\n' "${CB_UPLC_CACHE-unset}" \
+      "${CB_PQV_CACHE-unset}" "$(ulimit -c)" \
+      "$({ ls -A "${CB_UPLC_CACHE-/nonexistent}" 2>/dev/null || true; } | tr '\n' ' ')" >"$F/score-env"
     k=$(($(cat "$F/score-calls" 2>/dev/null || echo 0) + 1))
     echo "$k" >"$F/score-calls"
     src=$F/score-$k.json
