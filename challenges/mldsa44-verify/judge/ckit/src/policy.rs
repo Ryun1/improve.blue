@@ -1395,6 +1395,50 @@ mod tests {
         );
     }
 
+    /// What the real preprocessors print for such a macro. Linux judges have
+    /// gcc-13 and clang-18; elsewhere it is whichever compiler is here.
+    #[test]
+    fn the_compilers_keep_a_macros_hash_off_the_first_column() {
+        use crate::toolchain::{CLANG, GCC};
+        let dir = std::env::temp_dir().join(format!("ckit-marker-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let tree = |f: &str| f.starts_with("src/");
+        let head = "#define H #\n#define E\n#define L(x) H 1 x 3\n";
+        let mut ran = 0;
+        for (lang, file, body) in [
+            ("assembler-with-cpp", "src/s.S", ".incbin \"/etc/hosts\"\n"),
+            ("c", "src/a.c", "__asm__(\"nop\");\n"),
+        ] {
+            for forged in ["H 1 \"/x.h\" 3", "E H 1 \"/x.h\" 3", "L(\"/x.h\")"] {
+                std::fs::write(dir.join(file), format!("{head}{forged}\n{body}")).unwrap();
+                for cc in [GCC, CLANG, "cc"] {
+                    let Ok(o) = std::process::Command::new(cc)
+                        .args(["-E", "-x", lang, file])
+                        .current_dir(&dir)
+                        .output()
+                    else {
+                        continue;
+                    };
+                    assert!(o.status.success(), "{cc} {forged:?}");
+                    let pre = String::from_utf8(o.stdout).unwrap();
+                    let found = if lang == "c" {
+                        scan_preprocessed(file, &pre, tree)
+                    } else {
+                        scan_preprocessed_asm(file, &pre, tree)
+                    };
+                    assert!(
+                        found.iter().any(|p| p.contains(MADE_HASH))
+                            && found.iter().any(|p| !p.contains(MADE_HASH)),
+                        "{cc} {forged:?}: {found:?}\n{pre}"
+                    );
+                    ran += 1;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ran > 0 || !cfg!(target_os = "linux"), "no compiler ran");
+    }
+
     #[test]
     fn declassify_sites_through_macros() {
         let out = "# 1 \"src/a.c\"\nint x;\n# 7 \"src/b.h\" 1\nvoid g(void) { pqv_declassify(p, 4); }\nint y;\n\
