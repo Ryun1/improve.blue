@@ -44,6 +44,8 @@
 #             (submission.yml, daily-cap.sh); CONTRIBUTING.md gives the id regex scripts/ci/lib.sh
 #             checks; every name in "the X workflow" or "the X, Y and Z workflows" is a `name:`
 #             in .github/workflows/, with its case, or one of a few descriptive words.
+#             SECURITY.md links every challenge's THREAT_MODEL.md. Every `cb-v` tag in the
+#             repository docs is cb.pin's version.
 #             Every challenge's SUBMITTING.md and PROMPT.md say where the record is
 #             (results.jsonl), how to compare with it (--against-record, paired.ratio, after
 #             `git pull --ff-only upstream main`: cb reads the record from the checkout), and how
@@ -664,6 +666,29 @@ for want in 'git pull --ff-only upstream main' 'cb score <slug> --against-record
   else
     fail "facts: AGENT.md does not mention '$want' (compare with the live record before submitting)"
   fi
+done
+
+# SECURITY.md sends a reader to each challenge's own threat model.
+for s in $SLUGS; do
+  want="](challenges/$s/THREAT_MODEL.md)"
+  if [ -f SECURITY.md ] && grep -Fq -- "$want" SECURITY.md; then
+    ok "facts: SECURITY.md links challenges/$s/THREAT_MODEL.md"
+  else
+    fail "facts: SECURITY.md does not link challenges/$s/THREAT_MODEL.md"
+  fi
+done
+
+# A tag of cb in the repository docs (a cargo line, a link into the builder) is the pinned one.
+for f in $REPO_DOCS; do
+  [ -f "$f" ] || continue
+  tags=$(grep -oE 'cb-v[0-9]+\.[0-9]+\.[0-9]+' "$f" | sort -u || true)
+  for tag in $tags; do
+    if [ "$tag" = "cb-v$pin_version" ]; then
+      ok "facts: $f names $tag, the pinned cb"
+    else
+      fail "facts: $f names $tag, but cb.pin pins $pin_version"
+    fi
+  done
 done
 
 # --- links -------------------------------------------------------------------------------------

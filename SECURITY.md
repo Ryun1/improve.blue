@@ -12,7 +12,9 @@ Report privately anything that could:
 
 - give a pull request a token with write access or a secret, or run its
   code in a job that holds one, or in the Submission, Comment, Accept or
-  Site workflow;
+  Site workflow (mldsa44-verify's submitted code does run in the `score`
+  jobs of Submission and Accept, in the sandboxes described below: there,
+  report anything it can do that they are meant to stop);
 - write to `main` other than through the pipeline described below, or
   forge or change an entry in a challenge's `results.jsonl`;
 - make a judge accept a wrong program (one that does not do what the
@@ -20,7 +22,9 @@ Report privately anything that could:
   including an input on which the judge's evaluator accepts what a Cardano
   node would reject;
 - let a program escape an evaluator, in particular in Accept's
-  differential job (below);
+  differential job (below), or let mldsa44-verify's submitted C or
+  assembly get past the build's checks or out of a sandbox, while it is
+  compiled or while it runs;
 - make `scripts/get-cb.sh` run a `cb` other than the pinned one.
 
 A problem in `cb` itself can be reported here too; it comes from the
@@ -39,15 +43,54 @@ submission.
   (`pull_request_target`) gates and scores a pull request with a read-only
   token (`contents: read`, and `actions: read` in the gate job for the
   daily cap), no secrets and no environment. It fetches the pull request's
-  head as git objects and never checks it out; nothing from the pull
-  request is executed. The gate writes the patched files out as data; the
-  Aiken compiler pinned on `main` (`challenges/aiken-lms/aiken.pin`,
-  installed by `setup.sh` after a sha256 check) compiles the submission's
-  `src/` to check that it builds to the submitted program (Aiken has no
-  build scripts or macros; it evaluates module constants, pure code with
-  no I/O, under a time and memory limit; dependencies are refused), and the judge,
-  built from `main` by the challenge's `setup.sh`, evaluates the program;
-  on Linux both run as `nobody` with no network.
+  head as git objects and never checks it out, and runs no workflow or
+  script from it. The gate writes the patched files out as data, and the
+  judge, built from `main` by the challenge's `setup.sh`, takes it from
+  there. For the Plutus challenges nothing of a submission is executed but
+  by the judge's evaluator. (For aiken-lms, the Aiken compiler pinned on
+  `main` in `challenges/aiken-lms/aiken.pin`, installed by `setup.sh` after
+  a sha256 check, also compiles the submission's `src/` to check that it
+  builds to the submitted program. Aiken has no build scripts or macros; it
+  evaluates module constants, pure code with no I/O, under a time and memory
+  limit; dependencies are refused.) On Linux the evaluator and that compiler
+  run as `nobody` with no network. mldsa44-verify is the exception:
+- **mldsa44-verify compiles and runs what is submitted.** A submission
+  there is C and assembly. The `score` job of Submission, and both `score`
+  jobs of Accept, compile it and run the result; no other job does. These
+  jobs have a read-only token, no secret and no environment, and cannot
+  push. In them:
+  - *The build* first checks the source against a policy (no inline
+    assembly, no pragmas, no includes but the allowed ones, and more), then
+    compiles it, then checks the machine code against an instruction
+    allowlist before any of it runs. It runs as the job's own user in
+    `cb`'s build sandbox: no network, no `sudo`, its own process
+    namespace, the CI tokens taken out of its environment, and the home
+    directory, the checkout and the build's workspace read-only, except
+    the nine files it builds.
+  - *Verify and score* run as `nobody`, with no network, no way to gain
+    privileges and a cleared environment, in a workspace they cannot write.
+    Inside that, native runs call the submitted code only in a fresh child
+    process under a seccomp filter: it can read its next token, write its
+    answer and exit. The runs under Valgrind, the sanitizers and the
+    aarch64 emulator need more system calls, so they go through the judge's
+    launcher, whose seccomp filter and Landlock rules allow no new process,
+    no socket, no signal to another process and no file write but
+    Valgrind's own scratch.
+  - *What it cannot reach*, even outside those sandboxes, is a secret, the
+    deploy key or a push: no job that holds one runs it.
+  - *What an escape could do* is forge its job's `score.json`. From
+    Submission that is only a claim; from Accept it could become a false
+    entry in `results.jsonl` (a false record), which a maintainer can
+    correct. Such an escape is in scope for a report.
+  - *On your own machine* `cb score` does not use `cb`'s sandboxes: it
+    compiles and runs the submission as you, and with `--against-record`
+    the current record too. The judge's checks, the child's filter and the
+    launcher still apply. Use a virtual machine or a container if that is
+    not enough for you.
+
+  The details are in
+  [its threat model](challenges/mldsa44-verify/THREAT_MODEL.md) and
+  [`SAFETY.md`](challenges/mldsa44-verify/SAFETY.md).
 - **Only two jobs push to `main`:** the Comment workflow's `comment` job,
   which logs each scored attempt and lands a valid patch, and the Accept
   workflow's `record` job, which logs verdicts and deletes rejected
@@ -78,7 +121,10 @@ submission.
   `cb record`. A differential that ran and disagreed turns every valid
   claim into `infra_failed`; one that could not run logs nothing, and the
   patch waits for the next Accept run. Either way the patch cannot be
-  promoted without a differential that ran and agreed.
+  promoted without a differential that ran and agreed. mldsa44-verify is
+  not a Plutus challenge and has no Haskell differential: Accept records it
+  as not applicable, and its judge compares the submission's own paths with
+  each other inside verify.
 - **The differential job is not sandboxed.** Accept's `differential` job
   evaluates the landed program with both evaluators (the judge's and
   Haskell `uplc`) as the runner's own user (which has passwordless sudo on
@@ -108,6 +154,7 @@ Each challenge's threat model says what its judge defends against and
 what it does not:
 
 - aiken-lms: [`challenges/aiken-lms/THREAT_MODEL.md`](challenges/aiken-lms/THREAT_MODEL.md)
+- mldsa44-verify: [`challenges/mldsa44-verify/THREAT_MODEL.md`](challenges/mldsa44-verify/THREAT_MODEL.md)
 - plutus-falcon-512: [`challenges/plutus-falcon-512/THREAT_MODEL.md`](challenges/plutus-falcon-512/THREAT_MODEL.md)
 - plutus-ml-dsa-44: [`challenges/plutus-ml-dsa-44/THREAT_MODEL.md`](challenges/plutus-ml-dsa-44/THREAT_MODEL.md)
 - plutus-slh-dsa: [`challenges/plutus-slh-dsa/THREAT_MODEL.md`](challenges/plutus-slh-dsa/THREAT_MODEL.md)
