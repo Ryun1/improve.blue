@@ -63,13 +63,17 @@ to. Its rules, each pinned by a test in [`test/signer.test.ts`](test/signer.test
    so the drive's write cache is emptied too. The signer's state in memory
    changes only once that write has returned. A crash between the write and
    the signature leaves the leaf bound to its message, never free.
-2. Asked to sign the message the last leaf is bound to, it returns that
+   Before each write it checks that it still holds the lock (rule 6) and
+   that the state on disk is the one it last read or wrote, and refuses
+   otherwise.
+2. Asked to sign a message a leaf is already bound to, it returns that
    same signature again (signing is deterministic: the randomizer of each
    signature is derived from the seed and the leaf, as RFC 8554 Appendix A
    derives the private keys). Asked to sign any other message, it binds the
    next leaf to it, writes the state, and only then signs.
-3. It never signs at a leaf earlier than its state, never signs two
-   messages at one leaf, and refuses when the 1,024 leaves are used. It
+3. It never signs a new message at a leaf earlier than its state, never
+   signs two messages at one leaf, and refuses when the 1,024 leaves are
+   used. It
    refuses a seed whose state file is missing, a state older than what the
    results file records, and a new key where the results file records
    leaves.
@@ -80,10 +84,11 @@ to. Its rules, each pinned by a test in [`test/signer.test.ts`](test/signer.test
    signature carries its leaf.
 6. One process at a time: while a run uses the signer it holds a lock file,
    `lms.lock`, in the keys directory, so two runs cannot both sign at the
-   same next leaf. A lock left by a process that has ended is taken over:
-   it is renamed aside first, and taken over only if what was renamed is
-   still that ended process's lock, so two runs that find the same stale
-   lock cannot both take it.
+   same next leaf. A run removes its lock when it ends, also on Ctrl-C. A
+   lock left by a run that was killed is not taken over, because two runs
+   doing that at once could both go on: the signer refuses and names the
+   file. Delete it only when no other run uses this keys directory, on this
+   machine or another, and run again.
 
 The LMS code, [`src/lms.ts`](src/lms.ts), is checked against both test
 cases of RFC 8554 Appendix F (one of whose trees uses exactly this
@@ -100,7 +105,8 @@ written in Aiken and priced at mainnet fees by a judge. Its baseline costs
 ([`README.md`](../../challenges/aiken-lms/README.md) of the challenge).
 
 Between 5 and 7 December 2026, 3 people sent 10 submissions
-([`results.jsonl`](../../challenges/aiken-lms/results.jsonl)). The
+([`results.jsonl`](../../challenges/aiken-lms/results.jsonl)). As of
+22 December 2026, the
 record is [`cardanochest-marker-byte`](https://github.com/Ryun1/improve.blue/pull/42) by cardanochest,
 which builds on cardanochest's
 [`cardanochest-one-stride`](https://github.com/Ryun1/improve.blue/pull/38),
@@ -163,15 +169,15 @@ interrupted or re-run:
 
 - A dry run signs. Its spend is then built the same way when the step is
   run with `--submit` (same outputs, same fee), so the signer gives back
-  the same leaf and signature. A dry run whose spend differs from the last
-  one signed (outputs, fee) takes a new leaf; that leaf is lost, never
-  reused.
+  the same leaf and signature. A dry run whose spend differs from every
+  one signed before (outputs, fee) takes a new leaf; that leaf is lost,
+  never reused for another message.
 - A refusal recorded with `--submit` is not built or signed again.
 - `flipped-bit` and `outputs-changed` reuse the signature of the spend
   about to be made; no other leaf signs for them.
 - `wrong-counter` and `leaf-behind-counter` each bind one fresh leaf to
   their own outputs; a re-run before they are recorded asks for the same
-  message, and gets the same leaf back while nothing else has signed since.
+  message, and gets the same leaf back, whatever was signed since.
 - The signer skips to lock B's counter only after the `leaf-behind-counter`
   refusal is recorded, so a dry run never skips.
 - A step stopped after its leaf is bound and before its transaction is
@@ -459,8 +465,9 @@ You need:
   `PQ_DEMO_KEYS`), holding `operator.skey`, `operator.vkey` and
   `operator.addr` for a preview (`addr_test…`) address funded from the
   preview faucet, about 50 tADA. The LMS seed, `lms.seed`, and its state,
-  `lms.state.json`, are made there together on first use. Keep this
-  directory out of git, and never delete or roll back the state.
+  `lms.state.json`, are made there together on first use, by any step,
+  `status` included. Keep this directory out of git, and never delete or
+  roll back the state.
 - a new results file: set `PQ_DEMO_RESULTS` to a path outside the
   repository. The committed `results/preview.json`, once there is one, is
   the record of the run on preview; with other keys the demo refuses to use

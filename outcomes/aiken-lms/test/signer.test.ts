@@ -1,6 +1,7 @@
 import '../src/entry.ts';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { toHex } from '../../lib/src/hex.ts';
 import { tmpdir } from 'node:os';
@@ -95,19 +96,32 @@ test('rule 1: a state write that fails leaves the signer as it was: no leaf boun
   assert.equal(again.q, 1);
   assert.equal(JSON.parse(readFileSync(join(dir, STATE_FILE), 'utf8')).next, 2);
   assert.throws(() => s.published(1, msg('first')), /not bound/);
-  assert.equal(s.sign(msg('first')).q, 2);
+  assert.equal(s.sign(msg('first')).q, 0);
 });
 
-test('rule 2: the same message as the last leaf gets the same signature; any other message takes the next leaf', () => {
-  const s = signerOn(freshDir());
+test('rule 2: a message a leaf is bound to gets the same signature, whatever was signed since and after reopening; any other message takes the next leaf', () => {
+  const dir = freshDir();
+  const s = signerOn(dir);
   const a = s.sign(msg('a'));
   assert.deepEqual(s.sign(msg('a')), a);
   const b = s.sign(msg('b'));
   assert.equal(b.q, 1);
-  // a is no longer the last leaf's message: it takes a new leaf (one message per leaf still holds).
-  const a2 = s.sign(msg('a'));
-  assert.equal(a2.q, 2);
-  assert.equal(verify(s.pk, msg('a'), a2.sig), 2);
+  const c = s.sign(msg('c'));
+  assert.equal(c.q, 2);
+  const onDisk = readFileSync(join(dir, STATE_FILE), 'utf8');
+  for (const again of [s, signerOn(dir)]) {
+    assert.deepEqual(again.sign(msg('a')), a);
+    assert.deepEqual(again.sign(msg('b')), b);
+    assert.equal(again.next(), 3);
+  }
+  assert.equal(readFileSync(join(dir, STATE_FILE), 'utf8'), onDisk);
+  assert.equal(verify(s.pk, msg('a'), a.sig), 0);
+  // Nearly the same is not the same: a longer, a shorter and a one-bit-different message each take a leaf of their own.
+  const m = msg('a message');
+  assert.equal(s.sign(m).q, 3);
+  const bit = m.slice();
+  bit[8] ^= 1;
+  assert.deepEqual([bit, m.slice(0, 8), new Uint8Array([...m, 0]), new Uint8Array(0)].map((x) => s.sign(x).q), [4, 5, 6, 7]);
 });
 
 test('rule 2: signFor builds the message for the leaf it will use, and gives back the same signature while that message stays the same', () => {
@@ -121,23 +135,81 @@ test('rule 2: signFor builds the message for the leaf it will use, and gives bac
   assert.equal(second.q, 1);
   assert.deepEqual(second.msg, msg('y datum 2'));
   assert.equal(verify(s.pk, second.msg, second.sig), 1);
+  // Not only the last leaf: x's message is the one bound to leaf 0.
+  assert.deepEqual(s.signFor(at('x')), first);
+  assert.equal(s.next(), 2);
 });
 
-test('rule 3: never a leaf earlier than the state, never two messages at a leaf, across reopenings', () => {
+test('rule 3: never two messages at a leaf, and never a new message at a leaf earlier than the state, over random requests, reopenings, crashes and failed writes', () => {
   const dir = freshDir();
-  const seen = new Map<number, string>();
-  for (let round = 0; round < 4; round++) {
-    const s = openSigner({ dir, resultsLeaves: none });
-    for (const m of ['p', 'q', 'q', `r${round}`, 'p']) {
-      const before = s.next();
-      const { q } = s.sign(msg(m));
-      assert.ok(q >= before - 1, `leaf ${q} with the state at ${before}`);
-      if (seen.has(q)) assert.equal(seen.get(q), m, `leaf ${q} signed ${seen.get(q)} and ${m}`);
-      seen.set(q, m);
+  // A fixed pseudo-random sequence (mulberry32), so a failure can be repeated.
+  let x = 0x2f6e2b1;
+  const random = (n: number): number => {
+    x = (x + 0x6d2b79f5) | 0;
+    let t = Math.imul(x ^ (x >>> 15), 1 | x);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % n;
+  };
+  const signedAt = new Map<number, string>();
+  const leafOf = new Map<string, number>();
+  const signed = (s: Signer, before: number, m: Uint8Array, q: number, sig: Uint8Array): void => {
+    const text = toHex(m);
+    assert.equal(verify(s.pk, m, sig), q);
+    assert.equal(signedAt.get(q) ?? text, text, `leaf ${q} signed two messages`);
+    if (!leafOf.has(text)) assert.ok(q >= before, `a new message at leaf ${q} with the state at ${before}`);
+    signedAt.set(q, text);
+    leafOf.set(text, q);
+  };
+  let crash = false;
+  const open = (): Signer =>
+    signerOn(dir, none, {
+      afterPersist: () => {
+        if (crash) throw new Error('crash');
+      },
+    });
+  let s = open();
+  for (let i = 0; i < 250; i++) {
+    const before = s.next();
+    const what = random(10);
+    if (what === 0) s = open();
+    else if (what === 1) s.skipTo(before + 1 + random(3));
+    else if (what === 2) {
+      // The state is written and the process dies before it signs: the leaf is that message's for good.
+      crash = true;
+      const m = msg(`m${random(40)}`);
+      const known = JSON.parse(readFileSync(join(dir, STATE_FILE), 'utf8')).used.some((u: { msg: string }) => u.msg === toHex(m));
+      if (known) s.sign(m);
+      else {
+        assert.throws(() => s.sign(m), /crash/);
+        const { q } = JSON.parse(readFileSync(join(dir, STATE_FILE), 'utf8')).used.at(-1);
+        assert.equal(signedAt.has(q), false);
+        signedAt.set(q, toHex(m));
+        leafOf.set(toHex(m), q);
+      }
+      crash = false;
+      s = open();
+    } else if (what === 3) {
+      chmodSync(dir, 0o500);
+      try {
+        assert.throws(() => s.sign(msg(`failed ${i}`)));
+      } finally {
+        chmodSync(dir, 0o700);
+      }
+      assert.equal(s.next(), before);
+    } else if (what < 7) {
+      const m = msg(`m${random(40)}`);
+      const { q, sig } = s.sign(m);
+      signed(s, before, m, q, sig);
+    } else {
+      const tag = random(12);
+      const from = random(2) * random(before + 1);
+      const r = s.signFor((q) => msg(`spend ${tag} datum ${q + 1}`), { from });
+      assert.ok(r.q >= from);
+      assert.deepEqual(r.msg, msg(`spend ${tag} datum ${r.q + 1}`));
+      signed(s, before, r.msg, r.q, r.sig);
     }
   }
-  // Round 0 uses leaves 0 to 3; each later round starts with the last round's last message (p, same leaf) and uses three more.
-  assert.equal(seen.size, 13);
+  assert.ok(signedAt.size > 40, `only ${signedAt.size} leaves signed`);
 });
 
 test('rule 3: the signer refuses once the 1,024 leaves are used', () => {
@@ -206,6 +278,39 @@ test('published gives back the signature of a leaf only for the message bound to
   assert.equal(s.next(), 2);
 });
 
+test('rule 1: a state that changed on disk since the signer read it stops it before it writes or signs', () => {
+  const dir = freshDir();
+  const s = signerOn(dir);
+  s.sign(msg('a'));
+  // Another signer on the same directory binds leaf 1; this one still has it as its next.
+  const other = signerOn(dir);
+  assert.equal(other.sign(msg('theirs')).q, 1);
+  const onDisk = readFileSync(join(dir, STATE_FILE), 'utf8');
+  assert.equal(s.next(), 1);
+  assert.throws(() => s.sign(msg('ours')), /lms\.state\.json has changed since this run read it.*nothing was signed/s);
+  assert.throws(() => s.signFor((q) => msg(`ours ${q}`)), /has changed/);
+  assert.throws(() => s.skipTo(9), /has changed/);
+  assert.equal(readFileSync(join(dir, STATE_FILE), 'utf8'), onDisk);
+  // A state that is gone is a change too.
+  rmSync(join(dir, STATE_FILE));
+  assert.throws(() => other.sign(msg('more')), /has changed/);
+  assert.equal(existsSync(join(dir, STATE_FILE)), false);
+});
+
+test('rule 6: a signer whose lock is gone or is another run\'s binds no leaf', () => {
+  const dir = freshDir();
+  const s = signerOn(dir);
+  s.sign(msg('a'));
+  const onDisk = readFileSync(join(dir, STATE_FILE), 'utf8');
+  for (const lock of [undefined, String(process.ppid)]) {
+    if (lock === undefined) rmSync(join(dir, LOCK_FILE));
+    else writeFileSync(join(dir, LOCK_FILE), lock);
+    assert.throws(() => s.sign(msg('b')), /lms\.lock is no longer this run's/);
+    assert.throws(() => openSigner({ dir, resultsLeaves: none }), /lms\.lock is no longer this run's/);
+    assert.equal(readFileSync(join(dir, STATE_FILE), 'utf8'), onDisk);
+  }
+});
+
 test('rule 5: nothing a signer prints or throws contains the seed or the state', () => {
   const dir = freshDir(0x33);
   const s = signerOn(dir);
@@ -241,21 +346,89 @@ test('signFor with a lowest leaf does not give back a last leaf below it, and re
   assert.deepEqual(s.signFor(at, { from: 5 }), r);
 });
 
-test('a second process is refused while one holds the signer of a keys directory; a lock left by a dead process is taken over', () => {
+test('signFor below a leaf gives back only a leaf before it, and refuses when none is bound and the next leaf is not before it; bound says which leaf that is', () => {
+  const s = signerOn(freshDir());
+  const at = (q: number) => msg(`spend datum ${q + 1}`);
+  s.skipTo(4);
+  assert.equal(s.bound(at, { below: 5 }), undefined);
+  const behind = s.signFor(at, { below: 5 });
+  assert.equal(behind.q, 4);
+  const past = s.signFor(at, { from: 5 });
+  assert.equal(past.q, 5);
+  assert.deepEqual(s.signFor(at, { below: 5 }), behind);
+  assert.deepEqual([s.bound(at), s.bound(at, { below: 5 }), s.bound(at, { from: 5 }), s.bound(at, { from: 6 })], [5, 4, 5, undefined]);
+  const onNext = s.next();
+  assert.throws(() => s.signFor((q) => msg(`other ${q}`), { below: 5 }), /next leaf 6 is not below 5/);
+  assert.equal(s.next(), onNext);
+});
+
+test('rule 6: a lock of a running process, an empty lock and a lock left by a dead process are each refused and left in place, saying what to do', () => {
   const dir = freshDir();
+  const file = join(dir, LOCK_FILE);
+  const refused = (held: string, why: RegExp): void => {
+    writeFileSync(file, held);
+    assert.throws(() => openSigner({ dir, resultsLeaves: none }), why);
+    assert.equal(readFileSync(file, 'utf8'), held);
+    assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith(`${LOCK_FILE}.`)), []);
+  };
   // The test runner that started this file is alive: its pid in the lock means another process is signing.
-  writeFileSync(join(dir, LOCK_FILE), String(process.ppid));
-  assert.throws(() => openSigner({ dir, resultsLeaves: none }), /another process \(pid \d+\) is using the LMS signer/);
-  // An empty lock is one being made by another process: refused, and left in place.
-  writeFileSync(join(dir, LOCK_FILE), '');
-  assert.throws(() => openSigner({ dir, resultsLeaves: none }), /lms\.lock is empty: another process may be taking it/);
-  assert.equal(readFileSync(join(dir, LOCK_FILE), 'utf8'), '');
-  // A pid that is not running: the lock is stale, and this process takes it.
-  writeFileSync(join(dir, LOCK_FILE), '999999');
+  refused(String(process.ppid), /another process \(pid \d+\) is using the LMS signer/);
+  refused('', /lms\.lock is empty: another process may be taking it/);
+  const stale = /lms\.lock was left by a run that has ended \(pid \d+\).*If no other run uses this keys directory.*delete .*lms\.lock and run again/s;
+  refused('999999', stale);
+  // This process never took the lock, so its own pid in it is an earlier process's.
+  refused(String(process.pid), stale);
+  refused('not a pid', /lms\.lock holds no process id/);
+  // Deleted by hand, as the message says: this process takes it, and may open the signer again.
+  rmSync(file);
   const s = openSigner({ dir, resultsLeaves: none });
-  assert.equal(readFileSync(join(dir, LOCK_FILE), 'utf8'), String(process.pid));
-  // The stale lock was renamed aside, checked and removed: nothing of it is left.
-  assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith(`${LOCK_FILE}.`)), []);
-  // The same process may open it again.
+  assert.equal(readFileSync(file, 'utf8'), String(process.pid));
   assert.equal(openSigner({ dir, resultsLeaves: none }).next(), s.next());
+});
+
+/** A process that opens the signer of dir, prints `held` or the refusal, and keeps the signer until its input ends. */
+function contender(dir: string): { said: Promise<string>; end: () => Promise<void>; child: ChildProcess } {
+  const code = `
+    await import(${JSON.stringify(new URL('../src/entry.ts', import.meta.url).href)});
+    const { openSigner } = await import(${JSON.stringify(new URL('../src/signer.ts', import.meta.url).href)});
+    try {
+      openSigner({ dir: process.argv[1], resultsLeaves: () => [] });
+      console.log('held');
+    } catch (e) {
+      console.log(e.message);
+    }
+    process.stdin.resume();
+    process.stdin.on('end', () => process.exit(0));`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code, dir], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const exited = new Promise<void>((r) => child.once('exit', () => r()));
+  const said = new Promise<string>((r) => child.stdout!.once('data', (d) => r(String(d).trim())));
+  return { said, child, end: () => (child.stdin!.end(), exited) };
+}
+
+test('rule 6: of several processes started at once exactly one gets the signer; with a dead run\'s lock there, none does', async () => {
+  const free = freshDir();
+  const dead = freshDir();
+  writeFileSync(join(dead, LOCK_FILE), '999999');
+  const all = [free, dead].map((dir) => [0, 1, 2, 3].map(() => contender(dir)));
+  const said = await Promise.all(all.map((cs) => Promise.all(cs.map((c) => c.said))));
+  await Promise.all(all.flat().map((c) => c.end()));
+  assert.equal(said[0].filter((x) => x === 'held').length, 1, said[0].join('\n'));
+  assert.equal(said[0].filter((x) => /is using the LMS signer|is empty/.test(x)).length, 3, said[0].join('\n'));
+  assert.ok(said[1].every((x) => /left by a run that has ended/.test(x)), said[1].join('\n'));
+  // The holder released its lock when it exited; the dead run's is still there.
+  assert.equal(existsSync(join(free, LOCK_FILE)), false);
+  assert.equal(readFileSync(join(dead, LOCK_FILE), 'utf8'), '999999');
+});
+
+test('rule 6: a run ended by Ctrl-C or a TERM signal releases its lock', async () => {
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    const dir = freshDir();
+    const c = contender(dir);
+    assert.equal(await c.said, 'held');
+    assert.equal(readFileSync(join(dir, LOCK_FILE), 'utf8'), String(c.child.pid));
+    const code = new Promise((r) => c.child.once('exit', (n) => r(n)));
+    c.child.kill(signal);
+    assert.equal(await code, signal === 'SIGINT' ? 130 : 143);
+    assert.equal(existsSync(join(dir, LOCK_FILE)), false);
+  }
 });
