@@ -121,6 +121,9 @@ pub fn panic_json(shape: Shape, msg: &str) -> String {
 /// 101 with nothing on stdout, which cb counts as a failed verify). One
 /// object however many threads panic: only the first prints and exits, and a
 /// later one waits here, never returning, until that exit ends it.
+///
+/// Install it once per process: a second install would wrap this hook as its
+/// default report, which would find the flag already set and wait for ever.
 pub fn on_panic(shape: Shape) {
     static PANICKED: AtomicBool = AtomicBool::new(false);
     let default = std::panic::take_hook();
