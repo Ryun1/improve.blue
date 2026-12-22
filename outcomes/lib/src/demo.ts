@@ -3,6 +3,8 @@
 // an Env whose operator signing and submission refuse to run in a dry run,
 // and the judge's own numbers for the challenge's wrapper.
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { requireTools } from './cli.ts';
 import { challengePath, entry } from './entry.ts';
 import { evalCases, wrapperCases } from './judge.ts';
@@ -11,7 +13,7 @@ import type { JudgeVault } from './results.ts';
 import { localUnits, settle } from './settle.ts';
 import { Stop, type Chain, type Env } from './steps/common.ts';
 import { buildUnsigned, minLovelace, signWithOperator } from './tx.ts';
-import { operator } from './wallet.ts';
+import { keysDir, operator } from './wallet.ts';
 
 export function dryRunRefusal(what: string): never {
   throw new Error(`dry run: refusing to ${what}; pass --submit to do it`);
@@ -67,8 +69,10 @@ export function judgeVault(): JudgeVault {
 /**
  * `node demo.ts <status|step|all> [--submit]`: checks the arguments and the
  * tools, makes the Env, and runs `status`, one step, or every step in
- * order. A Stop ends the run with its exit code (0 for a dry run that went
- * as far as it could). Returns the exit code; 2 for a usage error.
+ * order. Making the Env makes the entry's post-quantum key if the keys
+ * directory has none, for `status` too; the run says so when it did. A Stop
+ * ends the run with its exit code (0 for a dry run that went as far as it
+ * could). Returns the exit code; 2 for a usage error.
  */
 export async function runDemo<E extends Env>(
   argv: string[],
@@ -81,10 +85,14 @@ export async function runDemo<E extends Env>(
   const [name, ...rest] = argv.filter((a) => !a.startsWith('--'));
   if (name === undefined || rest.length > 0 || unknown.length > 0 || !(name === 'status' || name === 'all' || name in steps)) {
     console.error(`usage: node demo.ts <status|${Object.keys(steps).join('|')}|all> [--submit]`);
+    console.error(`Every step, status included, first makes the entry's ${entry().scheme} key if the keys directory has none.`);
     return 2;
   }
   requireTools();
+  const seed = join(keysDir(), entry().keyFile);
+  const hadKey = existsSync(seed);
   const env = makeEnv(submitting);
+  if (!hadKey && existsSync(seed)) console.log(`made a new ${entry().scheme} key: its seed is ${seed}`);
   try {
     if (name === 'status') await status(env);
     else for (const step of name === 'all' ? Object.keys(steps) : [name]) await steps[step](env);

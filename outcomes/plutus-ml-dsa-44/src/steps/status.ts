@@ -1,4 +1,5 @@
-// status: the results file set beside the chain. Reads only.
+// status: the results file set beside the chain. It only reads, but demo.ts
+// makes the ML-DSA key before any step, this one too, if there is none.
 
 import { load, resultsFile } from '../../../lib/src/results.ts';
 import { rewardAddress } from '../../../lib/src/wallet.ts';
