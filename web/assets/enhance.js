@@ -12,7 +12,7 @@
   var ROOT = /^(\.\.\/)*$/.test(root) ? root : "";
   var THEMES = ["system", "light", "dark"];
 
-  // helpers (the same text as research.js's; the scan pins both)
+  // helpers (the scan pins them)
   var ATTRS = Object.freeze({
     "class": 1, href: 1, rel: 1, title: 1, id: 1, "for": 1, value: 1, "aria-label": 1,
     "aria-live": 1, "data-theme": 1
