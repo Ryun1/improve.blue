@@ -6,10 +6,12 @@ import { I } from '../../../lib/src/data.ts';
 import { withUnits } from '../../../lib/src/settle.ts';
 import { STAKE_DEPOSIT } from '../../../lib/src/tx.ts';
 import { rewardAddress } from '../../../lib/src/wallet.ts';
-import { ZERO_UNITS, begin, change, fundingInput, payTo, requireCollateral, runTx, type Env } from './common.ts';
+import { refreshHeader } from '../../../lib/src/steps/bool.ts';
+import { ZERO_UNITS, begin, change, fundingInput, payTo, requireCollateral, runTx } from '../../../lib/src/steps/common.ts';
+import type { Env } from './common.ts';
 
 export async function smoke(env: Env): Promise<void> {
-  const { validToSlot } = await begin(env, 'smoke');
+  const { validToSlot } = await begin(env, 'smoke', refreshHeader);
   const script = env.scripts.alwaysTrue;
   const stake = rewardAddress(script.hash);
   if (await env.chain.isRegistered(stake)) env.log(`smoke:register: ${stake} is registered on chain; skipped`);

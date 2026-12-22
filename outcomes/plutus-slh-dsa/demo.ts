@@ -15,21 +15,23 @@ import { buildMint } from '../lib/src/compose.ts';
 import { baseEnv, judgeVault, runDemo } from '../lib/src/demo.ts';
 import { settle } from '../lib/src/settle.ts';
 import { slhdsaKey } from './src/slhdsa.ts';
-import { SETTLE_OPTS, entryScripts, type Env } from './src/steps/common.ts';
-import { account } from './src/steps/account.ts';
-import { mint } from './src/steps/mint.ts';
-import { publish } from './src/steps/publish.ts';
-import { setup } from './src/steps/setup.ts';
-import { status } from './src/steps/status.ts';
-import { vault } from './src/steps/vault.ts';
+import type { BoolEnv } from '../lib/src/steps/bool.ts';
+import { SCHEME, SETTLE_OPTS, entryScripts } from './src/steps/common.ts';
+import { account } from '../lib/src/steps/account.ts';
+import { mint } from '../lib/src/steps/mint.ts';
+import { publish } from '../lib/src/steps/publish.ts';
+import { setup } from '../lib/src/steps/setup.ts';
+import { status } from '../lib/src/steps/status.ts';
+import { vault } from '../lib/src/steps/vault.ts';
 
-const STEPS: Record<string, (env: Env) => Promise<void>> = { setup, publish, vault, account, mint };
+const STEPS: Record<string, (env: BoolEnv) => Promise<void>> = { setup: (env) => setup(env, 'publish'), publish, vault, account, mint };
 
-process.exitCode = await runDemo(process.argv.slice(2), STEPS, status, (submitting): Env => {
+process.exitCode = await runDemo(process.argv.slice(2), STEPS, status, (submitting): BoolEnv => {
   const pq = slhdsaKey();
   return {
     ...baseEnv(submitting, pq),
     pq,
+    scheme: SCHEME,
     scripts: entryScripts(),
     mintFor: buildMint,
     judgeVault,

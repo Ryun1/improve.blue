@@ -3,9 +3,10 @@
 The code the entries under [`outcomes/`](../) share: the transaction
 model and script context, building and settling transactions with
 `cardano-cli`, chain access through Koios, the challenge judge's binaries,
-keys and addresses, the results file, the steps' common machinery, and the
-arithmetic and tables of a report. An entry keeps only what is its own:
-its signer, its contracts, its steps, its report and its README.
+keys and addresses, the results file, the steps' common machinery, the steps
+of an entry whose verifier returns a bool, and the arithmetic and tables of a
+report. An entry keeps only what is its own: its signer, its contracts, its
+own steps, its report and its README.
 
 `outcomes/` is one npm package. From `outcomes/`: `npm ci --ignore-scripts`
 installs it, `npm test` runs every `*/test/*.test.ts` (this library's
@@ -61,6 +62,13 @@ anything.
 | `wallet.ts` | `keysDir`, `operator`, `pqSeed`, `addressToBech32`, `addressFromBech32`, `scriptAddress`, `rewardAddress` |
 | `results.ts` | `load`, `resultsFile`, `parseResults`, `renderResultsFile`, `checkHeader`, `setHeader`, `recordPending`, `confirm`, `clearPending`, `recordRefusal`, `explorerLink`; `Results`, `PqKey`, `StepRecord`, `Refusal`, `ScriptEntry`, `JudgeVault` |
 | `steps/common.ts` | `Env`, `Chain`, `Stop`, `begin`, `runTx`, `submitAndConfirm` (sign, record, submit, await, confirm: `runTx` ends with it), `Submission`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
+| `steps/bool.ts` | what the steps below share, for an entry whose verifier is `λpk. λmsg. λsig. bool`: `BoolEnv` (with the entry's `Scheme`: `sign`, `otherKey`, `tokenName`), `KeyPair`, `refreshHeader`, `pkDatum`, `keyHashDatum` |
+| `steps/setup.ts` | `setup`: the operator's collateral |
+| `steps/publish.ts` | `publish`: the stake credential of account-verify and the reference scripts |
+| `steps/vault.ts` | `vault`, and `vaultSpendPlan`, `vaultSig`, `VaultSetting`, `LOCK_LOVELACE` |
+| `steps/account.ts` | `account`, and `accountSpendPlan`, `signAccount`, `AccountSetting`, `ACCOUNT_LOVELACE` |
+| `steps/mint.ts` | `mint`, and `mintDraft`, `MintSetting` |
+| `steps/status.ts` | `status`: the results file set beside the chain |
 | `demo.ts` | `runDemo` (the command line of `demo.ts`), `baseEnv`, `koiosChain`, `judgeVault`, `dryRunRefusal` |
 | `compare.ts` | the section of [`outcomes/README.md`](../README.md) that sets the entries' first vault spends side by side (`node lib/src/compare.ts [--check]`): `COMPARED`, `CompareRow`, `loadRow`, `loadRows` (each entry described by a child process that imports its `src/entry.ts` and scheme module, so this process registers no entry), `sigDataBytes`, `renderCompare`, `replaceCompare`, `compareMain`, `COMPARE_BEGIN`, `COMPARE_END` |
 | `report.ts` | `sizeFee`, `feeParts`, `execFee`, `FEE_PER_BYTE`, `FEE_FIXED`; `int`, `tada`, `tadaOf`, `pct`, `short`, `txLink`, `addressLink`, `table`, `ogmiosBrief`; `BEGIN`, `END`, `replaceBlock`, `writeOrCheck`, `reencodedNote` |
@@ -85,7 +93,10 @@ outcomes/<slug>/
                         and its signing half }, scripts, ... }; its begin,
                         which passes the refreshHeader that calls setHeader
                         with { operator, key: { pk, keyHash }, scripts }
-  src/steps/*.ts      one function (env) => Promise<void> per step, each
+  src/steps/*.ts      the steps the library does not have (for a bool
+                        verifier, steps/{setup,publish,vault,account,
+                        mint,status}.ts there take a BoolEnv): one
+                        function (env) => Promise<void> per step, each
                         begin, then runTx per transaction and refuse per
                         refusal case
   demo.ts             import './src/entry.ts'; runDemo(argv, steps,

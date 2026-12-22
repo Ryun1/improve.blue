@@ -13,12 +13,13 @@ import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord 
 import { built } from '../../lib/src/script.ts';
 import { localUnits, settle, type Draft, type LocalRun, type Settled } from '../../lib/src/settle.ts';
 import { buildUnsigned, minFee, minLovelace, type Plan } from '../../lib/src/tx.ts';
-import { Stop, entryScripts, type Env } from '../src/steps/common.ts';
-import { account } from '../src/steps/account.ts';
-import { mint } from '../src/steps/mint.ts';
-import { setup } from '../src/steps/setup.ts';
+import { Stop } from '../../lib/src/steps/common.ts';
+import { SCHEME, entryScripts, type Env } from '../src/steps/common.ts';
+import { account } from '../../lib/src/steps/account.ts';
+import { mint } from '../../lib/src/steps/mint.ts';
+import { setup } from '../../lib/src/steps/setup.ts';
 import { smoke } from '../src/steps/smoke.ts';
-import { vault } from '../src/steps/vault.ts';
+import { vault } from '../../lib/src/steps/vault.ts';
 import { addressFromBech32, scriptAddress } from '../../lib/src/wallet.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'steps-test-'));
@@ -103,6 +104,7 @@ function fakeEnv(opts: {
     minLovelace: async () => 1_500_000n,
     operator: OPERATOR,
     pq: KEY,
+    scheme: SCHEME,
     scripts: SCRIPTS,
     mintFor: () => built('pq-mint', '0101002499'),
     judgeVault: () => ({ from: 'fake', cases: [] }),
@@ -252,7 +254,7 @@ test('the smoke withdrawal pays with the largest pure-ada output, never the coll
 
 test('setup does nothing when a 10 tADA collateral output exists', async () => {
   const { env, spies, logs } = fakeEnv({ submit: true, utxos: operatorUtxos });
-  await setup(env);
+  await setup(env, 'smoke');
   assert.equal(spies.settle, 0);
   assert.ok(logs.some((l) => /nothing to do/.test(l)));
 });

@@ -9,13 +9,14 @@ import { useFetch } from '../../lib/src/koios.ts';
 import { simulateChain } from '../../lib/test/sim.ts';
 import { assertTranscript, transcript } from '../../lib/test/transcript.ts';
 import { keygen } from '../src/slhdsa.ts';
-import { SETTLE_OPTS, entryScripts, type Env } from '../src/steps/common.ts';
-import { account } from '../src/steps/account.ts';
-import { mint } from '../src/steps/mint.ts';
-import { publish } from '../src/steps/publish.ts';
-import { setup } from '../src/steps/setup.ts';
-import { status } from '../src/steps/status.ts';
-import { vault } from '../src/steps/vault.ts';
+import type { BoolEnv } from '../../lib/src/steps/bool.ts';
+import { SCHEME, SETTLE_OPTS, entryScripts } from '../src/steps/common.ts';
+import { account } from '../../lib/src/steps/account.ts';
+import { mint } from '../../lib/src/steps/mint.ts';
+import { publish } from '../../lib/src/steps/publish.ts';
+import { setup } from '../../lib/src/steps/setup.ts';
+import { status } from '../../lib/src/steps/status.ts';
+import { vault } from '../../lib/src/steps/vault.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'slhdsa-transcript-test-'));
 after(() => {
@@ -27,8 +28,8 @@ test('the demo builds the transactions and prints the lines of test/fixtures/tra
   process.env.PQ_DEMO_RESULTS = join(scratch, 'preview.json');
   const { pk, sk } = keygen(new Uint8Array(48).fill(3));
   const pq = { pk, sk, keyHash: blake2b256(pk) };
-  const own = { pq, scripts: entryScripts(), mintFor: buildMint, judgeVault: () => ({ from: 'fake', cases: [] }) };
-  const steps: [string, (env: Env) => Promise<void>][] = Object.entries({ setup, publish, vault, account, mint });
-  const got = await transcript(steps, status, ['setup'], (opts) => simulateChain<Env>({ ...opts, pq, settleOpts: SETTLE_OPTS }, (base) => ({ ...base, ...own })));
+  const own = { pq, scheme: SCHEME, scripts: entryScripts(), mintFor: buildMint, judgeVault: () => ({ from: 'fake', cases: [] }) };
+  const steps: [string, (env: BoolEnv) => Promise<void>][] = Object.entries({ setup: (env: BoolEnv) => setup(env, 'publish'), publish, vault, account, mint });
+  const got = await transcript(steps, status, ['setup'], (opts) => simulateChain<BoolEnv>({ ...opts, pq, settleOpts: SETTLE_OPTS }, (base) => ({ ...base, ...own })));
   assertTranscript(got, join(import.meta.dirname, 'fixtures/transcript.json'));
 });

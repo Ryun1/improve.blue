@@ -13,12 +13,14 @@ import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord 
 import { built } from '../../lib/src/script.ts';
 import { localUnits, settle, MAX_TX_BYTES, KEY_WITNESS_BYTES, type Draft, type LocalRun, type Settled } from '../../lib/src/settle.ts';
 import { STAKE_DEPOSIT, buildUnsigned, minFee, minLovelace, type Plan } from '../../lib/src/tx.ts';
-import { MARGIN_BIPS, SETTLE_OPTS, Stop, entryScripts, type Env } from '../src/steps/common.ts';
-import { account } from '../src/steps/account.ts';
-import { mint } from '../src/steps/mint.ts';
-import { publish } from '../src/steps/publish.ts';
-import { setup } from '../src/steps/setup.ts';
-import { vault } from '../src/steps/vault.ts';
+import { Stop } from '../../lib/src/steps/common.ts';
+import type { BoolEnv as Env } from '../../lib/src/steps/bool.ts';
+import { MARGIN_BIPS, SCHEME, SETTLE_OPTS, entryScripts } from '../src/steps/common.ts';
+import { account } from '../../lib/src/steps/account.ts';
+import { mint } from '../../lib/src/steps/mint.ts';
+import { publish } from '../../lib/src/steps/publish.ts';
+import { setup } from '../../lib/src/steps/setup.ts';
+import { vault } from '../../lib/src/steps/vault.ts';
 import { addressFromBech32, scriptAddress } from '../../lib/src/wallet.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'slh-steps-test-'));
@@ -103,6 +105,7 @@ function fakeEnv(opts: {
     minLovelace: async () => 1_500_000n,
     operator: OPERATOR,
     pq: KEY,
+    scheme: SCHEME,
     scripts: SCRIPTS,
     mintFor: () => built('pq-mint', '0101002499'),
     judgeVault: () => ({ from: 'fake', cases: [] }),
@@ -137,7 +140,7 @@ test('a step whose transactions are confirmed builds and submits nothing', async
   recordPending(record('setup', TX(0x10)));
   confirm(TX(0x10), 5, [], 200_000n);
   const { env, spies, logs } = fakeEnv({ submit: true, utxos: noCollateral });
-  await setup(env);
+  await setup(env, 'publish');
   assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [0, 0, 0]);
   assert.ok(logs.some((l) => /setup: confirmed earlier/.test(l)));
 });
@@ -145,7 +148,7 @@ test('a step whose transactions are confirmed builds and submits nothing', async
 test('a pending record found on chain is confirmed without a new submission', async () => {
   recordPending(record('setup', TX(0x11)));
   const { env, spies } = fakeEnv({ submit: true, utxos: noCollateral, onChain: { [TX(0x11)]: ON_CHAIN } });
-  await setup(env);
+  await setup(env, 'publish');
   assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [0, 0, 0]);
   const [s] = load().steps;
   assert.equal(s.status, 'confirmed');
@@ -155,14 +158,14 @@ test('a pending record found on chain is confirmed without a new submission', as
 test('a pending record not on chain and still valid stops the step with a non-zero exit, submitting nothing', async () => {
   recordPending(record('setup', TX(0x12)));
   const { env, spies } = fakeEnv({ submit: true, utxos: noCollateral });
-  await assert.rejects(setup(env), (e: Error) => e instanceof Stop && e.exitCode === 1 && /may still be included until slot/.test(e.message));
+  await assert.rejects(setup(env, 'publish'), (e: Error) => e instanceof Stop && e.exitCode === 1 && /may still be included until slot/.test(e.message));
   assert.deepEqual([spies.settle, spies.submit.length], [0, 0]);
 });
 
 test('a pending record long expired and not on chain is cleared, and the step goes on', async () => {
   recordPending(record('setup', TX(0x13), { validToSlot: TIP - 1000 }));
   const { env, spies } = fakeEnv({ submit: true, utxos: noCollateral, onChain: { [SETTLED_HASH]: ON_CHAIN } });
-  await setup(env);
+  await setup(env, 'publish');
   assert.equal(spies.submit.length, 1);
   assert.deepEqual(
     load().steps.map((s) => [s.txHash, s.status]),
@@ -185,7 +188,7 @@ test('a results file recording another operator or another SLH-DSA key stops the
     const before = readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8');
     for (const submit of [true, false]) {
       const { env, spies } = fakeEnv({ submit, utxos: noCollateral });
-      await assert.rejects(setup(env), (e: Error) => e instanceof Stop && e.exitCode === 1 && /record of another run.*set PQ_DEMO_RESULTS to a new path/.test(e.message));
+      await assert.rejects(setup(env, 'publish'), (e: Error) => e instanceof Stop && e.exitCode === 1 && /record of another run.*set PQ_DEMO_RESULTS to a new path/.test(e.message));
       assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [0, 0, 0]);
     }
     assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8'), before);
@@ -195,14 +198,14 @@ test('a results file recording another operator or another SLH-DSA key stops the
 
 test('a dry run settles but never signs with the operator key, submits or writes the results file', async () => {
   const { env, spies } = fakeEnv({ submit: false, utxos: noCollateral });
-  await assert.rejects(setup(env), (e: Error) => e instanceof Stop && e.exitCode === 0 && /dry run: setup .*Next: publish/.test(e.message));
+  await assert.rejects(setup(env, 'publish'), (e: Error) => e instanceof Stop && e.exitCode === 0 && /dry run: setup .*Next: publish/.test(e.message));
   assert.deepEqual([spies.settle, spies.sign, spies.submit.length], [1, 0, 0]);
   assert.equal(existsSync(process.env.PQ_DEMO_RESULTS!), false);
 });
 
 test('submitting records the transaction as pending before it is submitted, then confirms it with this entry\'s header', async () => {
   const { env, spies } = fakeEnv({ submit: true, utxos: noCollateral, onChain: { [SETTLED_HASH]: ON_CHAIN } });
-  await setup(env);
+  await setup(env, 'publish');
   assert.deepEqual(spies.submit, [SIGNED]);
   assert.deepEqual(spies.submitSawPending, [true]);
   assert.deepEqual(spies.awaitSpent, [[`${TX(1)}#1`]]);
@@ -228,12 +231,12 @@ test('a submission the node refuses (4xx) clears its pending record; one that ma
   env.chain.submit = async () => {
     throw new KoiosError('/submittx', 400, '{"error":"FeeTooSmallUTxO"}');
   };
-  await assert.rejects(setup(env), /refused on submission and its pending record cleared.*FeeTooSmallUTxO/);
+  await assert.rejects(setup(env, 'publish'), /refused on submission and its pending record cleared.*FeeTooSmallUTxO/);
   assert.deepEqual(load().steps, []);
   env.chain.submit = async () => {
     throw new KoiosError('/submittx', 503, 'gateway');
   };
-  await assert.rejects(setup(env), /answered 503/);
+  await assert.rejects(setup(env, 'publish'), /answered 503/);
   assert.deepEqual(
     load().steps.map((s) => s.status),
     ['pending'],
@@ -242,7 +245,7 @@ test('a submission the node refuses (4xx) clears its pending record; one that ma
 
 test('setup does nothing when a 10 tADA collateral output exists', async () => {
   const { env, spies, logs } = fakeEnv({ submit: true, utxos: operatorUtxos });
-  await setup(env);
+  await setup(env, 'publish');
   assert.equal(spies.settle, 0);
   assert.ok(logs.some((l) => /nothing to do/.test(l)));
 });
