@@ -177,7 +177,7 @@ fn expected(name: &str) -> Option<(&'static str, &'static [&'static str])> {
         "tree-32" => ("portable", &["valid", "honest"]),
         "leaf-8" => ("portable", &["index", "valid"]),
         "checksum" => ("portable", &["valid"]),
-        "chain-late" => ("portable", &["valid"]),
+        "off-by-one" => ("portable", &["valid"]),
         "no-prefix" => ("portable", &["valid", "foreign"]),
         "native-differs" => ("native", &["any"]),
         "cache-in-input" | "stack" => return None,
