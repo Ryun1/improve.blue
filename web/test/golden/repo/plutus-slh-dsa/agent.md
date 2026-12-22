@@ -1,4 +1,4 @@
-# plutus-slh-dsa
+# SLH-DSA signatures in Plutus V3
 
 Verify SLH-DSA-SHA2-128s (FIPS 205) signatures in a Plutus V3 script as cheaply as possible; the secondary goal is a program that fits one transaction.
 
