@@ -336,6 +336,12 @@ is shared, or still written for one challenge:
   one).
   plutus-slh-dsa's preflight runs in the job. Run the script before any
   pull request that touches a judge.
+- CI's outcomes job (`scripts/ci/check-outcomes.sh`) type-checks and tests
+  `outcomes/`. It builds the judges its entries name, and downloads the
+  Aiken of `challenges/aiken-lms/aiken.pin` and the cardano-cli of
+  `outcomes/cardano-cli.pin`, each checked against its sha256. A missing
+  tool fails the job; only the live Koios test is skipped, and the log
+  names it.
 - Job timeouts are sized for plutus-ml-dsa-44, the slowest judge, from
   runs on an idle Apple M2 laptop (2026-12-09), taking a runner as twice
   as slow plus the cold build, with each estimate at most 0.6 of its
