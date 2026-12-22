@@ -90,3 +90,40 @@ fn garbled_perf_variables_are_infra() {
         assert!(v["error"].as_str().unwrap().contains("CB_PERF"), "{v}");
     }
 }
+
+/// Threads that panic together (cbuild's jobs: `ckit::par`) print one object,
+/// not one each. The child is this test again, with the binaries' hook; the
+/// race is run several times.
+#[test]
+fn panics_together_print_one_object() {
+    const CHILD: &str = "PQV_PANICS_TOGETHER";
+    if std::env::var_os(CHILD).is_some() {
+        harness::judge::on_panic(harness::judge::Shape::Verdict);
+        let together = std::sync::Barrier::new(4);
+        std::thread::scope(|s| {
+            for k in 0..4 {
+                let together = &together;
+                s.spawn(move || {
+                    together.wait();
+                    panic!("job {k}");
+                });
+            }
+        });
+        unreachable!("the hook exits");
+    }
+    for run in 0..20 {
+        let o = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "panics_together_print_one_object", "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        // After the test runner's own first lines.
+        let out = String::from_utf8_lossy(&o.stdout);
+        let json = &out[out.find('{').unwrap_or(out.len())..];
+        let v: serde_json::Value = serde_json::from_str(json.trim())
+            .unwrap_or_else(|e| panic!("run {run}: {json:?} is not one JSON object: {e}"));
+        assert_eq!(o.status.code(), Some(2), "run {run}: {v}");
+        assert_eq!(v["infra"].as_bool(), Some(true), "run {run}: {v}");
+        assert!(v["detail"].as_str().unwrap().contains("job "), "{v}");
+    }
+}

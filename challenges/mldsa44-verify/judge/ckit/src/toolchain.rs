@@ -2839,7 +2839,6 @@ Program Headers:
         );
     }
 
-    /// Needs clang-18 and the objdumps (Linux judges); elsewhere says so.
     /// The targets run side by side, but their problems come in
     /// [`CROSS_TARGETS`] order (a unit no target can preprocess, whether or
     /// not this machine has the compiler).
@@ -2929,6 +2928,7 @@ Program Headers:
         assert!(cross_same_code(&lone)[0].starts_with("judge:"));
     }
 
+    /// Needs clang-18 and the objdumps (Linux judges); elsewhere says so.
     #[test]
     fn non_elf_assembly_is_checked_as_elf() {
         let arch = host_arch();

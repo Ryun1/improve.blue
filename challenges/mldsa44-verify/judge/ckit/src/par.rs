@@ -6,6 +6,11 @@
 //! (`PR_SET_PDEATHSIG`, [`crate::proc`]), so a job must wait for every
 //! command it starts: [`crate::proc::run`] returns only once its own has
 //! ended.
+//!
+//! In the judge's binaries a panic in a job ends the process at once (their
+//! panic hook), while the other threads' commands may be running: each is
+//! then killed by that same signal, but not what it started itself (gcc's
+//! cc1, as or ld), which may run on until it is done.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
