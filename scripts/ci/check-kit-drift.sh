@@ -128,8 +128,8 @@ awk -v slugs="${slugs[*]}" -v compare="${compare[*]}" -v own="${own[*]-}" -v lis
     for (i = 1; i <= nown; i++) if (under(file, o[i])) return i
     return 0
   }
-  # The groups of a file, in the order of the challenges line: "a,b c,d"; a copy that is not there
-  # is in the group "absent", which no `differs` line can name.
+  # The groups of a file, in the order of the challenges line: "a,b c,d"; the challenges that do not
+  # have it are one group, "absent:a,b".
   function groups(file,   i, j, k, seen, name, out, m) {
     m = 0
     for (i = 1; i <= n; i++) {
@@ -148,8 +148,9 @@ awk -v slugs="${slugs[*]}" -v compare="${compare[*]}" -v own="${own[*]-}" -v lis
     $1 = ""; sub(/^ /, "")
     listed[file] = $0
     # In the order of the challenges line, and every challenge once.
-    delete at
+    delete at; delete gone
     for (g = 1; g <= NF; g++) {
+      gone[g] = sub(/^absent:/, "", $g)
       m = split($g, member, ",")
       for (i = 1; i <= m; i++) { if (member[i] in at) again[file] = member[i]; at[member[i]] = g }
     }
@@ -158,7 +159,7 @@ awk -v slugs="${slugs[*]}" -v compare="${compare[*]}" -v own="${own[*]-}" -v lis
       if (!(s[i] in at)) { print file ": the `differs` line does not name " s[i]; wrong[file] = 1; continue }
       if (at[s[i]] in done) continue
       done[at[s[i]]] = 1
-      g = s[i]
+      g = (gone[at[s[i]]] ? "absent:" : "") s[i]
       for (j = i + 1; j <= n; j++) if ((s[j] in at) && at[s[j]] == at[s[i]]) g = g "," s[j]
       out = out (out == "" ? "" : " ") g
     }

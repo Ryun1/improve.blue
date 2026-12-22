@@ -96,10 +96,28 @@ refused a_group_split judge/kit/src/eval.rs
 
 # A new difference shared by two challenges takes one line, for as many files as it touches.
 for c in $M $F; do
-  for f in judge/kit/src/watchdog.rs judge/kit/src/memory.rs judge/harness/src/bin/bench.rs; do echo '// new' >>"$C/$c/$f"; done
+  for f in judge/kit/src/program.rs judge/kit/src/data.rs judge/harness/src/bin/verify.rs; do echo '// new' >>"$C/$c/$f"; done
 done
-echo 'differs judge/kit/src/watchdog.rs,judge/kit/src/memory.rs,judge/harness/src/bin/bench.rs aiken-lms,plutus-slh-dsa plutus-ml-dsa-44,plutus-falcon-512 : a test' >>"$C/$LIST"
+echo 'differs judge/kit/src/program.rs,judge/kit/src/data.rs,judge/harness/src/bin/verify.rs aiken-lms,plutus-slh-dsa plutus-ml-dsa-44,plutus-falcon-512 : a test' >>"$C/$LIST"
 passes one_line_for_one_change
+
+# A file that only some challenges have: the line says which lack it, and the copies are compared.
+absent() {
+  for c in "$@"; do echo '// new' >"$C/$c/judge/kit/src/extra.rs"; done
+  echo 'differs judge/kit/src/extra.rs absent:aiken-lms,plutus-slh-dsa plutus-ml-dsa-44,plutus-falcon-512 : a test' >>"$C/$LIST"
+}
+absent $M $F
+passes a_file_some_lack
+absent $M $F
+echo '// drift' >>"$C/$F/judge/kit/src/extra.rs"
+refused a_file_some_lack_split judge/kit/src/extra.rs
+absent $B $M $F
+refused a_file_said_absent_is_there judge/kit/src/extra.rs
+absent $M
+refused a_file_said_there_is_absent judge/kit/src/extra.rs
+absent $M $F
+list 's/ absent:aiken-lms,/ aiken-lms,/'
+refused a_file_not_said_absent judge/kit/src/extra.rs
 
 # A listed difference that is gone.
 cp "$C/$A/judge/kit/src/costs.rs" "$C/$M/judge/kit/src/costs.rs"
