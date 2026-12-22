@@ -1,0 +1,4 @@
+# Where CI runs this challenge's `cb preflight` (scripts/ci/check-challenges.sh has the format).
+# In the rehearsal: its R01 runs the same `cb preflight aiken-lms` in the same CI run and asserts
+# more of the result, so the challenges job would only repeat it.
+preflight = "rehearsal"

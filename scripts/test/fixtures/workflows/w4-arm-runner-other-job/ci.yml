@@ -75,10 +75,8 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/get-cb.sh --github-path
-      # aiken-lms's cb preflight runs in the rehearsal (R01); plutus-ml-dsa-44's (about 37 minutes
-      # on a laptop) and plutus-falcon-512's (about 24 minutes of wall time and 25 of CPU on a
-      # laptop) only in the Preflight workflow; every other challenge's runs here.
-      - run: scripts/ci/check-challenges.sh --shard "$SHARD/5" --skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight plutus-falcon-512
+      # A challenge's ci.toml says when its cb preflight runs elsewhere, and why.
+      - run: scripts/ci/check-challenges.sh --shard "$SHARD/5"
         env:
           SHARD: ${{ matrix.shard }}
   # mldsa44-verify on aarch64 (its src/aarch64/ backend and the portable path), checked and

@@ -2667,11 +2667,9 @@ test_rehearsal_setup_from_an_already_pristine_main() {
   expect "open: origin is the commit itself" has log '^rehearsal: origin is .* (live: open)$'
 }
 
-# check-challenges.sh takes only `--skip-preflight SLUG`, any number of times (CI's challenges
-# job skips aiken-lms, whose cb preflight the rehearsal's R01 runs, and plutus-ml-dsa-44 and
-# plutus-falcon-512, whose cb preflights run in the Preflight workflow; every other challenge
-# still runs it), and at most one `--shard I/N` with 1 <= I <= N <= 9. Anything else is a usage
-# error before any rustup or cargo runs.
+# check-challenges.sh takes at most one `--shard I/N` with 1 <= I <= N <= 9 (where a challenge's
+# cb preflight runs is its ci.toml's to say). Anything else is a usage error before any rustup or
+# cargo runs.
 test_check_challenges_refuses_unknown_arguments() {
   mkdir bin
   for tool in rustup cargo; do
@@ -2679,9 +2677,7 @@ test_check_challenges_refuses_unknown_arguments() {
     chmod +x "bin/$tool"
   done
   local args rc
-  for args in --bogus --no-preflight --skip-preflight '--skip-preflight Bad/slug' \
-    '--skip-preflight aiken-lms extra' '--skip-preflight aiken-lms --skip-preflight' \
-    '--skip-preflight aiken-lms --skip-preflight Bad/slug' '--skip-preflight aiken-lms --bogus x' \
+  for args in --bogus '--bogus x' '--skip-preflight aiken-lms' '--shard 1/3 --bogus x' \
     --shard '--shard 0/3' '--shard 4/3' '--shard 1/0' '--shard 1/10' '--shard 1' '--shard 1/3/3' \
     '--shard a/b' '--shard 1/3 --shard 2/3' '--shard 1/3 extra'; do
     set +e
@@ -2690,14 +2686,9 @@ test_check_challenges_refuses_unknown_arguments() {
     rc=$?
     set -e
     expect "$args: exit 2 (got $rc)" test "$rc" = 2
-    expect "$args: usage on stderr" has err '^usage: scripts/ci/check-challenges.sh \[--shard I/N\] \[--skip-preflight SLUG\]\.\.\.$'
+    expect "$args: usage on stderr" has err '^usage: scripts/ci/check-challenges.sh \[--shard I/N\]$'
   done
-  # A slug with a newline: a line-wise check would accept its first line.
-  set +e
-  PATH=$PWD/bin:$PATH "$ROOT/scripts/ci/check-challenges.sh" --skip-preflight $'aiken-lms\nx' >out 2>err
-  rc=$?
-  set -e
-  expect "a slug with a newline: exit 2 (got $rc)" test "$rc" = 2
+  # A newline: a line-wise check would accept the first line.
   set +e
   PATH=$PWD/bin:$PATH "$ROOT/scripts/ci/check-challenges.sh" --shard $'1/3\n' >out 2>err
   rc=$?
@@ -2706,58 +2697,120 @@ test_check_challenges_refuses_unknown_arguments() {
   expect "no rustup or cargo ran" test -z "$(ls ran-* 2>/dev/null)"
 }
 
-# The judge checks run for every challenge either way; cb preflight is skipped for the named
-# slugs only.
-test_check_challenges_skips_preflight_for_the_named_slugs_only() {
+# The judge checks run for every challenge; its cb preflight runs here only when its ci.toml says
+# "ci" or it has none.
+test_check_challenges_runs_preflight_where_ci_toml_says() {
   mkdir bin
   for tool in rustup cargo cb; do
     printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$tool" "$PWD" >"bin/$tool"
     chmod +x "bin/$tool"
   done
-  local args slug
-  # CI's flags (ci.yml's challenges job) come second.
-  for args in '' \
-    '--skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight plutus-falcon-512' \
-    '--skip-preflight aiken-lms' '--skip-preflight another-slug'; do
-    : >calls
-    # shellcheck disable=SC2086 # the words of $args are the arguments
-    PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" $args >out 2>&1
-    expect "${args:-no flag}: the judge is built and tested" has calls '^cargo test --locked --release$'
-    for slug in aiken-lms plutus-falcon-512 plutus-ml-dsa-44 plutus-slh-dsa; do
-      if [[ " $args " == *" --skip-preflight $slug "* ]]; then
-        expect "$args: no cb preflight $slug" hasnt calls "^cb preflight $slug"
-        expect "$args: says $slug's is skipped" has out "^=== $slug: cb preflight skipped (--skip-preflight)$"
-      else
-        expect "${args:-no flag}: cb preflight $slug" has calls "^cb preflight $slug --out preflight-out$"
-      fi
-    done
+  : >calls
+  PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" >out 2>&1
+  local slug mode
+  for slug in aiken-lms:rehearsal plutus-falcon-512:manual plutus-ml-dsa-44:manual \
+    mldsa44-verify:ci plutus-slh-dsa:ci; do
+    mode=${slug#*:}
+    slug=${slug%:*}
+    expect "$slug: its judge is checked" has out "^=== $slug: judge$"
+    if [ "$mode" = ci ]; then
+      expect "$slug: cb preflight" has calls "^cb preflight $slug --out preflight-out$"
+    else
+      expect "$slug: no cb preflight" hasnt calls "^cb preflight $slug"
+      expect "$slug: says why" has out "^=== $slug: cb preflight skipped (ci.toml: $mode, "
+    fi
   done
+  # The one that says "rehearsal" is the one CI's rehearsal job preflights (R01).
+  expect "ci.yml runs the rehearsal" has "$ROOT/.github/workflows/ci.yml" '^ *- run: scripts/dev/rehearse\.sh$'
+  expect "R01 preflights its SLUG" has "$ROOT/scripts/dev/rehearse.sh" '^run_job .* "\$CB_BIN" preflight "\$SLUG" '
+}
+
+# ci.toml holds comments and one `preflight = "ci" | "rehearsal" | "manual"`; anything else stops the
+# script before any tool runs, in whatever shard the challenge is. "rehearsal" is refused for a
+# challenge that rehearse.sh does not rehearse: nothing would run its preflight.
+test_check_challenges_refuses_a_bad_ci_toml() {
+  mkdir -p bin repo/scripts/ci repo/scripts/dev repo/challenges/{one,two}/judge
+  cp "$CI/check-challenges.sh" "$CI/lib.sh" repo/scripts/ci/
+  echo 'SLUG=one' >repo/scripts/dev/rehearse.sh
+  touch repo/challenges/one/judge/Cargo.toml repo/challenges/two/judge/Cargo.toml
+  for tool in rustup cargo cb; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$tool" "$PWD" >"bin/$tool"
+    chmod +x "bin/$tool"
+  done
+  local text rc toml=repo/challenges/two/ci.toml
+  # try [args]: runs the script; sets rc.
+  try() {
+    : >calls
+    set +e
+    PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb repo/scripts/ci/check-challenges.sh "$@" >out 2>&1
+    rc=$?
+    set -e
+  }
+  try
+  expect "no ci.toml: passes (got $rc)" test "$rc" = 0
+  expect "no ci.toml: cb preflight" has calls '^cb preflight two '
+  for text in 'preflight = "ci"' $'# why\n\n  preflight="ci" # here' $'preflight = "ci"\r'; do
+    printf '%s\n' "$text" >"$toml"
+    try
+    expect "$text: passes (got $rc)" test "$rc" = 0
+    expect "$text: cb preflight" has calls '^cb preflight two '
+  done
+  printf 'preflight = "manual"' >"$toml" # no newline at the end
+  try
+  expect "manual: passes (got $rc)" test "$rc" = 0
+  expect "manual: no cb preflight" hasnt calls '^cb preflight two '
+  expect "manual: the judge is still tested" test "$(grep -c '^cargo test ' calls)" = 2
+  for text in '' '# preflight = "ci"' 'preflight = "never"' 'preflight = ci' "preflight = 'ci'" 'preflight = "ci" x' \
+    'Preflight = "ci"' 'preflight = ""' $'preflight = "ci"\npreflight = "manual"' \
+    $'preflight = "ci"\nother = 1' $'[ci]\npreflight = "ci"' 'preflight = "rehearsal"'; do
+    printf '%s\n' "$text" >"$toml"
+    try --shard 1/2 # challenge one's leg
+    expect "$text: exit 1 (got $rc)" test "$rc" = 1
+    expect "$text: names the challenge" has out '^::error::two: '
+    expect "$text: nothing ran" test ! -s calls
+  done
+  mv "$toml" moved
+  mkdir "$toml"
+  try
+  expect "a directory: exit 1 (got $rc)" test "$rc" = 1
+  rmdir "$toml"
+  printf 'preflight = "ci"\n' >moved
+  ln -s "$PWD/moved" "$toml"
+  try
+  expect "a symlink: exit 1 (got $rc)" test "$rc" = 1
+  mv "$toml" link
+  printf 'preflight = "rehearsal"\n' >repo/challenges/one/ci.toml
+  try
+  expect "rehearsal, for the rehearsed one: passes (got $rc)" test "$rc" = 0
+  expect "rehearsal: no cb preflight here" hasnt calls '^cb preflight one '
 }
 
 # The legs of `--shard I/N` together check every challenge exactly once (judge and preflight),
-# and --skip-preflight still applies within a leg.
+# and each challenge's ci.toml still applies within a leg.
 test_check_challenges_shards_cover_every_challenge_once() {
   mkdir bin
   for tool in rustup cargo cb; do
     printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$tool" "$PWD" >"bin/$tool"
     chmod +x "bin/$tool"
   done
-  local all n i slug count
+  local all here n i slug count
   all=$(cd "$ROOT/challenges" && for d in */; do printf '%s\n' "${d%/}"; done)
+  here=$(for slug in $all; do
+    grep -Eq '^preflight = "(rehearsal|manual)"$' "$ROOT/challenges/$slug/ci.toml" 2>/dev/null || echo "$slug"
+  done | LC_ALL=C sort)
   for n in 1 2 3 4 5 9; do
     : >tested
     : >preflighted
     for i in $(seq 1 "$n"); do
       : >calls
       PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" \
-        --shard "$i/$n" --skip-preflight plutus-ml-dsa-44 >out 2>&1
+        --shard "$i/$n" >out 2>&1
       expect "$i/$n: says its shard" has out "^check-challenges.sh: [0-9]* challenge(s) passed (shard $i/$n)$"
       sed -n 's/^=== \([a-z0-9-]*\): judge$/\1/p' out >>tested
       sed -n 's/^cb preflight \([a-z0-9-]*\) .*/\1/p' calls >>preflighted
     done
     expect "$n legs: every challenge's judge, once" test "$(LC_ALL=C sort tested)" = "$(printf '%s\n' "$all" | LC_ALL=C sort)"
-    expect "$n legs: every preflight but the skipped one, once" \
-      test "$(LC_ALL=C sort preflighted)" = "$(printf '%s\n' "$all" | grep -vx plutus-ml-dsa-44 | LC_ALL=C sort)"
+    expect "$n legs: every preflight that runs here, once" test "$(LC_ALL=C sort preflighted)" = "$here"
   done
   # Position 0 goes to leg 1; with more legs than challenges, the spare legs check none and pass.
   slug=$(printf '%s\n' "$all" | head -n 1)
