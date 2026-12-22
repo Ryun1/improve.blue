@@ -3150,7 +3150,7 @@ test_check_challenges_shards_cover_every_challenge_once() {
     for i in $(seq 1 "$n"); do
       : >calls
       PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" \
-        --shard "$i/$n" --skip-preflight plutus-ml-dsa-44 >out 2>&1
+        --shard "$i/$n" --skip-preflight plutus-ml-dsa-44 >out 2>&1 || { cat out; return 1; }
       expect "$i/$n: says its shard" has out "^check-challenges.sh: [0-9]* challenge(s) passed (shard $i/$n)$"
       sed -n 's/^=== \([a-z0-9-]*\): judge$/\1/p' out >>tested
       sed -n 's/^cb preflight \([a-z0-9-]*\) .*/\1/p' calls >>preflighted
@@ -3162,12 +3162,12 @@ test_check_challenges_shards_cover_every_challenge_once() {
   # Position 0 goes to leg 1; with more legs than challenges, the spare legs check none and pass.
   slug=$(printf '%s\n' "$all" | head -n 1)
   : >calls
-  PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" --shard 1/9 >out 2>&1
+  PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" --shard 1/9 >out 2>&1 || { cat out; return 1; }
   expect "1/9: the first challenge" has out "^=== $slug: judge$"
   count=$(printf '%s\n' "$all" | wc -l | tr -d ' ')
   if [ "$count" -lt 9 ]; then
     : >calls
-    PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" --shard 9/9 >out 2>&1
+    PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb "$ROOT/scripts/ci/check-challenges.sh" --shard 9/9 >out 2>&1 || { cat out; return 1; }
     expect "9/9: no judge checked" hasnt out '^=== [a-z0-9-]*: judge$'
     expect "9/9: nothing ran" test ! -s calls
     expect "9/9: passes with none" has out '^check-challenges.sh: 0 challenge(s) passed (shard 9/9)$'
