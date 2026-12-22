@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Submission's gate job: gates a PR against main's current tip.
 #
-# Env: BASE_REF PR HEAD_SHA AUTHOR (from the pull_request_target event).
+# Env: BASE_REF PR HEAD_SHA AUTHOR (from the pull_request_target event); CB_RETRIES and
+# CB_RETRY_SLEEP (retry, lib.sh; optional).
 # Working directory: a checkout of main (the tip is the base: pull_request.base.sha goes stale).
 # Outputs: base (main's tip, which the score job checks out), ok, and slug when ok is true.
 # Files: gate.json, and submission/ (the patched tree, as data) when the gate passes.
@@ -19,10 +20,16 @@ need PR "$RE_NUM"
 need HEAD_SHA "$RE_SHA"
 need AUTHOR "$RE_LOGIN"
 
-git fetch -q --no-tags origin "+refs/pull/$PR/head:refs/cb/head"
-got=$(git rev-parse refs/cb/head)
-[ "$got" = "$HEAD_SHA" ] ||
-  die "refs/pull/$PR/head is $got, not the event's head $HEAD_SHA: the PR moved; its newer run decides"
+# GitHub can start this run a few seconds before the PR's ref shows the push, so a ref that is not
+# the event's head is read again (retry, lib.sh) before it means that the PR moved.
+got=''
+fetch_head() {
+  git fetch -q --no-tags origin "+refs/pull/$PR/head:refs/cb/head" || return 1
+  got=$(git rev-parse refs/cb/head) || return 1
+  [ "$got" = "$HEAD_SHA" ]
+}
+retry "refs/pull/$PR/head: reading the event's head" - fetch_head ||
+  die "refs/pull/$PR/head is ${got:-unreadable}, not the event's head $HEAD_SHA: the PR moved; its newer run decides"
 
 base=$(git rev-parse HEAD)
 valid "$base" "$RE_SHA" || die "cannot read main's tip"

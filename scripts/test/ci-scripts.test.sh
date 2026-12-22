@@ -747,6 +747,26 @@ test_gate_refuses_a_head_that_moved() {
   expect "cb never ran" test ! -e fake/cb.log
 }
 
+# GitHub starts the run a moment before refs/pull/N/head shows the push (seen on #184 and #188).
+test_gate_waits_for_a_pr_ref_that_lags() {
+  gate_repo
+  fake_dir
+  printf '{"ok":true,"slug":"toy","errors":[]}\n' >fake/gate-out.json
+  git --git-dir=origin.git update-ref refs/pushed "$PRHEAD"
+  git --git-dir=origin.git update-ref refs/pull/5/head "$PRHEAD~1"
+  # The ref catches up during the first wait.
+  mkdir lagbin
+  cat >lagbin/sleep <<EOF
+#!/usr/bin/env bash
+git --git-dir="$PWD/origin.git" update-ref refs/pull/5/head "$PRHEAD"
+EOF
+  chmod +x lagbin/sleep
+  PATH=$PWD/lagbin:$PATH expect "exit 0" run_gate main "$PRHEAD"
+  expect "it waited once" test "$(grep -c 'trying again' log)" = 1
+  expect "ok=true" has job/outputs.env '^ok=true$'
+  expect "cb gate read the pushed head" has fake/cb.log "^gate .*--head $PRHEAD "
+}
+
 test_gate_refuses_a_forged_slug() {
   gate_repo
   fake_dir
