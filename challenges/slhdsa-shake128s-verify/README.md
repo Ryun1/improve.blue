@@ -10,7 +10,7 @@ code paths in five builds, under Valgrind and, for aarch64, under an emulator,
 and times its native path against the reference's on one core, as the CPU
 time of sandboxed processes.
 
-**Status: draft.** Not open for submissions yet. On the GitHub x86_64 runners
+**Status: open.** On the GitHub x86_64 runners
 the reference's native path takes 570 to 1,150 µs a verify, depending on the
 CPU model, and its portable path 1,190 to 1,990 µs ([SCORING.md](SCORING.md)).
 Tracking issue: Ryun1/improve.blue#74.

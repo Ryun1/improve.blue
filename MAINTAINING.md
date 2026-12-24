@@ -276,9 +276,9 @@ cb changed.
 
 ## More than one challenge
 
-The repository has five challenges: aiken-lms and plutus-slh-dsa, closed
-on 2026-12-21, and the open plutus-falcon-512, plutus-ml-dsa-44 and
-mldsa44-verify (C with x86_64 and
+The repository has seven challenges: aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21, and the open plutus-falcon-512, plutus-ml-dsa-44,
+slhdsa128s-verify, slhdsa-shake128s-verify and mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
 needs Linux x86_64 with seccomp, Valgrind and a CPU with AVX2, POPCNT,
@@ -294,9 +294,8 @@ x86_64, `gcc-13-aarch64-linux-gnu`, `libc6-dev-arm64-cross` and
 ends `unstable`, an infrastructure failure, on some CPU models more than
 others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12).
 plutus-falcon-512 is Falcon-512 in raw UPLC, with plutus-ml-dsa-44's kit.
-Two more are drafts, not yet open: slhdsa128s-verify (SLH-DSA-SHA2-128s in
-C) and slhdsa-shake128s-verify (SLH-DSA-SHAKE-128s), with one judge between
-them: mldsa44-verify's kit at version 2, which adds the x86 SHA-256
+slhdsa128s-verify (SLH-DSA-SHA2-128s in C) and slhdsa-shake128s-verify
+(SLH-DSA-SHAKE-128s) have one judge between them: mldsa44-verify's kit at version 2, which adds the x86 SHA-256
 instructions and a tenth output, `.bin/gcc-soft` (the scored build with
 those instructions in plain C, which Valgrind runs), so its judge needs the
 SHA extensions too. `scripts/test/kit-siblings.test.sh` (in the lint job)

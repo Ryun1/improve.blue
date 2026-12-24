@@ -2,7 +2,7 @@
 slug      = "slhdsa128s-verify"
 family    = "perf"
 direction = "maximise"
-status    = "draft"         # draft | open | closed
+status    = "open"          # draft | open | closed
 # No kit: cb knows only rust and uplc. The C verify kit is judge/ckit/ and judge/c/
 # (judge/ckit/README.md, KIT_VERSION); nothing here depends on cb knowing it.
 # The scored native path needs x86_64 with AVX2, POPCNT, BMI1, BMI2, ADX and SHA, and Linux with
