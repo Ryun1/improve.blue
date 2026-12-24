@@ -1,0 +1,188 @@
+# Why this challenge matters, shown on the public site. The site is
+# public: write to be published.
+
+one_line = "Make the C behind a Plutus SLH-DSA builtin (CIP-0206) faster on one core: SLH-DSA-SHAKE-128s verification, with optional x86_64 and aarch64 assembly, accepting exactly what FIPS 205 accepts."
+
+stakes = "Every signature check Plutus offers today is broken by a large quantum computer. CIP-0206 proposes post-quantum builtins, SLH-DSA among them: the conservative choice, whose security rests on a hash function and nothing else. Each of today's checks is C called from cardano-crypto-class, and these will be too, but that C does not exist in cardano-base yet, and its speed sets the builtin's price. SLH-DSA is also the slower of the two to verify, and what a verify costs depends on the signature, so a fast and predictable one matters more here."
+
+why_this_instance = "One parameter set, SLH-DSA-SHAKE-128s (FIPS 205: n 16, h 63, d 7, h' 9, a 12, k 14, w 16): a 32-byte key and a 7,856-byte signature, the smallest signatures SLH-DSA has. Pure mode, empty context, 32-byte messages (a transaction hash's size), raw FIPS 205 encodings. FIPS 205 defines each set twice, over SHA-2 and over SHAKE; this challenge is the SHAKE one and `slhdsa128s-verify` the SHA-2 one, with the same judge. The score is CPU time on one pinned core of an x86_64 runner, under gcc-13, paired against the reference over 256 fresh verifications, half of them of signatures ground to cost more. It says nothing about the 128f, 192 or 256 sets, pre-hash mode, contexts, or the FFI and Haskell wrapper around the call."
+
+cautions = [
+  "The score is the C alone. The FFI call, the Haskell wrapper and the Plutus benchmark machine are not in it: a record is a proposal to the Plutus maintainers, not a cost.",
+  "A verify's cost depends on the signature, by SLH-DSA's design: about 2,140 hash calls for a random one, at most 3,854. Half of the scored signatures are ground for long chains (about 2,900 calls), and `implied_cpu_units_max` scales the projection to the most an input can ask for.",
+  "The scored path uses AVX2, as the reference does. No Plutus builtin's C uses AVX today, and a node without it would run the portable C, which must stay within 8% of the reference's.",
+
+  "The score is a ratio of CPU times on whatever x86_64 CPU the runner has; µs are shown and never ranked, and a record is compared with a new candidate on one machine in one job.",
+  "implied_cpu_units is a projection: Ed25519's intercept scaled by CPU time over libsodium's Ed25519 verify on the same runner. It is not a costing.",
+  "Valgrind cannot execute the x86 SHA instructions, so it checks a build that has them in plain C, reached through three functions of the frozen header; every other line it checks is the scored code.",
+  "Most of the judge's valid signatures are made cheaply, with random values in the lower layers that a verifier cannot tell from an honest signer's. Four per run are made the ordinary way.",
+  "The baseline has no aarch64 backend. A submission's is run for its answers under an emulator, never ranked.",
+  "Records are not audited: the judge checks a verify's answers on its cases and the rules, not its design.",
+]
+
+sources = [
+  "https://doi.org/10.6028/NIST.FIPS.205",
+  "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0206",
+  "https://github.com/cardano-foundation/CIPs/tree/master/CPS-0027",
+  "https://github.com/pq-code-package/slhdsa-c/tree/4d41884ab277ad7511fdc54123744a565b79b9a1",
+  "https://github.com/IntersectMBO/cardano-base/tree/master/cardano-crypto-class",
+  "https://github.com/usnistgov/ACVP-Server",
+  "https://crates.io/crates/slh-dsa",
+  "https://github.com/Ryun1/improve.blue/issues/74",
+]
+
+# Display fields for the site (docs/site.md, "Display fields in context.toml"). Published:
+# write to be read by anyone.
+
+name = "SLH-DSA (SHAKE) builtin in C"
+title = "A native SLH-DSA-SHAKE-128s verify for Plutus"
+headline = "Make the C behind a hash-based, post-quantum Plutus builtin faster."
+params = "FIPS 205 · SHAKE-128s · 32-byte messages · CPU time"
+plain = [
+  "Smart contracts on Cardano can check signatures with built-in functions written in C. All of today's can be forged by a large enough quantum computer.",
+  "SLH-DSA is the careful option among NIST's quantum-safe signatures: it relies only on a hash function, here SHAKE256. CIP-0206 proposes adding it to Plutus as a built-in function. Someone has to write the C it would call, and the faster that C is, the cheaper every check on chain will be.",
+  "Your job: make the verification faster than the reference on one processor core, without ever accepting a bad signature. It is some 2,500 hashes in chains and trees, many of them independent of each other. Portable C is required as a fallback; on top of it you may write assembly or vector code for x86_64 and Arm.",
+]
+diagram = """
+  public key = seed | root    signature = R | FORS | 7 layers
+
+  H(R, key, message) → which leaves
+        │
+  14 FORS trees ──► 1 value
+        │
+  layer 0: 35 hash chains → leaf → Merkle path ─┐
+  layer 1: 35 hash chains → leaf → Merkle path ◄┘
+    ...                                    (7 layers)
+        ▼
+  accept iff the last value = root"""
+diagram_title = "slh-dsa-verify.txt"
+diagram_caption = "How an SLH-DSA-128s signature is checked. Each layer signs the one below it; the chains, whose lengths depend on the signature, are most of the work."
+rules = [
+  "Change only src/: portable C99, plus intrinsics and .S assembly in src/x86_64/ and src/aarch64/; the header is frozen.",
+  "Only allowlisted instructions: integer AVX2, BMI2, ADX and SHA-256 (through the header's functions) at most on x86_64, integer ARMv8.0 Neon on aarch64, direct branches only.",
+  "Never accept a bad signature: 257 fresh cases on both code paths, five builds, the sanitizers, Valgrind, 2,078 differential cases, and your Arm code under an emulator.",
+  "No branch or memory index on the inputs, except the lengths of the hash chains and the verdict; the portable path at most 8% slower than the reference's.",
+  "Beat the record by 1% in CPU time, paired on the same machine, over 256 fresh signatures.",
+  "Be honest about which AI model helped, or leave it out.",
+]
+links = [
+  { label = "FIPS 205: Stateless Hash-Based Digital Signature Standard", url = "https://doi.org/10.6028/NIST.FIPS.205", note = "The SLH-DSA standard. The verify here is its Algorithm 24 with an empty context." },
+  { label = "CIP-0206: post-quantum signature builtins", url = "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0206", note = "Proposes the builtins; leaves the implementation and cost model to the Plutus maintainers." },
+  { label = "CPS-0027: Approaches to post-quantum signatures", url = "https://github.com/cardano-foundation/CIPs/tree/master/CPS-0027", note = "The Cardano problem statement this challenge works on." },
+  { label = "slhdsa-c", url = "https://github.com/pq-code-package/slhdsa-c", note = "The portable C the baseline and reference are derived from." },
+  { label = "cardano-crypto-class", url = "https://github.com/IntersectMBO/cardano-base/tree/master/cardano-crypto-class", note = "Where a builtin's C lives, beside libsodium's and libsecp256k1's bindings." },
+]
+judge_note = "The judge compiles the tree with the runner's gcc-13 and clang-18, disassembles every object and the linked code against an instruction allowlist, checks every answer on both code paths, under Valgrind and, for the Arm code, under an emulator, and times the native path against the reference on one pinned core, as the CPU time of sandboxed processes that see one case at a time, net of that protocol's cost. It is not the Plutus evaluator: the builtin, its FFI call and its cost model do not exist yet."
+
+[scoring]
+formula = "speedup = reference time ÷ your time per verify, native path, paired in 12 mirrored blocks on one pinned core"
+explain = [
+  "Both builds are timed on the same 256 fresh verifications, each under its own key. Half are of random signatures and half of signatures ground for long hash chains, because a builtin's price has to cover those; a quarter of each are altered by one bit and still cost a full verify.",
+  "A run starts five fresh processes that see one case at a time and may make no system call but the judge's own read and write; its time is the least CPU time per verify the kernel accounted to one of them, less the protocol's per-case cost.",
+  "Reference and candidate alternate in mirrored blocks, each block at one of four code placements, so neither a noisy moment nor lucky code alignment decides; the score is the geometric mean of the 12 block ratios.",
+  "Your portable C path is timed too: more than 8% slower than the reference's is rejected. Before scoring, all 257 verify cases and 2,078 differential cases must pass on both paths.",
+]
+
+[[checks]]
+group = "Valid signatures"
+cases = 16
+catches = "ordinary signatures, made the slow way, and cheap ones that look the same to a verifier"
+
+[[checks]]
+group = "Expensive and cheap signatures"
+cases = 8
+catches = "very long and very short hash chains in every layer"
+
+[[checks]]
+group = "Index limits"
+cases = 8
+catches = "the first and last leaf, and every end of a tree index's range"
+
+[[checks]]
+group = "Partial comparison"
+cases = 128
+catches = "a computed root wrong in exactly one bit, for each of its 128 bits"
+
+[[checks]]
+group = "Wrong mode, layout or key"
+cases = 9
+catches = "a context, pre-hash, raw message, the other hash family, another key or message, exchanged key halves, all zeros or ones"
+
+[[checks]]
+group = "Flipped bits"
+cases = 84
+catches = "one bit changed in each part of a signature, the key and the message"
+
+[[checks]]
+group = "Chain forgeries"
+cases = 4
+catches = "a chain value moved one step along, which anyone can compute without the key"
+
+# What bench measures, named for the site. speedup is the score.
+[[metrics]]
+key = "speedup"
+label = "Speedup vs the reference"
+unit = "×"
+better = "higher"
+note = "CPU time, native path, paired on one core: the reference's time over yours."
+
+[[metrics]]
+key = "us_per_verify"
+label = "CPU time per verify"
+unit = "µs"
+better = "lower"
+note = "Native path, on the runner that scored it; never ranked."
+
+[[metrics]]
+key = "reference_us_per_verify"
+label = "Reference, CPU time per verify"
+unit = "µs"
+better = "lower"
+note = "The reference's native path in the same run."
+
+[[metrics]]
+key = "portable_speedup"
+label = "Portable path vs the reference's"
+unit = "×"
+better = "higher"
+note = "The guard, never ranked: under 1 ÷ 1.08 (about 0.926) rejects."
+
+[[metrics]]
+key = "portable_us_per_verify"
+label = "Portable path, CPU time per verify"
+unit = "µs"
+better = "lower"
+
+[[metrics]]
+key = "reference_portable_us_per_verify"
+label = "Reference portable path, per verify"
+unit = "µs"
+better = "lower"
+
+[[metrics]]
+key = "instr"
+label = "Instructions per verify (native path)"
+unit = "instructions"
+better = "lower"
+note = "Callgrind, mean over the workload; reported, not ranked."
+
+[[metrics]]
+key = "cross_block"
+label = "Timing spread within a layout phase"
+unit = ""
+better = "lower"
+note = "Above 0.02 the run is unstable and judged again."
+
+[[metrics]]
+key = "implied_cpu_units"
+label = "Projected builtin cost"
+unit = "CPU units"
+better = "lower"
+note = "A projection: Ed25519's 53,384,111 units times this verify's CPU time over libsodium's Ed25519 verify on the same runner."
+
+[[metrics]]
+key = "implied_cpu_units_max"
+label = "Projected cost of the worst input"
+unit = "CPU units"
+better = "lower"
+note = "The same, scaled to the most hash calls a signature can ask for."

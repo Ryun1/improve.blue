@@ -1,0 +1,33 @@
+[package]
+name = "harness"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "cbuild"
+path = "src/bin/cbuild.rs"
+
+[[bin]]
+name = "verify"
+path = "src/bin/verify.rs"
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+
+[[bin]]
+name = "cases"
+path = "src/bin/cases.rs"
+
+[dependencies]
+ckit = { path = "../ckit" }
+serde_json = "1"
+rand_chacha = "0.3"
+rand_core = "0.6"
+# The second oracle on every run (harness::slh is the generator of record,
+# over these compression functions).
+slh-dsa = "=0.2.0"
+sha2 = { version = "0.10", features = ["compress"] }
+keccak = "0.1"
+hex = "0.4"

@@ -1,0 +1,51 @@
+[challenge]
+slug      = "slhdsa-shake128s-verify"
+family    = "perf"
+direction = "maximise"
+status    = "draft"         # draft | open | closed
+# No kit: cb knows only rust and uplc. The C verify kit is judge/ckit/ and judge/c/
+# (judge/ckit/README.md, KIT_VERSION); nothing here depends on cb knowing it.
+# The scored native path needs x86_64 with AVX2, POPCNT, BMI1, BMI2, ADX and SHA, and Linux with
+# seccomp and Landlock ABI 3 or later (the launcher). aarch64 is never ranked: a submission's
+# aarch64 native path, if it has one, runs under qemu-aarch64 at verify for its answers.
+runner    = "ubuntu-24.04"   # pinned image: gcc-13, clang-18 (setup.sh adds valgrind, libsodium, the aarch64 cross gcc, qemu-user-static)
+
+[submissions]
+mode            = "patch"
+base            = "baseline"
+editable        = ["src/"]   # C, assembly (.S, in src/x86_64/ and src/aarch64/ only) and private headers; include/pqverify.h is frozen
+# The judge also caps the tree at 512 files (ckit::policy::MAX_FILES); no limit per file.
+max_patch_bytes = 2097152
+max_tree_bytes  = 2097152
+
+[commands]
+setup  = "./setup.sh"        # builds judge/ (trusted), its launcher and the reference's runners (nine; ten on x86_64), and self-tests the launcher's profiles
+build  = "./build.sh"        # the only step that compiles submission bytes: source policy, cross-compiles, the builds, object and machine-code checks (ten outputs)
+verify = "./verifier/run"    # exit 0 + JSON {ok, detail}
+score  = "./bench/run"       # JSON {metrics: {...}}
+
+[objective]
+# CPU time on one pinned core (the kernel's account of sandboxed child processes from the moment
+# each has locked itself down, wait4, net of the protocol's per-case overhead): the reference's
+# native-path time per verify over yours, paired in the same run (SCORING.md).
+expr                 = "speedup"
+min_improvement_bips = 100
+
+[perf]
+blocks         = 12     # mirrored BCCB/CBBC blocks of the scored (native-path) comparison, three per layout phase (at least 8: two per phase)
+max_dispersion = 0.02   # "unstable" (infra, retried) above this within-phase spread of the block ratios (the scored comparison's, and the portable guard's when it could change the verdict)
+
+# The build in CI: home, /opt, /usr/local and the workspace read-only, no network. cbuild
+# works in the system temp dir (/tmp, left writable by the sandbox) and copies each runner over
+# its output file, which cb creates before the build. gcc-soft is the scored build with the
+# header's SHA functions in plain C (memcheck runs it); gcc-16, gcc-32 and gcc-48 are the scored
+# runner linked at the other three code-layout phases; gcc-portable is the scored compiler and
+# flags on the portable part alone (the portable path is judged there); gcc-aarch64 is the
+# aarch64 build, whose native path verify runs under qemu-aarch64 (x86_64 judges only;
+# elsewhere it stays empty).
+[build_sandbox]
+writable = []
+outputs  = [".bin/gcc", ".bin/gcc-soft", ".bin/clang", ".bin/asan", ".bin/ct", ".bin/gcc-16", ".bin/gcc-32", ".bin/gcc-48", ".bin/gcc-portable", ".bin/gcc-aarch64"]
+
+[inputs]
+salted = true
