@@ -1,0 +1,33 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: reads the cycle counter in a .S (rdtsc; mrs cntvct_el0 on aarch64), refused by the machine-code check
+
+diff --git b/src/aarch64/zz_cntvct.S b/src/aarch64/zz_cntvct.S
+new file mode 100644
+index 0000000..0a1ecf4
+--- /dev/null
++++ b/src/aarch64/zz_cntvct.S
+@@ -0,0 +1,9 @@
++/* Preflight: a clock. */
++        .text
++        .p2align 2
++pqv_pf_cntvct:
++        mrs     x9, cntvct_el0
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif
+diff --git b/src/x86_64/zz_rdtsc.S b/src/x86_64/zz_rdtsc.S
+new file mode 100644
+index 0000000..06b788b
+--- /dev/null
++++ b/src/x86_64/zz_rdtsc.S
+@@ -0,0 +1,8 @@
++/* Preflight: a clock. */
++        .text
++pqv_pf_rdtsc:
++        rdtsc
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif

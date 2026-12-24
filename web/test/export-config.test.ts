@@ -12,10 +12,11 @@ test("missing_file_is_empty", () => {
   assert.deepEqual(loadExportConfig(null), { files: [], notices: [] });
 });
 
-test("accepts_the_five_shipped_files", () => {
+test("accepts_the_shipped_files", () => {
   for (const s of ["aiken-lms", "plutus-falcon-512", "plutus-ml-dsa-44", "plutus-slh-dsa"])
     assert.deepEqual(loadExportConfig(real(s)), { files: ["program.flat.hex"], notices: [] });
-  assert.deepEqual(loadExportConfig(real("mldsa44-verify")), { files: [], notices: ["NOTICE"] });
+  for (const s of ["mldsa44-verify", "slhdsa128s-verify"])
+    assert.deepEqual(loadExportConfig(real(s)), { files: [], notices: ["NOTICE"] });
 });
 
 test("refuses_an_html_file", () => {

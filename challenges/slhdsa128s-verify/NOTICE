@@ -1,0 +1,32 @@
+slhdsa128s-verify
+Licensed under the Apache License, Version 2.0 (the repository's LICENSE),
+except as stated below.
+
+baseline/src/ and reference/src/
+  Derived from slhdsa-c, https://github.com/pq-code-package/slhdsa-c, commit
+  4d41884ab277ad7511fdc54123744a565b79b9a1.
+  Copyright (c) The slhdsa-c project authors.
+  Licensed under Apache-2.0 OR ISC OR MIT, and so is this derived code; each
+  file has an SPDX-License-Identifier. Changed: rewritten for
+  SLH-DSA-SHA2-128s verification of a 32-byte message only, with the
+  addresses, chains, FORS and Merkle code restructured, node order chosen
+  with masks, and the x86_64 code (sha256_ni.h, verify.c) written for this
+  challenge. Files it is the source of: src/slhdsa/. New here:
+  src/pqverify.c and src/x86_64/.
+
+judge/ckit/, judge/c/
+  The C verify kit of challenges/mldsa44-verify (this repository), extended.
+  Apache-2.0.
+
+judge/harness/
+  Written for this challenge. Apache-2.0. The Rust crates it uses
+  (RustCrypto's slh-dsa, sha2 and keccak among them) are fetched by cargo
+  under their own licences (judge/Cargo.lock).
+
+vectors/
+  NIST's ACVP server's SLH-DSA sigVer cases (usnistgov/ACVP-Server,
+  gen-val/json-files/SLH-DSA-sigVer-FIPS205/internalProjection.json).
+  Modified: trimmed by vectors/extract.py, which with vectors/SOURCE.md
+  records the change, the provenance and the checksums. NIST-developed
+  software is not subject to copyright protection within the United States;
+  NIST provides it "as is" and asks that changed copies say so.

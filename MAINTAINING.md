@@ -122,7 +122,7 @@ reference it runs) decides scores. A change:
   run (dispatch it) judges it with the new judge.
 
 Run `scripts/ci/check-challenges.sh` before the pull request (CI's
-challenges job runs it in five legs, `--shard 1/5` to `--shard 5/5`, each
+challenges job runs it in six legs, `--shard 1/6` to `--shard 6/6`, each
 with `--skip-preflight aiken-lms --skip-preflight plutus-ml-dsa-44
 --skip-preflight plutus-falcon-512`: the rehearsal's R01 runs aiken-lms's
 `cb preflight` in the same CI run, and plutus-ml-dsa-44's and
@@ -294,6 +294,13 @@ x86_64, `gcc-13-aarch64-linux-gnu`, `libc6-dev-arm64-cross` and
 ends `unstable`, an infrastructure failure, on some CPU models more than
 others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12).
 plutus-falcon-512 is Falcon-512 in raw UPLC, with plutus-ml-dsa-44's kit.
+A sixth, slhdsa128s-verify (SLH-DSA-SHA2-128s in C), is a draft, not yet
+open: mldsa44-verify's kit at version 2, which adds the x86 SHA-256
+instructions and a tenth output, `.bin/gcc-soft` (the scored build with
+those instructions in plain C, which Valgrind runs), so its judge needs the
+SHA extensions too. slhdsa-shake128s-verify is planned beside it with the
+same judge; `scripts/test/kit-siblings.test.sh` (in the lint job) keeps the
+two copies of `judge/` the same, so change both or neither.
 Every workflow takes the slug from the pull request or the dispatch. What
 is shared, or still written for one challenge:
 
@@ -306,12 +313,12 @@ is shared, or still written for one challenge:
   touches only its own `results.jsonl` and is rebuilt on the `main` it
   fetched, so neither is lost. A baseline record (`-f baseline=<slug>`)
   shares that challenge's group.
-- CI's challenges job checks every challenge's judge in five legs side by
-  side (`scripts/ci/check-challenges.sh --shard I/5 --skip-preflight
+- CI's challenges job checks every challenge's judge in six legs side by
+  side (`scripts/ci/check-challenges.sh --shard I/6 --skip-preflight
   aiken-lms --skip-preflight plutus-ml-dsa-44 --skip-preflight
-  plutus-falcon-512`, I = 1 to 5). Leg I takes the challenges at positions
-  I-1, I+4, ... of `challenges/*/`, so a new challenge always lands in some
-  leg; with five challenges each leg has one, and the job takes as long as
+  plutus-falcon-512`, I = 1 to 6). Leg I takes the challenges at positions
+  I-1, I+5, ... of `challenges/*/`, so a new challenge always lands in some
+  leg; with six challenges each leg has one, and the job takes as long as
   the slowest judge (about 17 minutes on 2026-12-11; plutus-falcon-512's leg
   is estimated at about 20), not all of them in a
   row. With three legs, mldsa44-verify's arrival put aiken-lms and

@@ -1,0 +1,17 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: broken: the leaf index loses its top bit (8 bits of 9): wrong for half of all signatures
+
+diff --git a/src/slhdsa/verify.h b/src/slhdsa/verify.h
+index 712597d..d8f2cb8 100644
+--- a/src/slhdsa/verify.h
++++ b/src/slhdsa/verify.h
+@@ -73,7 +73,7 @@ static int slh_verify_msg32(const uint8_t *pk, const uint8_t *msg, const uint8_t
+     tree = (tree << 8) | digest[i];
+   }
+   tree &= ((uint64_t)1 << 54) - 1;
+-  leaf = (((uint32_t)digest[28] << 8) | digest[29]) & 511;
++  leaf = (((uint32_t)digest[28] << 8) | digest[29]) & 255;
+ 
+   slh_adrs_tree(&a, 0, tree);
+   slh_adrs_type(&a, SLH_FORS_TREE, leaf, 0, 0);
