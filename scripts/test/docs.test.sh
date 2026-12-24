@@ -24,7 +24,7 @@
 #             coding agent, never into a shell, so not checked as shell. Indented (4-space) code
 #             is refused there: write it fenced, or as inline code. A text block holds no line
 #             starting `cb ` or `scripts/`, except README.md's agent prompt.
-#             Each challenge is join-style or guard-style. README_SLUG (aiken-lms, the challenge
+#             Each challenge is join-style or guard-style. README_SLUG (plutus-ml-dsa-44, the challenge
 #             README.md's entry blocks are for) is join-style, and so is any other challenge whose
 #             SUBMITTING.md has an sh-block line starting `scripts/join.sh <slug>`. For a
 #             join-style challenge, its SUBMITTING.md and PROMPT.md (and README.md, for
@@ -68,7 +68,7 @@ fi
 
 REPO_DOCS="README.md AGENT.md CONTRIBUTING.md SECURITY.md MAINTAINING.md .github/pull_request_template.md .github/ISSUE_TEMPLATE/judge-bug.md .github/ISSUE_TEMPLATE/question.md .github/ISSUE_TEMPLATE/config.yml"
 # README.md's entry blocks (the agent prompt, "By hand") are this challenge's.
-README_SLUG=aiken-lms
+README_SLUG=plutus-ml-dsa-44
 # Every challenge, from its challenge.toml.
 SLUGS=''
 for d in challenges/*/challenge.toml; do
@@ -625,9 +625,11 @@ sort -u "$T/wf-words" -o "$T/wf-words"
 nw=0
 while IFS= read -r w; do
   nw=$((nw + 1))
-  if printf '%s\n' "$names" | grep -Fxq -- "$w"; then
+  # Here-strings: grep -q leaves at the first match, and a printf still writing would then fail the
+  # pipe (pipefail).
+  if grep -Fxq -- "$w" <<<"$names"; then
     ok "facts: the $w workflow exists"
-  elif printf '%s\n' "$names" | grep -Fxiq -- "$w"; then
+  elif grep -Fxiq -- "$w" <<<"$names"; then
     fail "facts: the docs write the '$w' workflow; its name is $(printf '%s\n' "$names" | grep -Fxi -- "$w")"
   else
     lw=$(printf '%s' "$w" | tr 'A-Z' 'a-z')

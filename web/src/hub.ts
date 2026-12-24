@@ -10,7 +10,9 @@ import { aAttrs, concat, el, Href, Repo, text, untrusted, untrustedPlain, type H
 import { menuItems, page } from "./layout.ts";
 import { arr, finite, get, type Json } from "./json.ts";
 import { recordIsBaseline, utc, utcIso } from "./num.ts";
-import type { Page } from "./site.ts";
+import type { Closings } from "./closing.ts";
+import type { Rounds } from "./rounds.ts";
+import type { Exports, Page, Patches } from "./site.ts";
 import { rustFixed } from "./rustfmt.ts";
 import { rustTrim } from "./text.ts";
 
@@ -117,25 +119,27 @@ function welcome(open: Json[], cfg: SiteConfig): Html {
 
 /** The Aero hub's `<main>`: the Welcome window, then the Challenges window with a card per
  * challenge. */
-function hubAero(data: Json, cfg: SiteConfig): Html {
+function hubAero(data: Json, cfg: SiteConfig, closed: ReadonlySet<string>): Html {
   const challenges = arr(get(data, "challenges"));
   const upcoming = arr(get(data, "upcoming"));
   const main = window("welcome", "Welcome", "home", welcome(openOf(challenges), cfg));
   // A private repository is never linked.
   const repo = cfg.repo !== null && cfg.publicRepo ? Repo.parse(cfg.repo) : null;
   const propose = repo !== null ? Href.propose(repo) : null;
-  return concat([main, window("challenges", "Challenges", "folder", cards(challenges, upcoming, propose))]);
+  return concat([main, window("challenges", "Challenges", "folder", cards(challenges, upcoming, propose, closed))]);
 }
 
-/** The hub's `<main>` content from `challenges.json`'s data. */
-export function hub(data: Json, cfg: SiteConfig): Html {
+/** The hub's `<main>` content from `challenges.json`'s data; `closed` as in `cards`. */
+export function hub(data: Json, cfg: SiteConfig, closed: ReadonlySet<string> = new Set()): Html {
   if (cfg.theme !== "aero") throw new Error(`web: theme ${JSON.stringify(cfg.theme)} is not supported by web/ (cb renders it)`);
-  return hubAero(data, cfg);
+  return hubAero(data, cfg, closed);
 }
 
 /** The hub, `index.html`. */
-export function hubPage(data: Json, cfg: SiteConfig, _base: string): Page[] {
-  const main = hub(data, cfg);
+export function hubPage(
+  data: Json, cfg: SiteConfig, _base: string, _patches: Patches = [], _exports: Exports = new Map(), _rounds: Rounds = new Map(), closings: Closings = new Map(),
+): Page[] {
+  const main = hub(data, cfg, new Set(closings.keys()));
   const alternates: [("json" | "markdown"), Href][] = [];
   const j = Href.internal("challenges.json", 0);
   if (j !== null) alternates.push(["json", j]);

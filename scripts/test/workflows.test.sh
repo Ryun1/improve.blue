@@ -24,7 +24,7 @@
 #     appear only in comment.yml job comment and accept.yml job record, and only with `ref: main`;
 #     those two deploy-key jobs have exactly one checkout step.
 # W6  triggers: the key is literally `on`; every trigger is one of the six policy events; the file is
-#     one of the six in FILES and its `name` and whole parsed `on:` value (events, types, branches,
+#     one of the seven in FILES and its `name` and whole parsed `on:` value (events, types, branches,
 #     paths, workflows, crons, dispatch inputs) equal its row exactly (so names are unique, and the
 #     privileged jobs below run only on their file's triggers).
 # W7  `environment: results` only in comment.yml/comment and accept.yml/record (and `github-pages`
@@ -131,6 +131,9 @@ FILES = {
     'workflow_dispatch' => nil
   }],
   'preflight.yml' => ['Preflight', {
+    'workflow_dispatch' => { 'inputs' => { 'slug' => { 'description' => 'challenges/<slug>', 'required' => true } } }
+  }],
+  'judges.yml' => ['Judges', {
     'workflow_dispatch' => { 'inputs' => { 'slug' => { 'description' => 'challenges/<slug>', 'required' => true } } }
   }],
   'ci.yml' => ['CI', {

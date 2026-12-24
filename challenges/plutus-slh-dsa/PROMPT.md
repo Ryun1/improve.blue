@@ -1,5 +1,9 @@
 # Task: a cheaper Plutus V3 program for plutus-slh-dsa
 
+> **Closed.** This challenge stopped taking submissions on 21 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/plutus-slh-dsa/index.html>.
+
 You are improving one Plutus V3 program. Your goal is to maximise
 `fee_ratio`: the mainnet fee of running the reference program over a
 workload, divided by the fee of running yours, while your program stays

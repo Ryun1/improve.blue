@@ -10,7 +10,8 @@
 // `#why`, `#targets` and `#data` are only used by cb's research page.
 //
 // `#rounds`, "Earlier rounds", is web/'s own (cb has no rounds): each round read from the
-// challenge's `history/` (web/rounds.ts), with who took part and its records.
+// challenge's `history/` (web/rounds.ts), with who took part and its records. So are `#results`
+// and `#next` of a closed challenge with a `closing.toml` (web/closing.ts).
 import { mesh, seed, term } from "./art.ts";
 import { limitRows, login } from "./brief.ts";
 import { recordChart, summary } from "./chart.ts";
@@ -25,6 +26,7 @@ import { menuItems, page } from "./layout.ts";
 import { arr, asU64, finite, get, set, strOf, type Json } from "./json.ts";
 import * as num from "./num.ts";
 import * as prompt from "./prompt.ts";
+import type { Closing, Closings } from "./closing.ts";
 import { patchPath, type Round, type Rounds } from "./rounds.ts";
 import { rustFixed } from "./rustfmt.ts";
 import { isSlug, pageSlugs } from "./slugs.ts";
@@ -103,7 +105,7 @@ function count(n: number, one: string, many: string): string {
 
 /** `#hero`: the state and the parameters, the headline (the page's one `<h1>`), the plain
  * paragraphs and two buttons; beside them the board; under both, the progress chart. */
-function hero(c: Json, generatedAt: string): Html {
+function hero(c: Json, generatedAt: string, closing: Closing | null): Html {
   const state = strOf(get(c, "state"));
   const copy: Html[] = [
     el("p", [["class", "crumb"]], concat([a(Href.internal("index.html", DEPTH), text("Challenges")), text(" / "), untrustedPlain(title(c))])),
@@ -122,10 +124,13 @@ function hero(c: Json, generatedAt: string): Html {
     if (s !== null) copy.push(el("p", [], untrustedPlain(s)));
   }
   for (const p of plain) copy.push(el("p", [], untrustedPlain(p)));
-  const [target, label] = state === "closed" ? ["records", "See the records"] : ["enter", "Enter this challenge →"];
+  const [target, label] =
+    closing !== null ? ["results", "See the results"] : state === "closed" ? ["records", "See the records"] : ["enter", "Enter this challenge →"];
   const buttons = concat([
     aAttrs(Href.fragment(target), [["class", "button"]], text(label)),
-    aAttrs(Href.internal("how/index.html", DEPTH), [["class", "button outline"]], text("How it works")),
+    closing !== null
+      ? aAttrs(Href.fragment("next"), [["class", "button outline"]], text("Pick up the work"))
+      : aAttrs(Href.internal("how/index.html", DEPTH), [["class", "button outline"]], text("How it works")),
   ]);
   copy.push(el("p", [["class", "buttons"]], buttons));
   const parts: Html[] = [el("div", [], concat(copy))];
@@ -719,19 +724,104 @@ function enterSection(c: Json, cfg: SiteConfig): Html {
   return section("enter", "Enter", patchEnter(c, cfg, p, lines));
 }
 
+/** `5 December 2026`, from an ISO date or time; null when it is not one. */
+function day(iso: string): string | null {
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso);
+  const month = m === null ? undefined : MONTHS[Number(m[2]) - 1];
+  return m === null || month === undefined ? null : `${Number(m[3])} ${month} ${m[1]}`;
+}
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The limit of budget row `key` (`mem_max`, `cpu_max`), when the challenge gives one. */
+function budgetLimit(c: Json, key: string): number | null {
+  const l = finite(get(arr(get(c, "budget")).find((r) => get(r, "key") === key) ?? null, "limit"));
+  return l !== null && l > 0 ? l : null;
+}
+
+const DEMO_COLS = ["Transaction", "Share of the limits", "Size", "Fee", "Link"];
+
+/** `#results` of a closed challenge: what came of it, when it ran and why it closed, then its
+ * demo on the preview testnet, each transaction linked. It says so when the demo ran a program
+ * that is not the final record. */
+function resultsSection(c: Json, cl: Closing, repo: Repo | null): Html {
+  const d = cl.demo;
+  const body: Html[] = [el("p", [], untrustedPlain(cl.result))];
+  const entries = new Set(arr(get(c, "attempts")).map((r) => get(r, "submission")).filter((s) => typeof s === "string" && s !== "baseline"));
+  const to = day(cl.closed)!;
+  const start = day(strOf(get(c, "baseline", "at")));
+  // "5 December to 21 December 2026": the year once when it is the same.
+  const from = start !== null && start.slice(-5) === to.slice(-5) ? start.slice(0, -5) : start;
+  const ran = `${from === null ? "It closed on" : `It ran from ${from} to`} ${to}: ${count(people(c), "person", "people")}, ${count(entries.size, "entry", "entries")}, ${count(records(c).length, "record", "records")}.`;
+  body.push(el("p", [], concat([text(`${ran} `), untrustedPlain(cl.why)])));
+
+  body.push(el("h3", [], text("Tried on a real network")), el("p", [], untrustedPlain(d.summary)));
+  const final = get(c, "record", "submission");
+  if (final !== d.ran) {
+    body.push(el("p", [["class", "note"]], concat([
+      text("The demo ran "), el("code", [], text(d.ran)), text(", an earlier record. The final record came later and hasn't been run on the testnet."),
+    ])));
+  }
+  const mem = budgetLimit(c, "mem_max");
+  const cpu = budgetLimit(c, "cpu_max");
+  const rows = d.txs.map((t) => {
+    const parts: string[] = [];
+    if (cpu !== null) parts.push(`${share(t.cpu, cpu)} of compute`);
+    if (mem !== null) parts.push(`${share(t.mem, mem)} of memory`);
+    return stackRow([], concat([
+      stackRowHead(untrustedPlain(t.label)),
+      stackCell("Share of the limits", "", text(parts.length === 0 ? "–" : parts.join(", "))),
+      stackCell("Size", "", text(num.bytesText(t.bytes))),
+      stackCell("Fee", "", text(`${rustFixed(t.fee / 1e6, 3)} tADA`)),
+      stackCell("Link", "", a(Href.external(`https://preview.cardanoscan.io/transaction/${t.hash}`), text(`${t.hash.slice(0, 8)}…`))),
+    ]));
+  });
+  body.push(stackTable("records", caption(text("Transactions that ran the verifier"), false), concat(DEMO_COLS.map((h) => stackCol(text(h)))), concat(rows)));
+  body.push(el("p", [["class", "note"]], text(
+    "The fee is the whole transaction's, in test ada: running the check, the contract around it, and the transaction's own size. The shares are of what each transaction reserved, which includes a safety margin.",
+  )));
+  body.push(el("p", [], concat([
+    text(`${d.confirmed} transactions were confirmed in all. ${d.refused} tampered ones were refused before they were sent: `), untrustedPlain(d.refusedWords), text("."),
+  ])));
+  const h = repo === null ? null : Href.blob(repo, `outcomes/${strOf(get(c, "slug"))}/README.md`);
+  if (h !== null) body.push(el("p", [["class", "enter-links"]], a(h, text("The full write-up, with every transaction"))));
+  return section("results", "Results", concat(body));
+}
+
+/** `#next` of a closed challenge: how to start from its final program, and what is left to try. */
+function nextSection(c: Json, cl: Closing, exported: boolean): Html {
+  const items = cl.next.map((n) => {
+    const link = n.link === null ? EMPTY : el("p", [], a(Href.external(n.link.url), untrustedPlain(n.link.label)));
+    return concat([el("h3", [], untrustedPlain(n.title)), el("p", [], untrustedPlain(n.text)), link]);
+  });
+  const lead: Html[] = [text("This challenge is closed to new submissions, but the work is open: everything here is under the Apache-2.0 licence, yours to use and build on.")];
+  if (exported) lead.push(text(" The final program is under "), a(Href.fragment("record-export"), text("Get the record")), text("."));
+  const others = concat([text("Want to compete instead? "), a(Href.internal("join/index.html", DEPTH), text("See the open challenges")), text(".")]);
+  return section("next", "Pick up the work", concat([el("p", [], concat(lead)), ...items, el("p", [["class", "enter-links"]], others)]));
+}
+
 /** The `<main>` of a challenge's page, in order: `#hero` (holding `#stands` and `#progress`),
  * `#records`, `#rounds` (only with earlier rounds), `#budget`, `#record-export` (only with a
- * `record.json`), `#enter` and `#about`. */
+ * `record.json`), `#enter` and `#about`. A closed challenge with a `closing` has `#results`,
+ * `#next` and `#record-export` right after the hero, and no `#enter`. */
 export function challengePage(
-  c: Json, _data: Json, cfg: SiteConfig, generatedAt: string, baseUrl: string, rec: RecordExport | null = null, rounds: Round[] = [],
+  c: Json, _data: Json, cfg: SiteConfig, generatedAt: string, baseUrl: string, rec: RecordExport | null = null, rounds: Round[] = [], closing: Closing | null = null,
 ): Html {
-  const main = [hero(c, generatedAt), recordsSection(c, cfg)];
+  const slug = strOf(get(c, "slug"));
+  const exported = rec !== null && isSlug(slug) ? recordExportSection(slug, baseUrl, rec) : null;
+  const main = [hero(c, generatedAt, closing)];
+  if (closing !== null) {
+    const repo = publicRepo(cfg);
+    main.push(resultsSection(c, closing, repo === null ? null : repo[0]), nextSection(c, closing, exported !== null));
+    if (exported !== null) main.push(exported);
+  }
+  main.push(recordsSection(c, cfg));
   if (rounds.length > 0) main.push(roundsSection(rounds, cfg));
   const b = budgetSection(c);
   if (b !== null) main.push(b);
-  const slug = strOf(get(c, "slug"));
-  if (rec !== null && isSlug(slug)) main.push(recordExportSection(slug, baseUrl, rec));
-  main.push(enterSection(c, cfg));
+  if (closing === null) {
+    if (exported !== null) main.push(exported);
+    main.push(enterSection(c, cfg));
+  }
   const ab = aboutSection(c);
   if (ab !== null) main.push(ab);
   return concat(main);
@@ -748,6 +838,7 @@ function titleOf(c: Json): string {
  * exactly those, and a `page` anywhere else would write outside what it owns. */
 export function challengePages(
   data: Json, cfg: SiteConfig, base: string, _patches: Patches = [], exports: Exports = new Map(), rounds: Rounds = new Map(),
+  closings: Closings = new Map(),
 ): Page[] {
   const out: Page[] = [];
   const generatedAt = strOf(get(data, "generated_at"));
@@ -763,7 +854,7 @@ export function challengePages(
     const agent = get(c, "agent");
     const ah = typeof agent === "string" ? Href.internal(agent, 1) : null;
     if (ah !== null) alternates.push(["markdown", ah]);
-    const main = challengePage(c, data, cfg, generatedAt, base, exports.get(slug) ?? null, rounds.get(slug) ?? []);
+    const main = challengePage(c, data, cfg, generatedAt, base, exports.get(slug) ?? null, rounds.get(slug) ?? [], closings.get(slug) ?? null);
     const body = page(
       {
         cfg,

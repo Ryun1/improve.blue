@@ -41,8 +41,9 @@ if [ "$(uname -s)" = Linux ]; then
 fi
 
 # The phase timeline, on stderr only (never in score.json): `cb score` prints nothing until it is
-# done, so the log alone cannot say where a job's minutes went (installing packages, the judge's
-# build, a C submission's build, verify, bench, the record's bench). Every 5 s, the set of the judge's processes running is sampled from ps, and
+# done, so the log alone cannot say where a job's minutes went (fetching the prebuilt
+# judge, installing packages, the judge's build, a C submission's build, verify, bench, the
+# record's bench). Every 5 s, the set of the judge's processes running is sampled from ps, and
 # a line `score.sh: +<secs>s <names>` is printed whenever that set changes, and `+<secs>s done`
 # when scoring ends. It reads process names only, and stops with the script.
 timeline_start=$SECONDS
@@ -50,7 +51,7 @@ timeline() {
   local start=$timeline_start last='' now
   while sleep 5; do
     now=$(ps -e -o comm= 2>/dev/null | sed 's#.*/##' |
-      grep -xE 'setup\.sh|build\.sh|apt-get|dpkg|rustup|cargo|rustc|cc|cc1|gcc|gcc-[0-9]+|clang|clang-[0-9]+|ld|valgrind.*|memcheck.*|verify|bench|uplc-judge|wrapper-cases|cases' |
+      grep -xE 'curl|setup\.sh|build\.sh|apt-get|dpkg|rustup|cargo|rustc|cc|cc1|gcc|gcc-[0-9]+|clang|clang-[0-9]+|ld|valgrind.*|memcheck.*|verify|bench|uplc-judge|wrapper-cases|cases' |
       LC_ALL=C sort -u | tr '\n' ' ') || now=''
     if [ "$now" != "$last" ]; then
       printf 'score.sh: +%ss %s\n' "$((SECONDS - start))" "${now:-(no judge process)}" >&2
@@ -75,6 +76,7 @@ score() {
 }
 timeline &
 timeline_pid=$!
+"$here/get-judge.sh" "$slug" # the pinned prebuilt judge, if there is one; else setup.sh builds
 score
 if [ "$mode" != pr ] && [ -f score.json ] && [ "$(jq -r '.status' score.json)" = infra_failed ]; then
   warn "infra_failed; scoring once more from scratch"
