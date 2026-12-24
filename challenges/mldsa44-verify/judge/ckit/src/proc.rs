@@ -9,9 +9,13 @@
 //!   compiler variable such as `CPATH` or `GCC_EXEC_PREFIX`, reaches a tool
 //!   or a run of the tree's code;
 //! - its own process group, killed whole when the command ends or meets its
-//!   time limit (no grandchild, such as gcc's cc1, as or ld, outlives it or
-//!   holds its pipes), and on Linux the parent-death signal (it does not
-//!   outlive the judge);
+//!   time limit (no grandchild, such as gcc's cc1, as or ld, then outlives it
+//!   or holds its pipes), and on Linux the parent-death signal (it does not
+//!   outlive the judge). That signal reaches the command alone, not what it
+//!   started: when the judge itself ends while a command runs (a judge bug
+//!   that panics on one of [`crate::par`]'s threads, say, while the others'
+//!   compilers run), a gcc driver is killed but its cc1, as or ld may run on
+//!   until it is done;
 //! - hard resource limits ([`Limits`]): a file size and, on Linux unless the
 //!   caller says otherwise, an address space;
 //! - at most [`OUTPUT_CAP`] bytes of each of stdout and stderr captured: a

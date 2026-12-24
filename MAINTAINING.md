@@ -104,7 +104,9 @@ Everything under `challenges/<slug>/judge/` (and the verifier, bench and
 reference it runs) decides scores. A change:
 
 - changes the judge's cache key (a hash of the judge's files), so every
-  runner and every participant rebuilds the judge once;
+  participant rebuilds the judge once, and every scoring job builds it from
+  source until `judges.pin` pins a judge with the new key: publish one after
+  the merge ("Prebuilt judges", below);
 - applies from the next run on: every Submission and Accept run uses
   `main`'s judge, including runs for pull requests opened before;
 - leaves the values already in `results.jsonl` as they were measured. A
@@ -133,6 +135,62 @@ change to the judge, before relying on it: no pull request runs their
 Never change `challenges/<slug>/baseline/`: every landed patch applies to
 it, and `cb work --from`, `cb score --against-record` and the landing gate
 rebuild trees from it.
+
+## Prebuilt judges
+
+Every scoring job starts on an empty runner. `judges.pin` names, for a
+challenge, a judge that was built beforehand: its source key and the sha256
+of its archive, an asset of this repository's release `judge-<slug>-<key>`.
+`scripts/ci/get-judge.sh` downloads it, checks the sha256 and puts it in the
+judge's cache, and `setup.sh` then installs it instead of building (about a
+minute less per job).
+
+The pin only saves time. `setup.sh` computes the key from the sources it
+finds, so a stale pin (the judge has changed since) is ignored, and a
+missing pin, a failed download, an archive with another sha256 or a CPU that
+might not run it is a warning at most; in each case the job builds the judge
+from source, as it would with no pin. What the pin does decide is which
+bytes judge: review a `judges.pin` diff as a change to the judge.
+
+A judge takes two things from the machine that builds it, and its key names
+neither; one that cannot run where it is installed fails there, with no
+fall-back to a build:
+
+- the image's C library. So the Judges workflow must stay on the image that
+  Submission and Accept score on, `ubuntu-24.04`;
+- the CPU. blst, which the Plutus judges link, is compiled for ADX alone
+  when the build machine has it. So `get-judge.sh` leaves the pinned judge
+  out on a CPU without ADX or BMI2, and that job builds its own.
+
+After a change to a judge is merged:
+
+1. Build it from `main`: `gh workflow run judges.yml -f slug=<slug>`.
+2. When the run has succeeded, publish and pin what it built, on a new branch
+   from an up-to-date `main` (the script edits that checkout's `judges.pin`):
+   `scripts/dev/publish-judge.sh <slug> <run id>`. It checks that the run is
+   a successful dispatch of `judges.yml` on `main` and that a scoring job
+   would accept the archive, creates the release with your `gh` login, and
+   only then rewrites the challenge's line in `judges.pin`. If the release
+   exists already it stops and changes nothing. If it made the release but
+   could not write `judges.pin`, it prints the line to add by hand. If the
+   release exists but its line was lost (a discarded branch, say), do not
+   delete it: check that the sha256 in the release's notes is the one in the
+   run's log, and add `<slug> <key> <sha256>` by hand.
+3. Open a pull request with the `judges.pin` diff. Its sha256 must be the one
+   the run's log prints.
+
+When the scoring image changes, remove every pin in the same pull request,
+and publish again after the merge. A Plutus judge rebuilt for the new image
+has the same key, so its release's name is taken: once no pin names it,
+delete the old release and its tag first, with
+`gh release delete judge-<slug>-<key> --cleanup-tag`.
+
+mldsa44-verify's key also covers the versions of gcc, clang, the linker and
+libsodium, so it moves when GitHub updates the runner image, with no change
+here: when its score jobs' logs show `cargo` again, publish a new one.
+
+Never put a judge in `actions/cache`: any job that can write that cache
+could replace the judge.
 
 ## Bumping cb
 
@@ -177,6 +235,32 @@ People page counts its entries and records. `web/` reads `history/` itself
 with a `web: warning:` line in the Site run's log, and the rest of the site
 is built. Run `node --test "web/test/*.test.*"`, which loads the real rounds.
 
+## Closing a challenge
+
+A closed challenge takes no submissions; its judge, results and record
+downloads stay. In one pull request:
+
+1. Check nothing is waiting: `cb pending <slug>` prints no `pending` and no
+   `stuck` ids, and no submission for it is open.
+2. Set `status = "closed"` in its `challenge.toml`.
+3. Write `challenges/<slug>/closing.toml`: the date, the result, why it
+   closed, the demo and what is left to try
+   (`challenges/aiken-lms/closing.toml` is an example;
+   `web/src/closing.ts` checks it). It needs the challenge's demo in
+   `outcomes/<slug>/`: each `[[tx]]` names a confirmed step of its
+   `results/preview.json`, and the page takes the numbers from there. When
+   the demo ran an earlier record (`ran`), the page says so.
+4. Say so in the challenge's `README.md`, `PROMPT.md`, `SUBMITTING.md` and
+   `context.toml` (`plain`), and in the root README's table. If the README's
+   entry steps are for it, move them to an open challenge, with
+   `README_SLUG` in `scripts/test/docs.test.sh`.
+
+The page then opens with "Results" and "Pick up the work", and the home page
+lists the challenge after the open ones. A `closing.toml` that does not check
+is left out with a `web: warning:` line in the Site run's log, and the page
+is the plain closed one. To reopen a challenge, set `status = "open"`: the
+file is not read until it closes again.
+
 ## The site
 
 The pages of improve.blue are built by `web/`, not by cb. `scripts/ci/site.sh`
@@ -192,8 +276,9 @@ cb changed.
 
 ## More than one challenge
 
-The repository has five open challenges: aiken-lms, plutus-falcon-512,
-plutus-ml-dsa-44, plutus-slh-dsa and mldsa44-verify (C with x86_64 and
+The repository has five challenges: aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21, and the open plutus-falcon-512, plutus-ml-dsa-44 and
+mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
 needs Linux x86_64 with seccomp, Valgrind and a CPU with AVX2, POPCNT,
@@ -308,7 +393,7 @@ is shared, or still written for one challenge:
   `SUBMITTING.md` and `PROMPT.md`, and `RULES.md`, `SCORING.md` and
   `SAFETY.md` where a challenge has them (aiken-lms must). The README's
   entry lines (`scripts/join.sh`, `cb score`, `cb submit`) are compared
-  with aiken-lms's only. plutus-slh-dsa's docs still give the older
+  with plutus-ml-dsa-44's only. plutus-slh-dsa's docs still give the older
   paste-an-id blocks (`cb work`, `cb patch`), which the test checks
   instead of the `join.sh` lines; aiken-lms's agent-first docs
   (`join.sh`, `cb submit`, `RULES.md`, `SCORING.md`, `SAFETY.md`, the

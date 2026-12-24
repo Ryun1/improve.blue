@@ -1,0 +1,46 @@
+# Why this challenge closed, what its result is and where to take it next: shown on its page on
+# the public site (web/src/closing.ts; cb does not read this file). The transactions' numbers
+# come from outcomes/plutus-slh-dsa/results/preview.json. MAINTAINING.md, "Closing a challenge".
+
+closed = "2026-12-21"
+result = "The starting program needed almost five times the compute one transaction allows. The final one fits with room to spare: its costliest signature takes about a fifth of the compute and a sixth of the memory. Stateless post-quantum signatures can be checked on Cardano today, with no hard fork."
+why = "The final program is close to the floor. We estimate that no program can check this signature for less than about 0.322 ₳ (give or take 0.005) at today's prices, and the record is within about 1% of that. A new record had to be 2.5% cheaper."
+
+[demo]
+ran = "cardanochest-shared-prefix"
+summary = "We put a record program, unchanged, into contracts on Cardano's preview testnet: a vault, an address whose outputs are all spent with one signature, and a token minted under a key's own policy."
+refused = "flipped bits, the wrong key, outputs changed after signing, a signature for another transaction, and a spend that skips the signature check"
+
+[[tx]]
+step = "vault:spend-1"
+label = "First vault spend"
+
+[[tx]]
+step = "vault:spend-2"
+label = "Second vault spend"
+
+[[tx]]
+step = "account:spend"
+label = "Three outputs spent with one signature"
+
+[[tx]]
+step = "mint:token"
+label = "Token minted under the key's own policy"
+
+[[next]]
+title = "Build on the contracts"
+text = "The demo's vault, address and minting policy take the verifier as a parameter. The final program takes the same key, message and signature, so moving them to it is a good first job. They are not audited: keep real funds out."
+url = "https://github.com/Ryun1/improve.blue/tree/main/outcomes/plutus-slh-dsa"
+link = "The demo's code and write-up"
+
+[[next]]
+title = "Shrink the signature"
+text = "The signature's own bytes are now the bigger cost: about 0.36 ₳ in transaction size, more than checking it. They also stop a second signature fitting in the same spend. Hash-based schemes with smaller signatures are the place to look; SHRINCS is one, and a challenge to write its verifier in C is proposed here."
+url = "https://github.com/Ryun1/improve.blue/issues/75"
+link = "The SHRINCS proposal (#75)"
+
+[[next]]
+title = "Change what a hash step costs"
+text = "In our study of the previous record, about 60% of the cost was fixed: the SHA-256 calls and the six evaluation steps around each one in the signature's hash chains. No Plutus builtin both joins and trims bytes, so a program cannot take fewer. A builtin that does, or a native SLH-DSA builtin as CIP-0206 proposes, would move the floor."
+url = "https://github.com/cardano-foundation/CIPs/pull/1300"
+link = "CIP-0206 (proposed)"

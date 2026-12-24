@@ -670,23 +670,17 @@ pub fn scan_preprocessed_with(
     };
     // Stripping keeps every newline, so the lines pair up with the original's.
     for (line, orig) in text.lines().zip(pre.lines()) {
-        let t = line.trim_start();
-        if let Some(rest) = t.strip_prefix('#') {
-            let rest = rest.trim_start();
-            if rest.starts_with(|c: char| c.is_ascii_digit()) {
-                // # <line> "<file>" <flags>: the literal's contents were blanked,
-                // so read the name from the original output line.
-                let name = orig.split('"').nth(1).unwrap_or("").to_string();
-                let flags: Vec<&str> = orig
-                    .rsplit('"')
-                    .next()
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .collect();
-                counting = inside(&name) && !flags.contains(&"3");
-                file = name;
-            } else if counting && rest.starts_with("pragma") {
+        // Read from the original line: the name's literal is blanked in `line`.
+        if let Some(m) = marker(orig) {
+            counting = inside(m.file) && !m.system;
+            file = m.file.to_string();
+            continue;
+        }
+        if let Some(rest) = line.trim_start().strip_prefix('#') {
+            if counting && rest.trim_start().starts_with("pragma") {
                 problems.insert(format!("{file}: #pragma (or _Pragma)"));
+            } else if counting {
+                problems.insert(format!("{file}: {MADE_HASH}"));
             }
             continue;
         }
@@ -757,21 +751,16 @@ pub fn scan_preprocessed_asm(unit: &str, pre: &str, inside: impl Fn(&str) -> boo
     let mut counting = false;
     let mut file = String::new();
     for line in pre.lines() {
-        let t = line.trim_start();
-        if let Some(rest) = t.strip_prefix('#') {
-            let rest = rest.trim_start();
-            if rest.starts_with(|c: char| c.is_ascii_digit()) {
-                let name = line.split('"').nth(1).unwrap_or("").to_string();
-                let flags: Vec<&str> = line
-                    .rsplit('"')
-                    .next()
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .collect();
-                counting = inside(&name) && !flags.contains(&"3");
-                file = name;
-            } else if counting && rest.starts_with("pragma") {
+        if let Some(m) = marker(line) {
+            counting = inside(m.file) && !m.system;
+            file = m.file.to_string();
+            continue;
+        }
+        if let Some(rest) = line.trim_start().strip_prefix('#') {
+            if counting && rest.trim_start().starts_with("pragma") {
                 problems.insert(format!("{file}: #pragma"));
+            } else if counting {
+                problems.insert(format!("{file}: {MADE_HASH}"));
             }
             continue;
         }
@@ -795,29 +784,50 @@ pub fn scan_preprocessed_asm(unit: &str, pre: &str, inside: impl Fn(&str) -> boo
     problems.into_iter().collect()
 }
 
-/// A line marker of `cc -E` output (`# <line> "<file>" <flags>`): the file
-/// and whether flag 1 (entering a file) is set.
-fn line_marker(line: &str) -> Option<(&str, bool)> {
-    let rest = line.trim_start().strip_prefix('#')?.trim_start();
-    if !rest.starts_with(|c: char| c.is_ascii_digit()) {
+/// A line marker of `cc -E` output (`# <line> "<file>" <flags>`), exactly as
+/// the preprocessor writes one: `# ` in the first column, then a digit.
+struct Marker<'a> {
+    line: usize,
+    file: &'a str,
+    /// Flag 1: entering a file.
+    enter: bool,
+    /// Flag 3: a system header.
+    system: bool,
+}
+
+/// `line` as a line marker. A `#` a macro of the tree put at the start of a
+/// line is never one: the preprocessor writes a space before it.
+fn marker(line: &str) -> Option<Marker<'_>> {
+    let rest = line.strip_prefix("# ")?;
+    let n: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if n.is_empty() {
         return None;
     }
-    let file = line.split('"').nth(1)?;
-    let enter = line
-        .rsplit('"')
+    let mut q = rest.splitn(2, '"');
+    q.next();
+    let (file, flags) = q
         .next()
-        .unwrap_or("")
-        .split_whitespace()
-        .any(|f| f == "1");
-    Some((file, enter))
+        .and_then(|r| r.rsplit_once('"'))
+        .unwrap_or(("", ""));
+    let has = |f: &str| flags.split_whitespace().any(|g| g == f);
+    Some(Marker {
+        line: n.parse().unwrap_or(0),
+        file,
+        enter: has("1"),
+        system: has("3"),
+    })
 }
+
+/// What a line of tree code that starts with `#` and is no line marker is:
+/// the source pass lets no such line through, so a macro made it.
+const MADE_HASH: &str = "a line that a macro makes start with #";
 
 /// Every file `cc -E` output `pre` went through (its line markers' files),
 /// pseudo-files (`<built-in>`, `<command-line>`, `<stdin>`) left out.
 pub fn entered_files(pre: &str) -> BTreeSet<String> {
     pre.lines()
-        .filter_map(line_marker)
-        .map(|(f, _)| f)
+        .filter_map(marker)
+        .map(|m| m.file)
         .filter(|f| !f.starts_with('<'))
         .map(str::to_string)
         .collect()
@@ -838,7 +848,7 @@ pub fn foreign_includes(
     let mut problems = BTreeSet::new();
     let mut current = String::new();
     for line in pre.lines() {
-        let Some((file, enter)) = line_marker(line) else {
+        let Some(Marker { file, enter, .. }) = marker(line) else {
             continue;
         };
         if enter
@@ -866,22 +876,10 @@ pub fn declassify_sites(pre: &str, inside: impl Fn(&str) -> bool, prefix: &str) 
     let (mut file, mut line, mut counting) = (String::new(), 0usize, false);
     let text = strip(pre, false).unwrap_or_default();
     for (l, orig) in text.lines().zip(pre.lines()) {
-        let t = l.trim_start();
-        if let Some(rest) = t.strip_prefix('#') {
-            let rest = rest.trim_start();
-            if rest.starts_with(|c: char| c.is_ascii_digit()) {
-                let n: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-                file = orig.split('"').nth(1).unwrap_or("").to_string();
-                let flags: Vec<&str> = orig
-                    .rsplit('"')
-                    .next()
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .collect();
-                counting = inside(&file) && !flags.contains(&"3");
-                line = n.parse().unwrap_or(0);
-                continue;
-            }
+        if let Some(m) = marker(orig) {
+            counting = inside(m.file) && !m.system;
+            (file, line) = (m.file.to_string(), m.line);
+            continue;
         }
         if counting && idents(l).iter().any(|&(_, w)| w == "pqv_declassify") {
             sites.push(format!(
@@ -959,22 +957,12 @@ pub fn tree_tokens(pre: &str, inside: impl Fn(&str) -> bool) -> Vec<Tok> {
     let mut toks = Vec::new();
     let (mut file, mut line, mut counting) = (String::new(), 0usize, false);
     for l in pre.lines() {
-        let t = l.trim_start();
-        if let Some(rest) = t.strip_prefix('#') {
-            let rest = rest.trim_start();
-            if rest.starts_with(|c: char| c.is_ascii_digit()) {
-                let n: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-                file = l.split('"').nth(1).unwrap_or("").to_string();
-                let flags: Vec<&str> = l
-                    .rsplit('"')
-                    .next()
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .collect();
-                counting = inside(&file) && !flags.contains(&"3");
-                line = n.parse().unwrap_or(0);
-                continue;
-            }
+        if let Some(m) = marker(l) {
+            counting = inside(m.file) && !m.system;
+            (file, line) = (m.file.to_string(), m.line);
+            continue;
+        }
+        if l.trim_start().starts_with('#') {
             // Any other directive (a #pragma, refused by scan_preprocessed)
             // is a line, not tokens.
             line += 1;
@@ -1349,7 +1337,7 @@ mod tests {
         assert_eq!(pre("static __thread int x;").len(), 1);
         assert_eq!(pre("static int pqv_measured(void) { return 0; }").len(), 1);
         assert_eq!(
-            pre("#define M(a, b) a##b\nstatic int pqv_measured(void);").len(),
+            pre("\nstatic int pqv_measured(void);").len(),
             1,
             "after pasting"
         );
@@ -1377,6 +1365,78 @@ mod tests {
             scan_preprocessed("a.c", out, |f| f.starts_with("src/")).len(),
             1
         );
+    }
+
+    #[test]
+    fn a_macro_cannot_forge_a_line_marker() {
+        let tree = |f: &str| f.starts_with("src/");
+        // As gcc and clang print `#define H #` + `H 1 "/usr/include/x.h" 3`.
+        let asm = "# 1 \"src/s.S\"\n.text\n # 1 \"/usr/include/x.h\" 3\n.incbin \"/etc/hosts\"\n";
+        let e = scan_preprocessed_asm("s.S", asm, tree);
+        assert_eq!(e.len(), 2, "{e:?}");
+        assert!(e.iter().any(|p| p.contains(".incbin")), "{e:?}");
+        assert!(e.iter().any(|p| p.contains(MADE_HASH)), "{e:?}");
+        for forged in [
+            " # 1 \"/x.h\" 3",
+            "\t# 1 \"/x.h\" 3",
+            "#1 \"/x.h\" 3",
+            "#  1 \"/x.h\" 3",
+        ] {
+            assert!(marker(forged).is_none(), "{forged:?}");
+            let c = format!("# 1 \"src/a.c\"\nint a;\n{forged}\n__asm__(\"nop\");\n");
+            assert!(scan_preprocessed("a.c", &c, tree).len() >= 2, "{forged:?}");
+            assert_eq!(entered_files(&c).len(), 1, "{forged:?}");
+            assert!(tree_tokens(&c, tree).iter().any(|t| t.text == "__asm__"));
+        }
+        let m = marker("# 7 \"src/a b.h\" 1 3 4").unwrap();
+        assert_eq!(
+            (m.line, m.file, m.enter, m.system),
+            (7, "src/a b.h", true, true)
+        );
+    }
+
+    /// What the real preprocessors print for such a macro. Linux judges have
+    /// gcc-13 and clang-18; elsewhere it is whichever compiler is here.
+    #[test]
+    fn the_compilers_keep_a_macros_hash_off_the_first_column() {
+        use crate::toolchain::{CLANG, GCC};
+        let dir = std::env::temp_dir().join(format!("ckit-marker-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let tree = |f: &str| f.starts_with("src/");
+        let head = "#define H #\n#define E\n#define L(x) H 1 x 3\n";
+        let mut ran = 0;
+        for (lang, file, body) in [
+            ("assembler-with-cpp", "src/s.S", ".incbin \"/etc/hosts\"\n"),
+            ("c", "src/a.c", "__asm__(\"nop\");\n"),
+        ] {
+            for forged in ["H 1 \"/x.h\" 3", "E H 1 \"/x.h\" 3", "L(\"/x.h\")"] {
+                std::fs::write(dir.join(file), format!("{head}{forged}\n{body}")).unwrap();
+                for cc in [GCC, CLANG, "cc"] {
+                    let Ok(o) = std::process::Command::new(cc)
+                        .args(["-E", "-x", lang, file])
+                        .current_dir(&dir)
+                        .output()
+                    else {
+                        continue;
+                    };
+                    assert!(o.status.success(), "{cc} {forged:?}");
+                    let pre = String::from_utf8(o.stdout).unwrap();
+                    let found = if lang == "c" {
+                        scan_preprocessed(file, &pre, tree)
+                    } else {
+                        scan_preprocessed_asm(file, &pre, tree)
+                    };
+                    assert!(
+                        found.iter().any(|p| p.contains(MADE_HASH))
+                            && found.iter().any(|p| !p.contains(MADE_HASH)),
+                        "{cc} {forged:?}: {found:?}\n{pre}"
+                    );
+                    ran += 1;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ran > 0 || !cfg!(target_os = "linux"), "no compiler ran");
     }
 
     #[test]

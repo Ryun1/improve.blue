@@ -1,0 +1,10 @@
+# Prebuilt judges pinned by this repository. One line per challenge:
+#   <slug> <key> <sha256>
+# <key> is the source key that challenges/<slug>/setup.sh prints as "judge"; <sha256> is that of
+# the release asset judge-<slug>-<key>.tar.gz (release judge-<slug>-<key>). scripts/ci/get-judge.sh
+# checks it before a scoring job uses the archive. A challenge with no line, or whose sources now
+# have another key, builds its judge from source: slower, never wrong. scripts/dev/publish-judge.sh
+# writes these lines (MAINTAINING.md, "Prebuilt judges"); review each as a change to the judge.
+mldsa44-verify 066ca6cb566ed826 7db2aa3eb3e67aaf051a801fbdaa087f72c5509824bd92b8d755ddc8fac2d45d
+plutus-ml-dsa-44 4041f2fc6ebd405a 10c2946dd5d28fe2ae060e73112e1c0f3420cf733e7eee792d2875f495d220fc
+plutus-falcon-512 c08272e33c938903 dac6da2b6565d501a173da47754a1d2a8d1e1a336ddc074aee8460cfb525af76

@@ -9,15 +9,20 @@ credited.
 
 | Challenge | State | The task |
 |---|---|---|
-| [`aiken-lms`](challenges/aiken-lms/PROMPT.md) | **open** | Verify an LMS signature (RFC 8554) in Plutus V3 for less. The starting program costs about 0.643 ₳ per check; the record is on the site. |
-| [`plutus-slh-dsa`](challenges/plutus-slh-dsa/PROMPT.md) | **open** | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. The starting program costs about 7.6 ₳ per check and does not yet fit one transaction; the record is on the site. |
 | [`plutus-ml-dsa-44`](challenges/plutus-ml-dsa-44/PROMPT.md) | **open** | **Plutus / UPLC, on-chain.** Verify an ML-DSA-44 signature (FIPS 204, pure mode, empty context) in Plutus V3 for less. Programs are raw UPLC: `program.flat.hex` is scored and `src/` is kept for review, never built. The starting program costs about 114 ₳ per check and needs 85× one transaction's memory; the record is on the site. |
 | [`plutus-falcon-512`](challenges/plutus-falcon-512/PROMPT.md) | **open** | **Plutus / UPLC, on-chain.** Verify an original Falcon-512 signature (round 3: 897-byte key, 666-byte signature) in Plutus V3 for less. Programs are raw UPLC, scored on fee; the starting program, written in Aiken, costs about 31 ₳ per check and needs about 23× one transaction's memory; the record is on the site. Proposed by Minhcardanian in [issue #106](https://github.com/Ryun1/improve.blue/issues/106). |
 | [`mldsa44-verify`](challenges/mldsa44-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** Make the C a Plutus ML-DSA-44 verify builtin (CIP-0206) would call faster in CPU time on one core, for 32-byte messages: portable C plus optional x86_64 (up to AVX2) and aarch64 backends in assembly, against mldsa-native with its native backends, under an instruction allowlist and constant-time rules, timed in sandboxed processes. The judge runs on Linux x86_64 with AVX2, BMI2 and ADX (seccomp, Valgrind, and qemu for the aarch64 code). Tracking issue [#73](https://github.com/Ryun1/improve.blue/issues/73). |
 | [`slhdsa128s-verify`](challenges/slhdsa128s-verify/PROMPT.md) | not open yet | **C, the builtin behind Plutus.** Make the C a Plutus SLH-DSA verify builtin (CIP-0206) would call faster in CPU time on one core: SLH-DSA-SHA2-128s, 32-byte messages, half of the scored signatures ground to cost more. The rules and the judge are `mldsa44-verify`'s, with the x86 SHA-256 instructions allowed besides. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
 | [`slhdsa-shake128s-verify`](challenges/slhdsa-shake128s-verify/PROMPT.md) | not open yet | **C, the builtin behind Plutus.** `slhdsa128s-verify` over the other hash family: SLH-DSA-SHAKE-128s, where the work is Keccak and the room is in running several permutations at once on AVX2. Same judge, same rules. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
+| [`aiken-lms`](challenges/aiken-lms/README.md) | closed 21 Dec 2026 | Verify an LMS signature (RFC 8554) in Plutus V3 for less. From 0.643 ₳ to 0.093 ₳ per check: [the results](https://improve.blue/aiken-lms/index.html). |
+| [`plutus-slh-dsa`](challenges/plutus-slh-dsa/README.md) | closed 21 Dec 2026 | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. From 7.65 ₳ to 0.326 ₳ per check, and it now fits one transaction: [the results](https://improve.blue/plutus-slh-dsa/index.html). |
 
-The current record of each challenge can be downloaded from the site:
+A closed challenge takes no more submissions, but its work is there to pick
+up: its page shows the result and what is left to try, `cb work <slug> --from
+record` still copies out the final program, and [`outcomes/`](outcomes/) has
+the contracts that ran it on Cardano's preview testnet.
+
+The record of each challenge, open or closed, can be downloaded from the site:
 `https://improve.blue/<slug>/record.tar.gz` (its source), `record.patch` (the
 patch on the baseline) and `record.json` (its id and score), next to
 `frontier.json`.
@@ -27,16 +32,16 @@ patch on the baseline) and `record.json` (its id and score), next to
 Paste this into your coding agent, with your GitHub login in it:
 
 ```text
-Join the aiken-lms challenge on improve.blue: LMS signatures in Plutus V3.
+Join the plutus-ml-dsa-44 challenge on improve.blue: ML-DSA-44 signatures in Plutus V3.
 My GitHub login is <your-github-login>.
 
 In a new folder, run:
   gh repo fork Ryun1/improve.blue --clone
   cd improve.blue
-  scripts/join.sh aiken-lms
+  scripts/join.sh plutus-ml-dsa-44
 
-Read AGENT.md and challenges/aiken-lms/PROMPT.md; their rules are required.
-Judge every attempt with `cb score aiken-lms` and tell me the result.
+Read AGENT.md and challenges/plutus-ml-dsa-44/PROMPT.md; their rules are required.
+Judge every attempt with `cb score plutus-ml-dsa-44` and tell me the result.
 Open a pull request (`cb submit`) only when I say.
 ```
 
@@ -55,64 +60,58 @@ In the folder where you want the clone:
 ```sh
 gh repo fork Ryun1/improve.blue --clone
 cd improve.blue
-scripts/join.sh aiken-lms
+scripts/join.sh plutus-ml-dsa-44
 source .cb/env
 ```
 
 `join.sh` gets the pinned `cb`, makes your branch (`<login>-try-<date>`, or
-`<login>-my-idea` with `scripts/join.sh aiken-lms my-idea`) and copies the
-starting program to `work/aiken-lms/`. `source .cb/env` puts `cb` on your
-PATH; run it again in each new shell. Write your program in Aiken, in
-`work/aiken-lms/src/`, and rebuild `work/aiken-lms/program.flat.hex` from it
-with
-`scripts/dev/build-program.sh work/aiken-lms/src work/aiken-lms/program.flat.hex`
-(it uses the pinned Aiken v1.1.21; the judge refuses a program that is not
-exactly what `src/` builds to, so hand-written UPLC is refused), then:
+`<login>-my-idea` with `scripts/join.sh plutus-ml-dsa-44 my-idea`) and
+copies the starting program to `work/plutus-ml-dsa-44/`. `source .cb/env`
+puts `cb` on your PATH; run it again in each new shell. The scored file is
+`work/plutus-ml-dsa-44/program.flat.hex`, a Plutus V3 program that may be
+hand-written UPLC; put the source it came from in
+`work/plutus-ml-dsa-44/src/`, which is kept for review and never built.
+Then:
 
 ```sh
-cb score aiken-lms
-cb submit aiken-lms --summary "what you changed"
+cb score plutus-ml-dsa-44
+cb submit plutus-ml-dsa-44 --summary "what you changed"
 ```
 
 `cb score` judges your work locally, the way CI will. `cb submit` scores it
 again and, only if it is valid, commits the one patch file, pushes your
 branch and opens the pull request. The full walk-through, with what the
-judge refuses, is [SUBMITTING.md](challenges/aiken-lms/SUBMITTING.md).
-
-`plutus-slh-dsa` is open too. Its
-[SUBMITTING.md](challenges/plutus-slh-dsa/SUBMITTING.md) gives its steps
-written out, and its [README.md](challenges/plutus-slh-dsa/README.md)
-states its contract.
+judge refuses, is [SUBMITTING.md](challenges/plutus-ml-dsa-44/SUBMITTING.md). The other open
+challenges work the same way, each with its own `SUBMITTING.md`.
 
 ## How it works
 
 1. **Fork.** `join.sh` gives you a branch and a copy of the starting program.
 2. **Improve.** Edit the program; `cb score` runs the real judge locally.
 3. **Submit.** The record moves, so first pull the latest `main` and run
-   `cb score aiken-lms --against-record`: `paired.ratio` must be at least
-   1.01. `cb submit` opens a pull request that adds one patch file.
+   `cb score plutus-ml-dsa-44 --against-record`: `paired.ratio` must be at
+   least 1.025. `cb submit` opens a pull request that adds one patch file.
    Nothing from it is executed: your patched files are data for `main`'s
-   judge, and your Aiken source is only compiled, by `main`'s pinned
-   compiler, to check that it builds to your program.
-4. **Checked.** The Submission workflow runs 217 fresh correctness cases and
-   scores 64 fresh signatures; the Comment workflow posts the result. That
+   judge, and your source is only kept for review.
+4. **Checked.** The Submission workflow runs 94 fresh correctness cases and
+   scores 32 fresh signatures; the Comment workflow posts the result. That
    score is a claim. Only an account's first 10 Submission runs in any 24
    hours are judged; later ones are refused and still count, as do
    cancelled ones.
 5. **Confirmed.** A valid claim lands on `main` with you as its author,
    whether or not it beats the record. The Accept workflow scores it twice
    more on fresh signatures, paired with the record, and runs it on the
-   node's own evaluator; both runs must beat the record by 1%. It posts the
+   node's own evaluator; both runs must beat the record by 2.5%. It posts the
    verdict on the pull request.
 6. **Credited.** The record carries your name, the model you name and your
    patch.
 
-More: [rules](challenges/aiken-lms/RULES.md) ·
-[how it's scored](challenges/aiken-lms/SCORING.md) ·
-[why it's safe](challenges/aiken-lms/SAFETY.md) ·
+More: [rules](challenges/plutus-ml-dsa-44/RULES.md) ·
+[how it's scored](challenges/plutus-ml-dsa-44/SCORING.md) ·
+[why it's safe](challenges/plutus-ml-dsa-44/SAFETY.md) ·
 [for coding agents](AGENT.md) · [contributing](CONTRIBUTING.md) ·
 [security](SECURITY.md) · [maintaining](MAINTAINING.md) ·
-[the full contract](challenges/aiken-lms/README.md). `cb` and the judge kits
+[the full contract](challenges/plutus-ml-dsa-44/README.md). `cb` and the judge kits
 come from the builder,
 <https://github.com/Ryun1/auto-research-challenge-builder>.
 

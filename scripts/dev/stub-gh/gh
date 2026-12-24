@@ -21,6 +21,13 @@
 #                                 is no such file. With $STUB_DIR/graphql-fail: exit 1, as gh
 #                                 does on an HTTP or GraphQL error.
 #   workflow run accept.yml/site.yml ...   only logged
+# and for scripts/dev/publish-judge.sh:
+#   api repos/*/actions/runs/N --jq Q
+#                                 prints what Q makes of $STUB_DIR/run-N.json (exit 1 if there is none)
+#   run download N --repo R --name judge --dir D
+#                                 copies what is in $STUB_DIR/artifact-N/ to D
+#   release create TAG FILE --repo R --target SHA --latest=false --title T --notes X
+#                                 copies FILE into $STUB_DIR/release-TAG/ (exit 1 if there is one)
 # Anything else exits 99 with "stub gh: unexpected call".
 set -euo pipefail
 
@@ -96,6 +103,30 @@ case "${1:-} ${2:-}" in
     else
       echo '{"data":{"repository":{"pullRequests":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}'
     fi
+    ;;
+  "api repos/"*)
+    n=${2##*/}
+    [ $# -eq 4 ] && [ "$3" = --jq ] && number "$n" || unexpected "$@"
+    case $2 in repos/*/actions/runs/"$n") ;; *) unexpected "$@" ;; esac
+    if [ ! -f "$dir/run-$n.json" ]; then
+      echo 'gh: Not Found (HTTP 404) (stub)' >&2
+      exit 1
+    fi
+    jq -r "$4" "$dir/run-$n.json"
+    ;;
+  "run download")
+    [ $# -eq 9 ] && number "$3" && [ "$4" = --repo ] && [ "$6 $7" = '--name judge' ] && [ "$8" = --dir ] ||
+      unexpected "$@"
+    cp -R "$dir/artifact-$3/." "$9"
+    ;;
+  "release create")
+    [ $# -eq 13 ] && [ "$5" = --repo ] && [ "$7" = --target ] && [ "$9" = --latest=false ] &&
+      [ "${10}" = --title ] && [ "${12}" = --notes ] || unexpected "$@"
+    if ! mkdir "$dir/release-$3"; then
+      echo 'a release with the same tag name already exists (stub)' >&2
+      exit 1
+    fi
+    cp "$4" "$dir/release-$3/"
     ;;
   "workflow run")
     case ${3:-} in accept.yml | site.yml) ;; *) unexpected "$@" ;; esac

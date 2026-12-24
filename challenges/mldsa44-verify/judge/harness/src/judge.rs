@@ -1,6 +1,7 @@
 //! What the binaries share: paths, limits, the seed and JSON output.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The interface symbol.
@@ -117,10 +118,21 @@ pub fn panic_json(shape: Shape, msg: &str) -> String {
 /// A panic anywhere in the binary (any thread) prints the infra object of
 /// `shape` on stdout and exits 2, after the default report on stderr:
 /// a judge bug is never the candidate's failure (without this a panic exits
-/// 101 with nothing on stdout, which cb counts as a failed verify).
+/// 101 with nothing on stdout, which cb counts as a failed verify). One
+/// object however many threads panic: only the first prints and exits, and a
+/// later one waits here, never returning, until that exit ends it.
+///
+/// Install it once per process: a second install would wrap this hook as its
+/// default report, which would find the flag already set and wait for ever.
 pub fn on_panic(shape: Shape) {
+    static PANICKED: AtomicBool = AtomicBool::new(false);
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        if PANICKED.swap(true, Ordering::SeqCst) {
+            loop {
+                std::thread::park();
+            }
+        }
         default(info);
         let msg = info
             .payload()

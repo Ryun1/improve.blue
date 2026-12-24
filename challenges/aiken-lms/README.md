@@ -1,5 +1,9 @@
 # aiken-lms
 
+> **Closed.** This challenge stopped taking submissions on 21 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/aiken-lms/index.html>.
+
 Make verifying an LMS signature (RFC 8554, hash-based and post-quantum) in
 a Plutus V3 script cost less in mainnet fees. A submission is a Plutus V3
 program, flat-encoded, as hex text in `program.flat.hex`. The judge checks

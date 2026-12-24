@@ -23,7 +23,11 @@ RE_FLAG='^(true|false)$'
 # Not in the table: an entry's status as cb record writes it, and owner/name.
 RE_STATUS='^[a-z_]{1,40}$'
 RE_REPO='^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
+# A judge's source key, as setup.sh prints it, and a sha256 (judges.pin).
+RE_KEY='^[0-9a-f]{16}$'
+RE_HASH='^[0-9a-f]{64}$'
 # The sourcing scripts read these; shellcheck cannot see that.
+: "$RE_KEY" "$RE_HASH"
 : "$RE_SLUG" "$RE_ID" "$RE_LOGIN" "$RE_NUM" "$RE_SHA" "$RE_STAGE" "$RE_FLAG" "$RE_STATUS" "$RE_REPO"
 
 die() {
@@ -64,14 +68,24 @@ bot() {
 }
 
 # runner_hygiene: for a script that runs a participant's program. No core dumps (a judge
-# killed at the memory cap would otherwise leave one), and on a runner the judge cache is
-# under $RUNNER_TEMP, which no later job trusts.
+# killed at the memory cap would otherwise leave one), and on a runner the judge caches (the
+# UPLC judges', the C kit's) are under $RUNNER_TEMP, which no later job trusts.
 runner_hygiene() {
   ulimit -c 0
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     [ -n "${RUNNER_TEMP:-}" ] || die "RUNNER_TEMP is not set"
     CB_UPLC_CACHE=$RUNNER_TEMP/cb-uplc-judge
-    export CB_UPLC_CACHE
+    CB_PQV_CACHE=$RUNNER_TEMP/cb-pqv-judge
+    export CB_UPLC_CACHE CB_PQV_CACHE
+  fi
+}
+
+# sha256_of <file>: prints it (shasum comes with perl, sha256sum with coreutils).
+sha256_of() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 <"$1" | cut -c1-64
+  else
+    sha256sum <"$1" | cut -c1-64
   fi
 }
 
