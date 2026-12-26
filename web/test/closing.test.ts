@@ -92,11 +92,19 @@ test("a demo of an earlier record says so", () => {
   assert.ok(page("al-two").includes("<code>al-one</code>, an earlier record."));
 });
 
-test("the home page lists a closed challenge with results last", () => {
+test("the home page puts closed challenges with results in a window of their own", () => {
   const data: Json = { challenges: [c("al-one"), { ...(c("al-one", "open") as object), slug: "y", title: "Y" }], upcoming: [] };
   const h = htmlStr(hub(data, cfg, new Set(["x"])));
-  assert.ok(h.indexOf("Open the challenge →") < h.indexOf("See the results →"));
-  assert.ok(!htmlStr(hub(data, cfg)).includes("See the results →"));
+  const [open, closed, ...rest] = h.slice(h.indexOf('id="challenges"')).split('<section class="win" id="closed"');
+  assert.ok(closed !== undefined && rest.length === 0, h);
+  assert.ok(closed.includes("Closed challenges</span>"));
+  assert.ok(open.includes("Open the challenge →") && !open.includes("See the results →"));
+  assert.ok(closed.includes("See the results →") && !closed.includes("Open the challenge →"));
+  // the invitation to propose one stays with the open challenges
+  assert.ok(open.includes("Propose a challenge") && !closed.includes("Propose a challenge"));
+  // with none closed there is no empty window
+  const none = htmlStr(hub(data, cfg));
+  assert.ok(!none.includes('id="closed"') && !none.includes("See the results →"));
 });
 
 test("the brief says how to pick up the work", () => {
