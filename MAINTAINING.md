@@ -185,9 +185,10 @@ has the same key, so its release's name is taken: once no pin names it,
 delete the old release and its tag first, with
 `gh release delete judge-<slug>-<key> --cleanup-tag`.
 
-mldsa44-verify's key also covers the versions of gcc, clang, the linker and
-libsodium, so it moves when GitHub updates the runner image, with no change
-here: when its score jobs' logs show `cargo` again, publish a new one.
+The keys of the C challenges (`mldsa44-verify`, `slhdsa128s-verify`,
+`slhdsa-shake128s-verify`) also cover the versions of gcc, clang, the linker
+and libsodium, so they move when GitHub updates the runner image, with no
+change here: when their score jobs' logs show `cargo` again, publish new ones.
 
 Never put a judge in `actions/cache`: any job that can write that cache
 could replace the judge.
