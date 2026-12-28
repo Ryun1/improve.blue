@@ -27,6 +27,8 @@ for file in test_*.py; do
     modules+=("${file%.py}")
 done
 python3 -B -m unittest "${modules[@]}"
+# Temporary: is the score the same on two runners? THREAT_MODEL.md gets the numbers.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then python3 -B ../spike/determinism.py; fi
 if [ -n "$missing" ]; then
     echo "test.sh: SKIPPED test_binaries.py and every test of the real binaries: $missing"
 fi
