@@ -134,9 +134,9 @@ test('the fee of every recorded transaction is exactly execution, size and its r
 test('the committed results file keeps its key under "mldsa", and reads and writes back byte for byte', () => {
   const file = join(O_ROOT, 'results/preview.json');
   const text = readFileSync(file, 'utf8');
-  const r = parseResults(text, file);
+  const r = parseResults(text, file, ENTRY.keyField);
   assert.equal(r.key?.pk, JSON.parse(text).mldsa.pk);
-  assert.equal(renderResultsFile(r), text);
+  assert.equal(renderResultsFile(r, ENTRY.keyField), text);
 });
 
 // --- The prose: each headline number it quotes is checked against the evidence. ---

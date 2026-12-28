@@ -2,7 +2,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { awaitTx, awaitUtxo, evaluate, isRegistered, paramsFile, submit, tip, txOnChain, useFetch, utxosAt } from '../src/koios.ts';
+import { KoiosError, awaitTx, awaitUtxo, evaluate, isRegistered, paramsFile, submit, tip, txOnChain, useFetch, utxosAt } from '../src/koios.ts';
 import { C, I } from '../src/data.ts';
 import { fromHex } from '../src/hex.ts';
 
@@ -168,7 +168,10 @@ test('submit posts the raw bytes as application/cbor and returns the hash', asyn
   assert.deepEqual(new Uint8Array(calls[0].body as Uint8Array), fromHex('84a0f5f6'));
 
   fake({ '/submittx': () => new Response('{"error":"BadInputsUTxO"}', { status: 400 }) });
-  await assert.rejects(submit('84a0f5f6'), /400.*BadInputsUTxO/);
+  await assert.rejects(
+    submit('84a0f5f6'),
+    (e: Error) => e instanceof KoiosError && e.path === '/submittx' && e.status === 400 && e.message === 'Koios /submittx answered 400: {"error":"BadInputsUTxO"}',
+  );
 });
 
 const txCbor = JSON.parse(readFileSync(join(FIXTURES, 'koios-tx-cbor.json'), 'utf8')) as { tx_hash: string }[];

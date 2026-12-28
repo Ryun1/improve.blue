@@ -1,26 +1,12 @@
-// What this entry's steps share beyond the library's steps/common.ts: the
-// SLH-DSA key and the scripts in the environment, a second key for the
-// refusals, the datums, how a transaction is settled, and the results
-// header this entry writes.
+// What this entry's steps run with beyond the library's steps/bool.ts: the
+// SLH-DSA scheme, with a second key for the refusals, the built scripts, and
+// how a transaction is settled.
 
-import { B, type Data } from '../../../lib/src/data.ts';
-import { toHex } from '../../../lib/src/hex.ts';
 import { builtScripts } from '../../../lib/src/compose.ts';
 import { blake2b256 } from '../../../lib/src/hash.ts';
-import { load, setHeader, type JudgeVault } from '../../../lib/src/results.ts';
-import type { Built } from '../../../lib/src/script.ts';
-import { begin as beginStep, scriptEntry, type Env as BaseEnv } from '../../../lib/src/steps/common.ts';
-import { keygen, SEED_BYTES } from '../slhdsa.ts';
-import '../entry.ts';
-
-export * from '../../../lib/src/steps/common.ts';
-
-export type Env = BaseEnv & {
-  pq: { pk: Uint8Array; sk: Uint8Array; keyHash: Uint8Array };
-  scripts: { vault: Built; accountVerify: Built; accountSpend: Built };
-  mintFor(keyHash: Uint8Array): Built;
-  judgeVault(): JudgeVault;
-};
+import type { BoolEnv, Scheme } from '../../../lib/src/steps/bool.ts';
+import { ENTRY } from '../entry.ts';
+import { keygen, SEED_BYTES, sign } from '../slhdsa.ts';
 
 /**
  * How settle treats this entry's transactions. The units of one SLH-DSA
@@ -35,33 +21,18 @@ export type Env = BaseEnv & {
 export const MARGIN_BIPS = 3000;
 export const SETTLE_OPTS = { marginBips: MARGIN_BIPS, maxResigns: 0 } as const;
 
-/** A key that is not the demo's, for the refusals; its seed is public on purpose. */
-export const OTHER_KEY = (() => {
-  const { pk, sk } = keygen(new Uint8Array(SEED_BYTES).fill(0x5a));
-  return { pk, sk, keyHash: blake2b256(pk) };
-})();
-
-/** The library's begin, with this entry's header written when submitting. */
-export const begin = (env: Env, step: string): Promise<{ validToSlot: number }> => beginStep(env, step, refreshHeader);
-
-/** Writes the results file's header: operator, SLH-DSA public key, scripts with their reference outputs, the judge's vault numbers. */
-export async function refreshHeader(env: Env): Promise<void> {
-  const utxos = await env.chain.utxosAt(env.operator);
-  const { vault, accountVerify, accountSpend } = env.scripts;
-  setHeader({
-    operator: env.operator,
-    key: { pk: toHex(env.pq.pk), keyHash: toHex(env.pq.keyHash) },
-    scripts: [vault, accountVerify, accountSpend, env.mintFor(env.pq.keyHash)].map((b) => scriptEntry(utxos, b)),
-    judgeVault: load().judgeVault ?? env.judgeVault(),
-  });
-}
-
-/** The vault's and account's datums. */
-export const pkDatum = (env: Pick<Env, 'pq'>): Data => B(env.pq.pk);
-export const keyHashDatum = (env: Pick<Env, 'pq'>): Data => B(env.pq.keyHash);
+export const SCHEME: Scheme = {
+  sign,
+  // Its seed is public on purpose.
+  otherKey: (() => {
+    const { pk, sk } = keygen(new Uint8Array(SEED_BYTES).fill(0x5a));
+    return { pk, sk, keyHash: blake2b256(pk) };
+  })(),
+  tokenName: 'SLH-DSA-128s',
+};
 
 /** The committed build of this entry: vault, account-verify, account-spend. */
-export function entryScripts(): Env['scripts'] {
-  const { vault, accountVerify, accountSpend } = builtScripts();
+export function entryScripts(): BoolEnv['scripts'] {
+  const { vault, accountVerify, accountSpend } = builtScripts(ENTRY);
   return { vault, accountVerify, accountSpend };
 }

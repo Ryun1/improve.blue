@@ -48,8 +48,8 @@ export async function ahead(env: Env): Promise<void> {
     'the leaf-behind-counter refusal and ahead:spend, which need lock B on chain',
     validToSlot,
   );
-  if (isConfirmed('ahead:spend')) {
-    env.log(`ahead:spend: confirmed earlier (${leafRecord('ahead:spend').txHash}, leaf ${leafRecord('ahead:spend').leaf}), skipped`);
+  if (isConfirmed(env, 'ahead:spend')) {
+    env.log(`ahead:spend: confirmed earlier (${leafRecord(env, 'ahead:spend').txHash}, leaf ${leafRecord(env, 'ahead:spend').leaf}), skipped`);
     return;
   }
   const ctx = await vaultCtx(env, 'ahead');
@@ -57,7 +57,7 @@ export async function ahead(env: Env): Promise<void> {
   const shape = finalShape(b, env.pq.pk, ctx.operator);
   const fee = await feeFor(env, ctx, b, shape, validToSlot);
 
-  if (!isRefused('vault', 'leaf-behind-counter')) {
+  if (!isRefused(env, 'vault', 'leaf-behind-counter')) {
     // A run that signed the refusal and did not record it left it bound to its leaf: that leaf serves again.
     const range = { below: counter };
     if (env.signer.next() >= counter && env.signer.bound((q) => spendMessage(b, shape(q, fee)), range) === undefined)

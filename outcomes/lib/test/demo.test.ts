@@ -19,12 +19,12 @@ const PQ = { pk: new Uint8Array(32).fill(1), keyHash: new Uint8Array(32).fill(2)
 test('runDemo refuses an unknown step or flag with exit code 2, before making the Env', async () => {
   const makeEnv = (): Env => assert.fail('makeEnv was called');
   const steps = { one: async () => {} };
-  for (const argv of [[], ['two'], ['one', 'two'], ['one', '--submitt']]) assert.equal(await runDemo(argv, steps, async () => {}, makeEnv), 2, argv.join(' '));
+  for (const argv of [[], ['two'], ['one', 'two'], ['one', '--submitt']]) assert.equal(await runDemo(ENTRY, argv, steps, async () => {}, makeEnv), 2, argv.join(' '));
 });
 
 test('runDemo runs status, one step or all in order, and ends on a Stop with its exit code', async () => {
   const ran: string[] = [];
-  const env = baseEnv(false, PQ);
+  const env = baseEnv(ENTRY, false, PQ);
   const steps = {
     a: async () => void ran.push('a'),
     b: async () => {
@@ -33,7 +33,7 @@ test('runDemo runs status, one step or all in order, and ends on a Stop with its
     },
     c: async () => void ran.push('c'),
   };
-  const run = (argv: string[]) => runDemo(argv, steps, async () => void ran.push('status'), () => env);
+  const run = (argv: string[]) => runDemo(ENTRY, argv, steps, async () => void ran.push('status'), () => env);
   assert.equal(await run(['status']), 0);
   assert.equal(await run(['a']), 0);
   assert.equal(await run(['all']), 0);
@@ -47,12 +47,12 @@ test('runDemo runs status, one step or all in order, and ends on a Stop with its
 test('status, like every step, says when it made the post-quantum key, and the usage says that it can', async (t) => {
   const seed = join(scratch, ENTRY.keyFile);
   assert.equal(existsSync(seed), false);
-  const env = baseEnv(false, PQ);
-  const makeEnv = (): Env => (pqSeed(), env);
+  const env = baseEnv(ENTRY, false, PQ);
+  const makeEnv = (): Env => (pqSeed(ENTRY), env);
   const said: string[] = [];
   t.mock.method(console, 'log', (line: string) => void said.push(line));
   t.mock.method(console, 'error', (line: string) => void said.push(line));
-  const run = (argv: string[]) => runDemo(argv, {}, async () => {}, makeEnv);
+  const run = (argv: string[]) => runDemo(ENTRY, argv, {}, async () => {}, makeEnv);
   assert.equal(await run(['status']), 0);
   assert.deepEqual(said.splice(0), [`made a new ML-DSA key: its seed is ${seed}`]);
   assert.equal(await run(['status']), 0);
@@ -62,7 +62,7 @@ test('status, like every step, says when it made the post-quantum key, and the u
 });
 
 test('a dry-run Env refuses to sign with the operator key or to submit', async () => {
-  const env = baseEnv(false, PQ);
+  const env = baseEnv(ENTRY, false, PQ);
   assert.equal(env.submit, false);
   assert.match(env.operator, /^addr_test1/);
   assert.throws(() => env.signWithOperator('84a0'), /dry run: refusing to sign with the operator key/);

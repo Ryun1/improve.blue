@@ -18,6 +18,17 @@ export type OnChain = { slot: number; fee: bigint; bytes: number; declared: Eval
 /** Preview's slot 0 in POSIX seconds; a tip whose block time is not this far ahead of its slot is not preview. */
 export const PREVIEW_SYSTEM_START = 1666656000;
 
+/** An answer of Koios that is not 2xx: which call, its HTTP status and the start of its body. */
+export class KoiosError extends Error {
+  readonly path: string;
+  readonly status: number;
+  constructor(path: string, status: number, body: string) {
+    super(`Koios ${path} answered ${status}: ${body.slice(0, 500)}`);
+    this.path = path;
+    this.status = status;
+  }
+}
+
 let fetcher: typeof fetch = (input, init) => fetch(input, init);
 let pollMs = 5000;
 /** The pause between tries of a call whose connection failed (at most the polling interval). */
@@ -35,7 +46,7 @@ function base(): string {
   return process.env.PQ_DEMO_KOIOS ?? 'https://preview.koios.rest/api/v1';
 }
 
-/** A Koios call's JSON. A status other than 2xx throws, unless `rpc` and the body is a JSON-RPC error (Koios gives Ogmios errors status 400). */
+/** A Koios call's JSON. A status other than 2xx throws a KoiosError, unless `rpc` and the body is a JSON-RPC error (Koios gives Ogmios errors status 400). */
 async function request(path: string, init: { body?: unknown; raw?: Uint8Array; rpc?: boolean } = {}): Promise<any> {
   let req: RequestInit = { headers: { accept: 'application/json' } };
   if (init.raw !== undefined) req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/cbor' }, body: init.raw };
@@ -65,7 +76,7 @@ async function request(path: string, init: { body?: unknown; raw?: Uint8Array; r
   } catch {
     json = undefined;
   }
-  if (!res.ok && !(init.rpc && json?.error !== undefined)) throw new Error(`Koios ${path} answered ${res.status}: ${text.slice(0, 500)}`);
+  if (!res.ok && !(init.rpc && json?.error !== undefined)) throw new KoiosError(path, res.status, text);
   if (json === undefined) throw new Error(`Koios ${path} answered with something that is not JSON: ${text.slice(0, 200)}`);
   return json;
 }

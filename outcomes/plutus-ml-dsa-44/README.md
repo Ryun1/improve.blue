@@ -454,7 +454,7 @@ again.
 | --- | --- |
 | [`verifier/`](verifier/) | the record's program, where it came from, and a check that it is unchanged |
 | [`contracts/`](contracts/) | the build script, and the built scripts with their hashes (the wrappers' UPLC text is in [`../lib/contracts/`](../lib/contracts/)) |
-| [`demo.ts`](demo.ts), [`src/steps/`](src/steps/) | the demo and its steps |
+| [`demo.ts`](demo.ts), [`src/steps/`](src/steps/) | the demo and its steps: `smoke` here, the others in [`../lib/src/steps/`](../lib/src/steps/) |
 | [`src/`](src/) | ML-DSA-44 signing, the entry's description for the library, headroom and this report |
 | [`../lib/`](../lib/) | shared with the other entries: the transaction model, script context, settling, chain access (Koios), results, and their tests |
 | [`probe/`](probe/) | the free check of the script-context model against the ledger |

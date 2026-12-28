@@ -8,9 +8,10 @@
 // the operator's key, never submits and never writes the results file.
 
 import type { Address, TxOut } from '../ctx.ts';
+import type { Entry } from '../entry.ts';
 import { toHex } from '../hex.ts';
 import type { Outcome } from '../judge.ts';
-import type { OnChain, Utxo, evaluate } from '../koios.ts';
+import { KoiosError, type OnChain, type Utxo, type evaluate } from '../koios.ts';
 import { checkHeader, clearPending, confirm, explorerLink, load, recordPending, recordRefusal, type Refusal, type ScriptEntry } from '../results.ts';
 import type { Built } from '../script.ts';
 import type { Deps, Draft, Settled } from '../settle.ts';
@@ -31,6 +32,8 @@ export type Chain = {
 };
 
 export type Env = {
+  /** The entry whose results file, contracts and judge are used. */
+  entry: Entry;
   submit: boolean;
   chain: Chain;
   signWithOperator(cborHex: string): string;
@@ -103,7 +106,7 @@ export function change(inputs: Utxo[], outputs: TxOut[], fee: bigint, deposit = 
   return left;
 }
 
-export const isConfirmed = (step: string): boolean => load().steps.some((s) => s.step === step && s.status === 'confirmed');
+export const isConfirmed = (env: Env, step: string): boolean => load(env.entry).steps.some((s) => s.step === step && s.status === 'confirmed');
 
 /**
  * The start of every step: a results file that is not another run's record
@@ -115,20 +118,20 @@ export const isConfirmed = (step: string): boolean => load().steps.some((s) => s
  */
 export async function begin<E extends Env>(env: E, step: string, refreshHeader?: (env: E) => Promise<void>): Promise<{ validToSlot: number }> {
   try {
-    checkHeader(env.operator, toHex(env.pq.pk));
+    checkHeader(env.entry, env.operator, toHex(env.pq.pk));
   } catch (e) {
     throw new Stop((e as Error).message, 1);
   }
   const { slot } = await env.chain.tip();
-  for (const rec of load().steps.filter((s) => s.status === 'pending')) {
+  for (const rec of load(env.entry).steps.filter((s) => s.status === 'pending')) {
     const onChain = await env.chain.txOnChain(rec.txHash);
     if (onChain !== null) {
       if (!env.submit) throw new Stop(`${rec.step} (${rec.txHash}) is on chain at slot ${onChain.slot} but recorded as pending: run with --submit to record it`, 1);
-      confirm(rec.txHash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
+      confirm(env.entry, rec.txHash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
       env.log(`${rec.step}: the pending ${rec.txHash} is on chain at slot ${onChain.slot}; recorded as confirmed`);
     } else if (slot > rec.validToSlot + CLEAR_AFTER_SLOTS) {
       if (!env.submit) throw new Stop(`${rec.step} (${rec.txHash}) never reached the chain and has expired: run with --submit to clear its record`, 1);
-      clearPending(rec.txHash);
+      clearPending(env.entry, rec.txHash);
       env.log(`${rec.step}: the pending ${rec.txHash} expired at slot ${rec.validToSlot} without reaching the chain; its record is cleared`);
     } else {
       throw new Stop(
@@ -156,36 +159,32 @@ function describe(env: Env, step: string, s: Settled): void {
     env.log(`  ${r.name} ${r.purpose}: declared ${units(r.declared)}; local ${units(r.local)}; Ogmios ${r.ogmios ? units(r.ogmios) : '(not run)'}`);
 }
 
-/**
- * One transaction of a step: skipped if confirmed; otherwise settled, and,
- * when submitting, signed with the operator's key, recorded as pending,
- * submitted, awaited and confirmed. A dry run stops after settling, saying
- * what would come next. Returns the transaction's hash, or null if skipped.
- */
-export async function runTx(env: Env, step: string, makeDraft: () => Promise<Draft>, next: string, validToSlot: number): Promise<string | null> {
-  if (isConfirmed(step)) {
-    env.log(`${step}: confirmed earlier (${load().steps.find((s) => s.step === step)!.txHash}), skipped`);
-    return null;
-  }
-  const s = await env.settle(await makeDraft());
-  if (s.plan.validToSlot !== validToSlot) throw new Error(`${step}: the draft's validity bound is ${s.plan.validToSlot}, not ${validToSlot}`);
-  describe(env, step, s);
-  if (!env.submit) throw new Stop(`dry run: ${step} settled and evaluated, not submitted. Next: ${next}`, 0);
+/** What submitAndConfirm needs of a settled transaction. */
+export type Submission = Pick<Settled, 'cborHex' | 'txId' | 'fee' | 'scripts' | 'resigns' | 'marginBips'> & { validToSlot: number };
 
+/**
+ * Signs a settled transaction with the operator's key, records it as
+ * pending, submits it, waits for it on chain, records it as confirmed, and
+ * waits until Koios no longer lists `spent.refs` at `spent.address`.
+ * `extra` are the entry's own public fields of the record, such as the leaf
+ * of an LMS signature. Returns the transaction's hash.
+ */
+export async function submitAndConfirm(env: Env, step: string, s: Submission, spent: { address: string; refs: string[] }, extra: Record<string, unknown> = {}): Promise<string> {
   const signed = env.signWithOperator(s.cborHex);
   // Recorded before it is submitted: a crash from here on leaves a pending
   // record, which the next run confirms or clears instead of submitting again.
-  recordPending({
+  recordPending(env.entry, {
     step,
     txHash: s.txId,
     status: 'pending',
-    validToSlot,
+    validToSlot: s.validToSlot,
     fee: String(s.fee),
     bytes: signed.length / 2 - 1,
     scripts: s.scripts,
     resigns: s.resigns,
     marginBips: s.marginBips,
     explorer: explorerLink(s.txId),
+    ...extra,
   });
   let hash: string;
   try {
@@ -194,24 +193,42 @@ export async function runTx(env: Env, step: string, makeDraft: () => Promise<Dra
     // A 4xx answer is a refusal (by the node, or Koios's rate limit): the
     // transaction is in no mempool, so its record can go. Anything else
     // (a network error, a 5xx) may have reached the node: the record stays.
-    if (/\/submittx answered 4\d\d/.test((e as Error).message)) {
-      clearPending(s.txId);
-      throw new Error(`${step}: the transaction was refused on submission and its pending record cleared: ${(e as Error).message}`);
+    if (e instanceof KoiosError && e.path === '/submittx' && e.status >= 400 && e.status < 500) {
+      clearPending(env.entry, s.txId);
+      throw new Error(`${step}: the transaction was refused on submission and its pending record cleared: ${e.message}`);
     }
     throw e;
   }
   if (hash !== s.txId) throw new Error(`${step}: Koios returned hash ${hash} for transaction ${s.txId}`);
   env.log(`${step}: submitted ${hash}; waiting for it on chain`);
   const onChain = await env.chain.awaitTx(hash);
-  confirm(hash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
+  confirm(env.entry, hash, onChain.slot, onChain.declared, onChain.fee, onChain.bytes);
   env.log(`${step}: confirmed at slot ${onChain.slot}, ${onChain.bytes} bytes: ${explorerLink(hash)}`);
-  const spent = s.plan.inputs.filter((i) => i.utxo.address === env.operator).map((i) => refText(i.utxo));
-  if (spent.length > 0) await env.chain.awaitSpent(env.operator, spent);
+  if (spent.refs.length > 0) await env.chain.awaitSpent(spent.address, spent.refs);
   return hash;
 }
 
+/**
+ * One transaction of a step: skipped if confirmed; otherwise settled, and,
+ * when submitting, submitted and confirmed (submitAndConfirm). A dry run stops after settling, saying
+ * what would come next. Returns the transaction's hash, or null if skipped.
+ */
+export async function runTx(env: Env, step: string, makeDraft: () => Promise<Draft>, next: string, validToSlot: number): Promise<string | null> {
+  if (isConfirmed(env, step)) {
+    env.log(`${step}: confirmed earlier (${load(env.entry).steps.find((s) => s.step === step)!.txHash}), skipped`);
+    return null;
+  }
+  const s = await env.settle(await makeDraft());
+  if (s.plan.validToSlot !== validToSlot) throw new Error(`${step}: the draft's validity bound is ${s.plan.validToSlot}, not ${validToSlot}`);
+  describe(env, step, s);
+  if (!env.submit) throw new Stop(`dry run: ${step} settled and evaluated, not submitted. Next: ${next}`, 0);
+
+  const spent = s.plan.inputs.filter((i) => i.utxo.address === env.operator).map((i) => refText(i.utxo));
+  return submitAndConfirm(env, step, { ...s, validToSlot }, { address: env.operator, refs: spent });
+}
+
 /** True if this refusal is recorded already (then it is not evaluated again). */
-export const isRefused = (contract: string, caseName: string): boolean => load().refusals.some((r) => r.contract === contract && r.case === caseName);
+export const isRefused = (env: Env, contract: string, caseName: string): boolean => load(env.entry).refusals.some((r) => r.contract === contract && r.case === caseName);
 
 /**
  * A case the contract must refuse, evaluated and never submitted: the
@@ -221,7 +238,7 @@ export const isRefused = (contract: string, caseName: string): boolean => load()
  * own public fields, such as the leaf of an LMS signature).
  */
 export async function refuse(env: Env, contract: string, caseName: string, plan: Plan, extra: Record<string, unknown> = {}): Promise<void> {
-  if (isRefused(contract, caseName)) {
+  if (isRefused(env, contract, caseName)) {
     env.log(`refusal ${contract}/${caseName}: recorded earlier, skipped`);
     return;
   }
@@ -236,5 +253,5 @@ export async function refuse(env: Env, contract: string, caseName: string, plan:
   if (!ev.error.startsWith('Ogmios 3010')) throw new Error(`refusal ${contract}/${caseName}: Ogmios refuses it, but not because a script failed: ${ev.error}`);
   const local: Outcome = failed.outcome;
   env.log(`refusal ${contract}/${caseName}: local ${local} (${failed.purpose}); Ogmios ${ev.error.slice(0, 160)}`);
-  if (env.submit) recordRefusal({ contract, case: caseName, local, ogmios: ev.error.slice(0, REFUSAL_TEXT), ...extra } as Refusal);
+  if (env.submit) recordRefusal(env.entry, { contract, case: caseName, local, ogmios: ev.error.slice(0, REFUSAL_TEXT), ...extra } as Refusal);
 }

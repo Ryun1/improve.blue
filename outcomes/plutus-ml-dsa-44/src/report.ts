@@ -263,7 +263,7 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord): st
 
 export function loadInputs(): { r: Results; h: Headroom; rec: ChallengeRecord } {
   const file = join(ENTRY.root, 'results/preview.json');
-  const r = parseResults(readFileSync(file, 'utf8'), file);
+  const r = parseResults(readFileSync(file, 'utf8'), file, ENTRY.keyField);
   const h = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
   return { r, h, rec: readChallengeRecord() };
 }

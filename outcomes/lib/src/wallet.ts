@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { cli } from './cli.ts';
 import type { Address, Credential } from './ctx.ts';
-import { entry } from './entry.ts';
+import type { Entry } from './entry.ts';
 import { fromHex, toHex } from './hex.ts';
 
 /** Testnets share network id 0 in an address; the magic (2 for preview) is not in it. */
@@ -36,9 +36,9 @@ export function operator(): { address: string; keyHash: Uint8Array; skeyFile: st
  * (default: the entry's keyFile), created with `bytes` random bytes
  * (mode 0600) on first use. A seed of another length throws.
  */
-export function pqSeed(opts: { file?: string; bytes?: number } = {}): Uint8Array {
+export function pqSeed(entry: Entry, opts: { file?: string; bytes?: number } = {}): Uint8Array {
   const bytes = opts.bytes ?? 32;
-  const seedFile = join(keysDir(), opts.file ?? entry().keyFile);
+  const seedFile = join(keysDir(), opts.file ?? entry.keyFile);
   if (!existsSync(seedFile)) writeFileSync(seedFile, toHex(randomBytes(bytes)) + '\n', { mode: 0o600, flag: 'wx' });
   const seed = fromHex(readFileSync(seedFile, 'utf8').trim());
   if (seed.length !== bytes) throw new Error(`${seedFile} holds a seed of ${seed.length} bytes, expected ${bytes}`);

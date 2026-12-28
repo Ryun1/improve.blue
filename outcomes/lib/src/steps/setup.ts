@@ -1,11 +1,12 @@
 // setup: give the operator a 10 tADA pure-ada output to use as collateral.
-// Nothing to do if one exists.
+// Nothing to do if one exists. `next` is the entry's step after it.
 
-import { withUnits } from '../../../lib/src/settle.ts';
-import { COLLATERAL_LOVELACE, begin, change, findCollateral, fundingInput, payTo, refText, runTx, type Env } from './common.ts';
+import { withUnits } from '../settle.ts';
+import { refreshHeader, type BoolEnv } from './bool.ts';
+import { COLLATERAL_LOVELACE, begin, change, findCollateral, fundingInput, payTo, refText, runTx } from './common.ts';
 
-export async function setup(env: Env): Promise<void> {
-  const { validToSlot } = await begin(env, 'setup');
+export async function setup(env: BoolEnv, next: string): Promise<void> {
+  const { validToSlot } = await begin(env, 'setup', refreshHeader);
   const utxos = await env.chain.utxosAt(env.operator);
   const collateral = findCollateral(utxos);
   if (collateral !== undefined) {
@@ -21,7 +22,7 @@ export async function setup(env: Env): Promise<void> {
       outputs.push(payTo(env.operator, change([funding], outputs, fee)));
       return withUnits({ inputs: [{ utxo: funding }], outputs, fee, validToSlot }, units);
     },
-    'smoke',
+    next,
     validToSlot,
   );
 }

@@ -334,7 +334,7 @@ export const EMPTY_RESULTS: Results = { network: 'preview', magic: 2, operator: 
 
 export function loadInputs(): { r: Results; h: Headroom; rec: ChallengeRecord; built: ScriptEntry[] } {
   const file = join(ENTRY.root, 'results/preview.json');
-  const r = existsSync(file) ? parseResults(readFileSync(file, 'utf8'), file) : structuredClone(EMPTY_RESULTS);
+  const r = existsSync(file) ? parseResults(readFileSync(file, 'utf8'), file, ENTRY.keyField) : structuredClone(EMPTY_RESULTS);
   const h = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
   const listed: { name: string; hash: string; bytes: number }[] = JSON.parse(readFileSync(join(ENTRY.root, 'contracts/build/scripts.json'), 'utf8'));
   return { r, h, rec: readChallengeRecord(), built: listed.map((s) => ({ ...s, refUtxo: null })) };

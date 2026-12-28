@@ -1,14 +1,15 @@
 // status: the results file set beside the chain. It only reads, but demo.ts
-// makes the SLH-DSA key before any step, this one too, if there is none.
+// makes the entry's key before any step, this one too, if there is none.
 
-import { load, resultsFile } from '../../../lib/src/results.ts';
-import { rewardAddress } from '../../../lib/src/wallet.ts';
-import { findCollateral, findRef, refText, type Env } from './common.ts';
+import { load, resultsFile } from '../results.ts';
+import { rewardAddress } from '../wallet.ts';
+import { type BoolEnv } from './bool.ts';
+import { findCollateral, findRef, refText } from './common.ts';
 
-export async function status(env: Env): Promise<void> {
+export async function status(env: BoolEnv): Promise<void> {
   const { slot } = await env.chain.tip();
-  const r = load();
-  env.log(`results: ${resultsFile()}`);
+  const r = load(env.entry);
+  env.log(`results: ${resultsFile(env.entry)}`);
   env.log(`preview tip slot ${slot}; operator ${env.operator}`);
   const utxos = await env.chain.utxosAt(env.operator);
   const total = utxos.reduce((a, u) => a + u.out.value.lovelace, 0n);
@@ -18,7 +19,7 @@ export async function status(env: Env): Promise<void> {
     const ref = findRef(utxos, b);
     env.log(`  ${b.name}: reference script ${ref ? refText(ref) : 'not on chain'}`);
   }
-  for (const b of [env.scripts.accountVerify]) {
+  for (const b of [...(env.scripts.alwaysTrue ? [env.scripts.alwaysTrue] : []), env.scripts.accountVerify]) {
     const stake = rewardAddress(b.hash);
     env.log(`  ${b.name}: stake credential ${(await env.chain.isRegistered(stake)) ? 'registered' : 'not registered'} (${stake})`);
   }

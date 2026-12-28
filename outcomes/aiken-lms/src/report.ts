@@ -286,7 +286,7 @@ const EMPTY = '{"network":"preview","magic":2}';
 
 export function loadInputs(): { r: Results; h: Headroom; rec: ChallengeRecord } {
   const file = join(ENTRY.root, 'results/preview.json');
-  const r = parseResults(existsSync(file) ? readFileSync(file, 'utf8') : EMPTY, file);
+  const r = parseResults(existsSync(file) ? readFileSync(file, 'utf8') : EMPTY, file, ENTRY.keyField);
   const h = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
   return { r, h, rec: readChallengeRecord() };
 }
