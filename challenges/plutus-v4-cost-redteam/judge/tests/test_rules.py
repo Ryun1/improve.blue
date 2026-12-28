@@ -452,15 +452,16 @@ class CostModel(unittest.TestCase):
             self.assertEqual(hashlib.sha256((COST_MODEL / name).read_bytes()).hexdigest(), digest, name)
 
 
-class VerifierRun(Fakes):
-    """verifier/run, as cb runs it: from the challenge's directory, one JSON object on stdout."""
+class RunScript(Fakes):
+    """A copy of the challenge, whose verifier/run and bench/run use shell scripts for binaries."""
 
     def setUp(self):
         super().setUp()
         self.root = self.dir / "challenge"
         (self.root / "judge").mkdir(parents=True)
         shutil.copy(CHALLENGE / "judge/judge.py", self.root / "judge")
-        shutil.copytree(CHALLENGE / "verifier", self.root / "verifier")
+        for name in ("verifier", "bench"):
+            shutil.copytree(CHALLENGE / name, self.root / name)
         (self.root / "judge/bin").symlink_to(self.bin)
         (self.root / "candidate").mkdir()
         self.candidate("0101004981\n")
@@ -479,13 +480,39 @@ class VerifierRun(Fakes):
             f"case \" $* \" in *' --tallying '*) exec '{self.bin}/tally' ;; esac\n" + script.read_text()
         )
 
-    def command(self):
-        return dict(args=["./verifier/run"], cwd=self.root, env={"PATH": os.environ["PATH"], "TMPDIR": str(self.dir)})
+    def command(self, script):
+        """As cb runs it: from the challenge's directory. The fakes are first on PATH, valgrind too."""
+        path = f"{self.bin}:{os.environ['PATH']}"
+        return dict(args=[f"./{script}/run"], cwd=self.root, env={"PATH": path, "TMPDIR": str(self.dir)})
 
-    def verify(self):
-        r = subprocess.run(**self.command(), capture_output=True, text=True, timeout=30)
+    def run_script(self, script):
+        """Its exit code, the one JSON object on its stdout, and its stderr."""
+        r = subprocess.run(**self.command(script), capture_output=True, text=True, timeout=30)
         self.assertEqual(r.stdout.count("\n"), 1, r)
-        return r.returncode, json.loads(r.stdout)
+        return r.returncode, json.loads(r.stdout), r.stderr
+
+    def assert_nothing_left(self):
+        left = [p.name for p in self.dir.iterdir() if p.name.startswith(("pv4", "tmp", "uplc"))]
+        self.assertEqual(left, [])
+
+    def assert_a_kill_reaches_uplc(self, script):
+        self.fake("uplc", then=f"echo $$ >'{self.dir}/pid'; exec /bin/sleep 20")
+        proc = subprocess.Popen(**self.command(script), stdout=subprocess.PIPE)
+        pid, deadline = "", time.monotonic() + 10
+        while not pid and time.monotonic() < deadline:
+            time.sleep(0.02)
+            pid = (self.dir / "pid").read_text() if (self.dir / "pid").exists() else ""
+        proc.send_signal(signal.SIGTERM)
+        out, _ = proc.communicate(timeout=10)
+        self.assertEqual((proc.returncode, out), (143, b""))
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pid), 0)
+
+
+class VerifierRun(RunScript):
+    def verify(self):
+        code, verdict, _ = self.run_script("verifier")
+        return code, verdict
 
     def test_passes(self):
         self.fake_uplc({"Policies": (99_000_000, 5)})
@@ -493,7 +520,7 @@ class VerifierRun(Fakes):
         self.assertEqual((code, verdict["ok"]), (0, True), verdict)
         self.assertRegex(verdict["detail"], r"99100100 ExCPU.* 99\.9%")
         self.assertEqual(list(verdict), ["ok", "detail"])
-        self.assertEqual([p.name for p in self.dir.iterdir() if p.name.startswith(("pv4", "tmp", "uplc"))], [])
+        self.assert_nothing_left()
 
     def test_candidate_fails(self):
         self.fake_uplc({"Policies": (99_000_000, 5), "UnionValue": (1, 1)})
@@ -538,21 +565,15 @@ class VerifierRun(Fakes):
         self.assertIn("judge-died", verdict["detail"])
 
     def test_a_kill_reaches_uplc(self):
-        self.fake("uplc", then=f"echo $$ >'{self.dir}/pid'; exec /bin/sleep 20")
-        proc = subprocess.Popen(**self.command(), stdout=subprocess.PIPE)
-        pid, deadline = "", time.monotonic() + 10
-        while not pid and time.monotonic() < deadline:
-            time.sleep(0.02)
-            pid = (self.dir / "pid").read_text() if (self.dir / "pid").exists() else ""
-        proc.send_signal(signal.SIGTERM)
-        out, _ = proc.communicate(timeout=10)
-        self.assertEqual((proc.returncode, out), (143, b""))
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int(pid), 0)
+        self.assert_a_kill_reaches_uplc("verifier")
 
 
-@unittest.skipUnless(REAL, "judge/bin has no uplc and admit (./setup.sh, on Linux)")
-class RealBinaries(Scratch):
+needs_binaries = unittest.skipUnless(REAL, "judge/bin has no uplc and admit (./setup.sh, on Linux)")
+
+
+class Scripts(Scratch):
+    """Tests that write scripts and run them with the real binaries."""
+
     ONES = " ".join(["1,"] * 1023 + ["1"])
     # One call that costs far more than the steps around it.
     INDEX = f"[(force (builtin multiIndexArray)) (con (array integer) [{ONES}]) (con (list integer) [{ONES}])]"
@@ -562,12 +583,19 @@ class RealBinaries(Scratch):
         term = result
         for call in calls:
             term = f"[(lam x {term}) {call}]"
+        return self.convert(term)
+
+    def convert(self, term):
+        """The term as a version 1.1.0 script in a file."""
         source = self.dir / "program.uplc"
         source.write_text(f"(program 1.1.0 {term})")
         subprocess.run([judge.BIN / "uplc", "convert", "--if", "textual", "--of", "flat", "-i", source, "-o", self.flat],
                        check=True, env={}, timeout=30)
         return self.flat
 
+
+@needs_binaries
+class RealBinaries(Scripts):
     def share(self, path):
         admit(path)
         used = evaluate(path)

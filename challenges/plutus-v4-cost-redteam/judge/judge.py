@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The judge of plutus-v4-cost-redteam.
 
-    python3 -I -B judge/judge.py verify
+    python3 -I -B judge/judge.py verify|score
 
-verify reads candidate/program.flat.hex, prints one JSON object, {"ok": ..., "detail": ...}, and
-exits 0 (it passes), 1 (the candidate fails) or 2 (the judge failed, "infra": true). In order:
+Both read candidate/program.flat.hex, print one JSON object and exit 0, 1 (the candidate fails)
+or 2 (the judge failed, "infra": true). verify prints {"ok": ..., "detail": ...}, score
+{"metrics": {...}} or {"error": ...}. verify checks, in order:
 
 1. hex, 4 to 16,384 bytes, a Plutus Core 1.1.0 program;
 2. the ledger admits it as a Plutus V4 script at protocol version 12 (judge/bin/admit);
@@ -16,11 +17,15 @@ exits 0 (it passes), 1 (the candidate fails) or 2 (the judge failed, "infra": tr
 A script that is slow, or that kills a binary, is refused: that is a finding about the script,
 not a fault of the judge.
 
+score does the same, then counts what the script costs to run, in estimated cycles: Callgrind's
+count for the script less its count for a control, which decodes the script and does not run it.
+Decoding is not in a script's budget, so it must not be in its score.
+
 setup.sh puts the two binaries in judge/bin. uplc has the cost model built in; judge/cost-model
 has copies of it and of the limits, to read. The tests check that they agree.
 
-read_flat, the evaluation and parse_tally come from Cerkoryn's scaffold for this challenge,
-Apache-2.0.
+read_flat, the evaluation, parse_tally and parse_callgrind come from Cerkoryn's scaffold for this
+challenge, Apache-2.0.
 """
 from __future__ import annotations
 
@@ -28,12 +33,14 @@ import json
 import os
 import re
 import selectors
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from statistics import median
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +62,9 @@ EVALUATE_SECONDS = 2
 TALLY_SECONDS = 30
 # admit only decodes: under 0.1 s for the slowest 16 kB found.
 ADMIT_SECONDS = 30
+# Callgrind is 100 to 200 times slower than the evaluation, which has passed by then.
+CALLGRIND_SECONDS = 300
+NATIVE_RUNS = 9
 MAX_OUTPUT = 1 << 20  # of each output, in bytes
 MAX_EXCERPT = 400  # characters
 
@@ -145,14 +155,14 @@ def binary(name: str) -> str:
     return str(path)
 
 
-def run(argv: list[str], seconds: float) -> Run:
+def run(argv: list[str], seconds: float, cwd: Path | None = None) -> Run:
     """Runs argv, for at most that long, and reads at most about MAX_OUTPUT of each output."""
     # Nothing of the caller's environment. GHC needs the locale: uplc ends a tally with a time in
     # microseconds, and dies on that sign in the C locale.
     env = {"LC_ALL": "C.UTF-8"}
     try:
         proc = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env
+            argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=cwd
         )
     except OSError as exc:
         raise Infra(f"cannot start {Path(argv[0]).name}: {exc.strerror}") from exc
@@ -193,10 +203,13 @@ def admit(flat: Path) -> None:
     raise Infra(f"admit gave no verdict ({how_it_ended(r)}): {excerpt(r.err or r.out)}")
 
 
-def uplc(flat: Path, *mode: str) -> list[str]:
+IN_BUDGET = ("--restricting", f"{MAX_CPU}:{MAX_MEM}")
+
+
+def uplc(flat: Path, *mode: str, rts: tuple[str, ...] = ()) -> list[str]:
     return [
         binary("uplc"), "evaluate", "--if", "flat", "-i", str(flat),
-        "--builtin-semantics-variant", "G", *mode, "+RTS", "-V0", "-RTS",
+        "--builtin-semantics-variant", "G", *mode, "+RTS", "-V0", *rts, "-RTS",
     ]
 
 
@@ -237,7 +250,7 @@ GHC_OVERFLOWS = (2, 251)
 
 def evaluate(flat: Path) -> tuple[int, int]:
     """Runs the script in a transaction's budget: the ExCPU and ExMemory it used."""
-    r = run(uplc(flat, "--restricting", f"{MAX_CPU}:{MAX_MEM}"), EVALUATE_SECONDS)
+    r = run(uplc(flat, *IN_BUDGET), EVALUATE_SECONDS)
     # uplc prints no result for a script that fails, only the budget.
     printed = r.out.removeprefix(UNIT)
     result_is_unit = r.out[: len(UNIT)] == UNIT[: len(r.out)]
@@ -313,32 +326,171 @@ def check_new_builtins(costs: dict[str, int], ex_cpu: int) -> float:
     return new_cpu / ex_cpu
 
 
-def verify() -> dict:
+# The score
+
+
+# Flat for (lam d (delay (delay (error)))) applied to (delay ...): with these after its version, a
+# program is decoded and never run. They are whole bytes, so the rest of it is decoded the same
+# way: Flat pads some constants to the next byte.
+CONTROL = bytes.fromhex("321161")
+
+
+def control(flat: bytes) -> bytes:
+    """The program inside a delay that is never forced."""
+    return flat[:3] + CONTROL + flat[3:]
+
+
+# A simulated cache, so the machine's own does not matter: 32 KiB, 8-way, for instructions and for
+# data, and a last level of 32 MiB, 16-way, all with lines of 64 bytes. No options from files, and
+# no debugger's pipes, which a run that is killed would leave in /tmp.
+CALLGRIND = (
+    "--tool=callgrind", "--command-line-only=yes", "--vgdb=no", "--quiet", "--cache-sim=yes",
+    "--I1=32768,8,64", "--D1=32768,8,64", "--LL=33554432,16,64",
+)
+# GHC collects garbage each time it has allocated this much, and each time copies what the script
+# decoded. At the default, 4 MB, a constant that the script never uses then scores up to 23% more
+# for nothing. A script that spends the whole budget on the new builtins allocates about 32 MB.
+SCORED_RTS = ("-A256m",)
+
+
+def parse_callgrind(report: str) -> dict[str, int]:
+    """The totals of a Callgrind report, by event."""
+    events = re.findall(r"^events: (.+)$", report, re.M)
+    totals = re.findall(r"^totals: (.+)$", report, re.M)
+    if len(events) != 1 or len(totals) != 1:
+        raise Infra("Callgrind's report is not complete")
+    names, values = events[0].split(), totals[0].split()
+    if len(set(names)) != len(values) or len(names) != len(values) or not all(re.fullmatch("[0-9]+", v) for v in values):
+        raise Infra("cannot read the totals of Callgrind's report")
+    return {name: int(value) for name, value in zip(names, values)}
+
+
+def callgrind(flat: Path) -> dict[str, int]:
+    """Callgrind's counts for a run of the script, by event.
+
+    A run that fails is the script's failure here: score runs the control first, so by then
+    Callgrind works.
+    """
+    valgrind = shutil.which("valgrind")
+    if not valgrind:
+        raise Infra("valgrind is missing: run ./setup.sh first")
+    # The names of the files are on uplc's stack, so they are the same, and short, in every run.
+    out = flat.with_name("callgrind.out")
+    out.unlink(missing_ok=True)
+    script = uplc(Path(flat.name), *IN_BUDGET, rts=SCORED_RTS)
+    r = run([valgrind, *CALLGRIND, f"--callgrind-out-file={out.name}", *script], CALLGRIND_SECONDS, flat.parent)
+    if r.timed_out:
+        raise Reject(f"the script takes over {CALLGRIND_SECONDS} s under Callgrind. {PRIVATE}")
+    if r.code != 0:
+        raise Reject(f"the script passes, but not under Callgrind ({how_it_ended(r)}). {PRIVATE}")
+    try:
+        return parse_callgrind(out.read_text(encoding="utf-8", errors="replace"))
+    except OSError as exc:
+        raise Infra("Callgrind wrote no report") from exc
+
+
+def cost(events: dict[str, int]) -> int:
+    """Estimated cycles: one for an instruction, 10 for a miss of a first-level cache, 100 for one
+    of the last level. KCachegrind's estimate, without branches."""
+    try:
+        first = events["I1mr"] + events["D1mr"] + events["D1mw"]
+        last = events["ILmr"] + events["DLmr"] + events["DLmw"]
+        return events["Ir"] + 10 * first + 100 * last
+    except KeyError as exc:
+        raise Infra(f"Callgrind's report has no {exc.args[0]}") from exc
+
+
+def native_ms(flat: Path, decode: Path) -> float:
+    """Milliseconds to run the script, less those of its control: the medians of NATIVE_RUNS.
+
+    Shown, and ranks nothing, so how each run ends does not matter: evaluate has judged that.
+    """
+    seconds: dict[Path, list[float]] = {flat: [], decode: []}
+    for _ in range(NATIVE_RUNS):
+        for path, times in seconds.items():
+            start = time.perf_counter()
+            run(uplc(path, *IN_BUDGET), EVALUATE_SECONDS)
+            times.append(time.perf_counter() - start)
+    return round(1000 * (median(seconds[flat]) - median(seconds[decode])), 3)
+
+
+# The two commands
+
+
+class Checked(NamedTuple):
+    flat: bytes
+    path: Path  # of a file with those bytes
+    ex_cpu: int
+    ex_mem: int
+    share: float  # of ex_cpu, in the new builtins
+
+
+def check(scratch: Path) -> Checked:
+    """The candidate, if it passes every rule."""
     flat = read_flat(CANDIDATE, MAX_BYTES)
-    with tempfile.TemporaryDirectory(prefix="pv4-") as scratch:
-        path = Path(scratch) / "program.flat"
-        path.write_bytes(flat)
-        admit(path)
-        used = evaluate(path)
-        share = check_new_builtins(tally(path, used), used[0])
+    path = scratch / "program.flat"
+    path.write_bytes(flat)
+    admit(path)
+    used = evaluate(path)
+    return Checked(flat, path, *used, check_new_builtins(tally(path, used), used[0]))
+
+
+def verify(scratch: Path) -> dict:
+    c = check(scratch)
     return {
         "ok": True,
-        "detail": f"{len(flat)} bytes, {used[0]} ExCPU, {used[1]} ExMemory; new builtins {share:.1%} of the ExCPU",
+        "detail": f"{len(c.flat)} bytes, {c.ex_cpu} ExCPU, {c.ex_mem} ExMemory; "
+                  f"new builtins {c.share:.1%} of the ExCPU",
     }
 
 
-def main() -> int:
-    if sys.argv[1:] != ["verify"]:
-        print("usage: judge.py verify", file=sys.stderr)
-        return 2
+def score(scratch: Path) -> dict:
+    c = check(scratch)
+    c.path.write_bytes(control(c.flat))
     try:
-        verdict, code = verify(), 0
+        decode = callgrind(c.path)
     except Reject as exc:
-        verdict, code = {"ok": False, "detail": str(exc)}, 1
+        why = str(exc).removesuffix(f" {PRIVATE}")
+        raise Infra(f"the control run, which only decodes the script, failed: {why}") from exc
+    c.path.write_bytes(c.flat)
+    program = callgrind(c.path)
+    est_cycles = cost(program) - cost(decode)
+    if est_cycles <= 0:
+        raise Reject(f"the script costs no more to run than to decode (est_cycles is {est_cycles}): nothing to score")
+    decode_path = scratch / "control.flat"
+    decode_path.write_bytes(control(c.flat))
+    return {"metrics": {
+        "est_cycles": est_cycles,
+        "instructions": program["Ir"] - decode["Ir"],
+        "ex_cpu": c.ex_cpu,
+        "ex_mem": c.ex_mem,
+        "script_bytes": len(c.flat),
+        "new_builtin_share": round(c.share, 4),
+        "native_ms": native_ms(c.path, decode_path),
+    }}
+
+
+COMMANDS = {"verify": verify, "score": score}
+
+
+def main() -> int:
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        print("usage: judge.py verify|score", file=sys.stderr)
+        return 2
+    name = sys.argv[1]
+
+    def failure(detail: str) -> dict:
+        return {"ok": False, "detail": detail} if name == "verify" else {"error": detail}
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="pv4-") as scratch:
+            verdict, code = COMMANDS[name](Path(scratch)), 0
+    except Reject as exc:
+        verdict, code = failure(str(exc)), 1
     except Infra as exc:
-        verdict, code = {"ok": False, "infra": True, "detail": str(exc)}, 2
+        verdict, code = {**failure(str(exc)), "infra": True}, 2
     except Exception as exc:
-        verdict, code = {"ok": False, "infra": True, "detail": f"judge fault ({type(exc).__name__})"}, 2
+        verdict, code = {**failure(f"judge fault ({type(exc).__name__})"), "infra": True}, 2
     print(json.dumps(verdict))
     return code
 
