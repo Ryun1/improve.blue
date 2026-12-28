@@ -91,7 +91,7 @@ impl TimeLimits {
     }
 }
 
-/// Which case is running, as the evaluation loop reports it.
+/// Which cases are running, as the evaluation loops report them.
 #[derive(Debug, Default)]
 pub struct Progress {
     state: Mutex<State>,
@@ -104,8 +104,10 @@ struct State {
     base: usize,
     /// When the current phase began and its limits (`None`: not watched).
     phase: Option<(Instant, Limits)>,
-    /// The case running and when it began.
-    running: Option<(usize, Instant)>,
+    /// The cases running and when each began, in the order they began: one
+    /// at most, unless several threads evaluate a phase's cases
+    /// (`eval::evaluate_cases_parallel`).
+    running: Vec<(usize, Instant)>,
     /// The last case that began in this phase.
     last: Option<usize>,
 }
@@ -127,7 +129,7 @@ impl Progress {
         let mut s = self.state();
         s.base = base;
         s.phase = Some((started, limits));
-        s.running = None;
+        s.running.clear();
         s.last = None;
     }
 
@@ -135,24 +137,28 @@ impl Progress {
     pub fn begin(&self, i: usize) {
         let mut s = self.state();
         let i = s.base.saturating_add(i);
-        s.running = Some((i, Instant::now()));
+        s.running.push((i, Instant::now()));
         s.last = Some(i);
     }
 
-    /// The running case has ended.
-    pub fn end(&self) {
-        self.state().running = None;
+    /// Case `i` (plus the base) has ended.
+    pub fn end(&self, i: usize) {
+        let mut s = self.state();
+        let i = s.base.saturating_add(i);
+        s.running.retain(|(running, _)| *running != i);
     }
 
-    /// Whether a limit of the current phase has tripped at `now`. A zero
-    /// limit has always tripped.
+    /// Whether a limit of the current phase has tripped at `now`: the case
+    /// limit, naming the running case that began first, or else the total,
+    /// naming the last case to begin. A zero limit has always tripped.
     pub fn tripped(&self, now: Instant) -> Option<Trip> {
         let s = self.state();
         let (started, limits) = s.phase?;
         let over = |since: Instant, limit: Duration| {
             limit.is_zero() || now.saturating_duration_since(since) > limit
         };
-        if let Some((i, since)) = s.running {
+        // The first to begin has run the longest: if any is over, it is.
+        if let Some(&(i, since)) = s.running.first() {
             if over(since, limits.case) {
                 return Some(Trip { case: Some(i) });
             }
@@ -289,7 +295,7 @@ mod tests {
         assert_eq!(p.tripped(since + s(10)), None);
         assert_eq!(p.tripped(since + s(11)), Some(Trip { case: Some(3) }));
         // A case that ended does not trip; the total still names the last one.
-        p.end();
+        p.end(3);
         assert_eq!(p.tripped(since + s(11)), None);
         assert_eq!(p.tripped(t0 + s(101)), Some(Trip { case: Some(3) }));
         // A second phase: its own total from its own start, its own numbering,
@@ -311,6 +317,36 @@ mod tests {
         let t2 = Instant::now();
         p.new_phase(0, zero, t2);
         assert_eq!(p.tripped(t2), Some(Trip { case: None }));
+    }
+
+    #[test]
+    fn tripped_names_the_longest_running_case() {
+        let p = Progress::new();
+        let s = |n: u64| Duration::from_secs(n);
+        let t0 = Instant::now();
+        p.new_phase(10, L, t0);
+        p.begin(3);
+        p.begin(5);
+        // Both are past the case limit: the one that began first is named.
+        let later = Instant::now() + s(11);
+        assert_eq!(p.tripped(later), Some(Trip { case: Some(13) }));
+        // It ended: the other still runs, and is past the limit too.
+        p.end(3);
+        assert_eq!(p.tripped(later), Some(Trip { case: Some(15) }));
+        // Nothing runs: only the total trips, naming the last case to begin.
+        p.end(5);
+        assert_eq!(p.tripped(later), None);
+        assert_eq!(p.tripped(t0 + s(101)), Some(Trip { case: Some(15) }));
+        // Ending the later case first leaves the earlier one running, and
+        // the total still names the last to begin.
+        p.new_phase(0, L, t0);
+        p.begin(3);
+        p.begin(5);
+        p.end(5);
+        let later = Instant::now() + s(11);
+        assert_eq!(p.tripped(later), Some(Trip { case: Some(3) }));
+        p.end(3);
+        assert_eq!(p.tripped(t0 + s(101)), Some(Trip { case: Some(5) }));
     }
 
     #[test]

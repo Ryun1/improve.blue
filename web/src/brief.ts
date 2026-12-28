@@ -2,13 +2,15 @@
 // challenge), plain Markdown a participant's coding agent reads and acts on. What may appear in one is
 // narrow: maintainer files, and from results only numbers, a login that passes `login` and an id that
 // passes `submissionId`; anything else is `(see the page)`.
+import type { Closing, Closings } from "./closing.ts";
 import type { SiteConfig } from "./config.ts";
 import { submissionId } from "./data.ts";
 import { arr, asF64, asU64, get, strOf, type Json } from "./json.ts";
 import { bytesText, minus, pairedBarNote, targetText, valueText } from "./num.ts";
 import * as prompt from "./prompt.ts";
 import { pageSlugs } from "./slugs.ts";
-import type { Page } from "./site.ts";
+import type { Rounds } from "./rounds.ts";
+import type { Exports, Page, Patches } from "./site.ts";
 import { splitWhitespace } from "./text.ts";
 
 /** pages.rs `MAX_PROMPT`: the prompt in the data is cut at this many characters. */
@@ -113,8 +115,16 @@ function standingLines(c: Json): string[] {
   return out;
 }
 
+/** What a closed challenge's brief says to someone building on its result (web/closing.ts). */
+function pickUp(slug: string, base: string, cl: Closing): string {
+  let b = `\n## Results\n\n${cl.result}\n\n${cl.why}\n\n${cl.demo.summary} The demo ran \`${cl.demo.ran}\`; its code, evidence and write-up are in \`outcomes/${slug}/\` in the repository.\n`;
+  b += `\n## Pick up the work\n\nIn a clone of the repository, \`cb work ${slug} --from record\` copies the final program to \`work/${slug}/\` and \`cb score ${slug}\` still judges a change to it. The program alone: ${base}/${slug}/record.tar.gz\n\n`;
+  for (const n of cl.next) b += `- ${n.title}: ${n.text}${n.link === null ? "" : ` ${n.link.label}: ${n.link.url}`}\n`;
+  return b;
+}
+
 /** `<slug>/agent.md`: the brief for one challenge. */
-export function challengeBrief(c: Json, cfg: SiteConfig, baseUrl: string): string {
+export function challengeBrief(c: Json, cfg: SiteConfig, baseUrl: string, closing: Closing | null = null): string {
   const base = baseUrl.replace(/\/+$/, "");
   const slug = strOf(get(c, "slug"));
   const closed = get(c, "state") === "closed";
@@ -130,6 +140,7 @@ export function challengeBrief(c: Json, cfg: SiteConfig, baseUrl: string): strin
     .map(oneLine);
   if (closed) {
     b += "This challenge is closed to new submissions.\n";
+    if (closing !== null) b += pickUp(slug, base, closing);
   } else if (commands !== null) {
     b += `${prompt.whereToRun(cfg, "brief")}\n\n\`\`\`sh\n`;
     for (const x of commands) b += `${x}\n`;
@@ -197,13 +208,15 @@ export function siteBrief(data: Json, cfg: SiteConfig, baseUrl: string): string 
 }
 
 /** `agent.md`, and `<slug>/agent.md` for each listed challenge with a page and a brief. */
-export function briefPages(data: Json, cfg: SiteConfig, base: string): Page[] {
+export function briefPages(
+  data: Json, cfg: SiteConfig, base: string, _patches: Patches = [], _exports: Exports = new Map(), _rounds: Rounds = new Map(), closings: Closings = new Map(),
+): Page[] {
   const out: Page[] = [];
   const slugs = pageSlugs(data);
   for (const c of arr(get(data, "challenges"))) {
     const slug = strOf(get(c, "slug"));
     if (!slugs.includes(slug) || get(c, "agent") !== `${slug}/agent.md`) continue;
-    out.push({ path: `${slug}/agent.md`, body: challengeBrief(c, cfg, base) });
+    out.push({ path: `${slug}/agent.md`, body: challengeBrief(c, cfg, base, closings.get(slug) ?? null) });
   }
   out.push({ path: "agent.md", body: siteBrief(data, cfg, base) });
   return out;

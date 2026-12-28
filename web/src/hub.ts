@@ -1,16 +1,19 @@
-// The hub (cb 0.6.3 pages/hub.rs), `index.html`: under the Aero theme a desktop of two windows, the
-// Welcome window (the headline, intro and buttons) and the Challenges window with a card per
-// challenge. Only the `hub_aero` path is ported; the plain hub (hero, steps, table, activity) is
+// The hub (cb 0.6.3 pages/hub.rs), `index.html`: under the Aero theme a desktop of windows, the
+// Welcome window (the headline, intro and buttons), the Challenges window with a card per
+// challenge and, which cb does not have, a Closed challenges window for those with results.
+// Only the `hub_aero` path is ported; the plain hub (hero, steps, table, activity) is
 // something web/ does not render. The helpers other pages share (`badge`, `timeHtml`, `times`,
 // `people`, ...) live here too.
-import { cards, window } from "./aero.ts";
+import { cards, closedCards, window } from "./aero.ts";
 import { login } from "./brief.ts";
 import type { SiteConfig } from "./config.ts";
 import { aAttrs, concat, el, Href, Repo, text, untrusted, untrustedPlain, type Html } from "./html.ts";
 import { menuItems, page } from "./layout.ts";
-import { arr, finite, get, type Json } from "./json.ts";
+import { arr, finite, get, strOf, type Json } from "./json.ts";
 import { recordIsBaseline, utc, utcIso } from "./num.ts";
-import type { Page } from "./site.ts";
+import type { Closings } from "./closing.ts";
+import type { Rounds } from "./rounds.ts";
+import type { Exports, Page, Patches } from "./site.ts";
 import { rustFixed } from "./rustfmt.ts";
 import { rustTrim } from "./text.ts";
 
@@ -115,27 +118,34 @@ function welcome(open: Json[], cfg: SiteConfig): Html {
   return concat(copy);
 }
 
-/** The Aero hub's `<main>`: the Welcome window, then the Challenges window with a card per
- * challenge. */
-function hubAero(data: Json, cfg: SiteConfig): Html {
+/** The Aero hub's `<main>`: the Welcome window, the Challenges window with a card per challenge,
+ * then, when there are any, the challenges in `closed` (slugs with results to show) in a window
+ * of their own. */
+function hubAero(data: Json, cfg: SiteConfig, closed: ReadonlySet<string>): Html {
   const challenges = arr(get(data, "challenges"));
   const upcoming = arr(get(data, "upcoming"));
   const main = window("welcome", "Welcome", "home", welcome(openOf(challenges), cfg));
   // A private repository is never linked.
   const repo = cfg.repo !== null && cfg.publicRepo ? Repo.parse(cfg.repo) : null;
   const propose = repo !== null ? Href.propose(repo) : null;
-  return concat([main, window("challenges", "Challenges", "folder", cards(challenges, upcoming, propose))]);
+  const done = (c: Json): boolean => closed.has(strOf(get(c, "slug")));
+  const over = challenges.filter(done);
+  const windows = [main, window("challenges", "Challenges", "folder", cards(challenges.filter((c) => !done(c)), upcoming, propose))];
+  if (over.length > 0) windows.push(window("closed", "Closed challenges", "folder", closedCards(over)));
+  return concat(windows);
 }
 
-/** The hub's `<main>` content from `challenges.json`'s data. */
-export function hub(data: Json, cfg: SiteConfig): Html {
+/** The hub's `<main>` content from `challenges.json`'s data; `closed` as in `hubAero`. */
+export function hub(data: Json, cfg: SiteConfig, closed: ReadonlySet<string> = new Set()): Html {
   if (cfg.theme !== "aero") throw new Error(`web: theme ${JSON.stringify(cfg.theme)} is not supported by web/ (cb renders it)`);
-  return hubAero(data, cfg);
+  return hubAero(data, cfg, closed);
 }
 
 /** The hub, `index.html`. */
-export function hubPage(data: Json, cfg: SiteConfig, _base: string): Page[] {
-  const main = hub(data, cfg);
+export function hubPage(
+  data: Json, cfg: SiteConfig, _base: string, _patches: Patches = [], _exports: Exports = new Map(), _rounds: Rounds = new Map(), closings: Closings = new Map(),
+): Page[] {
+  const main = hub(data, cfg, new Set(closings.keys()));
   const alternates: [("json" | "markdown"), Href][] = [];
   const j = Href.internal("challenges.json", 0);
   if (j !== null) alternates.push(["json", j]);

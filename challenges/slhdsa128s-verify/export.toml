@@ -1,0 +1,4 @@
+# Files of the record anyone can fetch on their own, and notices shipped with it.
+# The deliverable is the whole tree, so no single file is served raw.
+files   = []
+notices = ["NOTICE"]

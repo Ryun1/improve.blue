@@ -207,8 +207,8 @@ test('the challenge facts in the prose match the challenge files', () => {
   const people = new Set(rows.map((x) => x.by));
   const days = rows.map((x) => x.at.slice(0, 10)).sort();
   assert.equal(days[0], '2026-12-06');
-  assert.equal(days.at(-1), '2026-12-12');
-  assert.ok(flat.includes(`Between 6 and 12 December 2026, ${people.size} people sent ${subs.size} submissions`));
+  assert.equal(days.at(-1), '2026-12-18');
+  assert.ok(flat.includes(`Between 6 and 18 December 2026, ${people.size} people sent ${subs.size} submissions`));
   const rec = readChallengeRecord();
   assert.equal(rec.submission, 'cardanochest-shared-prefix');
   assert.equal(rec.pr, 37);

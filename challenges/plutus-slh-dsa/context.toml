@@ -34,7 +34,7 @@ params = "FIPS 205 · SHA2-128s · SHA-256"
 plain = [
   "Every Cardano wallet today proves ownership with a signature (Ed25519) that a large enough quantum computer could forge.",
   "SLH-DSA is NIST's standard hash-based signature, built only from hash functions, which quantum computers are not expected to break. Unlike LMS, the signer keeps no state, so a key can sign safely any number of times. Cardano smart contracts can already check one, but it's very expensive: the starting program costs about 7.65 ₳ per check and nearly five times the compute one transaction allows.",
-  "Your job: make that check cheaper, without ever accepting a bad signature. A program cheap enough to fit in one transaction would make stateless quantum-safe wallets on Cardano possible today.",
+  "The challenge was to make that check cheap enough to fit in one transaction, without ever accepting a bad signature. It's closed now, and the result is free to use and build on.",
 ]
 diagram = """
            public key (root)

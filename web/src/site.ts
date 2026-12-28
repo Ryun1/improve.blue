@@ -21,6 +21,7 @@ import { arr, get, strOf } from "./json.ts";
 import { isSlug, pageSlugs } from "./slugs.ts";
 import { checkShape } from "./shape.ts";
 import { loadRounds, type Rounds } from "./rounds.ts";
+import { loadClosings, type Closings } from "./closing.ts";
 
 export { isSlug, pageSlugs };
 
@@ -32,7 +33,7 @@ export type Patches = [string, string][];
 /** Each challenge's checked `<slug>/record.json` (web/export.ts's output), by slug; a challenge
  * without one (or with one the build refused) is not in it. */
 export type Exports = Map<string, RecordExport>;
-export type Renderer = (data: Json, cfg: SiteConfig, base: string, patches: Patches, exports?: Exports, rounds?: Rounds) => Page[];
+export type Renderer = (data: Json, cfg: SiteConfig, base: string, patches: Patches, exports?: Exports, rounds?: Rounds, closings?: Closings) => Page[];
 
 /** The cb-rendered paths the generator deletes and rewrites, besides each listed challenge's
  * `<slug>/index.html`, `<slug>/agent.md`, `<slug>/s/` and `<slug>/frontier.json` (see `owned`;
@@ -45,8 +46,8 @@ export function owned(data: Json): string[] {
 }
 
 /** The page functions Tasks 6-12 add to. */
-export const render: Renderer = (data, cfg, base, patches, exports = new Map(), rounds = new Map()) =>
-  pages.flatMap((p) => p(data, cfg, base, patches, exports, rounds));
+export const render: Renderer = (data, cfg, base, patches, exports = new Map(), rounds = new Map(), closings = new Map()) =>
+  pages.flatMap((p) => p(data, cfg, base, patches, exports, rounds, closings));
 /** `join/`, `people/` and `how/` (pages.rs `join_doc`, `people_doc`, `how_doc`): depth 1, no scripts or alternates. */
 function innerPage(path: string, title: string, description: string, main: (data: Json, cfg: SiteConfig, rounds: Rounds) => Html): Renderer {
   return (data, cfg, _base, _patches, _exports, rounds = new Map()) => [
@@ -166,8 +167,9 @@ export function check(dataDir: string): Json {
 }
 
 /** `root` is the repository's `challenges/` (build.ts `--root`): each listed challenge's earlier
- * rounds are read from its `history/` (web/rounds.ts). Without it there are none, and the pages
- * are cb's byte for byte. */
+ * rounds are read from its `history/` (web/rounds.ts), and each closed one's result from its
+ * `closing.toml` (web/closing.ts). Without it there are none, and the pages are cb's byte for
+ * byte. */
 export function build(dataDir: string, cfg: SiteConfig, baseUrl: string, root?: string): void {
   if (cfg.theme !== "aero") throw new Error(`site.toml: theme ${JSON.stringify(cfg.theme)} is not supported by web/ (cb renders it)`);
   const data = check(dataDir);
@@ -175,7 +177,10 @@ export function build(dataDir: string, cfg: SiteConfig, baseUrl: string, root?: 
   const out = resolve(dataDir);
   const droppedBefore = droppedSoFar();
   const rounds: Rounds = root === undefined ? new Map() : loadRounds(root, pageSlugs(data));
-  for (const p of render(data, cfg, baseUrl, readPatches(dataDir), readExports(dataDir, data, baseUrl), rounds)) {
+  // Only a closed challenge has a result to show: a closing.toml may be merged before it closes.
+  const shut = pageSlugs(data).filter((s) => arr(get(data, "challenges")).some((c) => get(c, "slug") === s && get(c, "state") === "closed"));
+  const closings: Closings = root === undefined ? new Map() : loadClosings(root, shut);
+  for (const p of render(data, cfg, baseUrl, readPatches(dataDir), readExports(dataDir, data, baseUrl), rounds, closings)) {
     if (resolve(out, p.path).slice(0, out.length + 1) !== out + "/") throw new Error(`${p.path}: not a path under the output`);
     files.push([p.path, p.body]);
   }

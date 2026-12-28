@@ -10,7 +10,7 @@ If the bug could let a wrong program pass, raise a score, or write to main,
 do not file it here: report it privately (SECURITY.md).
 -->
 
-**Challenge:** <!-- e.g. aiken-lms -->
+**Challenge:** <!-- e.g. plutus-ml-dsa-44 -->
 
 **Where:** <!-- your local cb score, or a pull request / workflow run (link it) -->
 

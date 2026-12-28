@@ -257,6 +257,40 @@ test('a dry run of ahead with lock B on chain evaluates the leaf-behind refusal 
   assert.deepEqual(leafSteps().at(-1), ['ahead:spend', 12]);
 });
 
+test("ahead's refusal of a leaf behind the counter is made again when it was signed at the last leaf before the counter, in a run that did not record it", async () => {
+  const sim = simulate(keys, { submit: true });
+  await runAll(sim, 'spend');
+  sim.env.minFee = async () => {
+    throw new Stop('stop after ahead:lock', 0);
+  };
+  await assert.rejects(ahead(sim.env), /stop after ahead:lock/);
+  // Leaves used elsewhere: the next one is the last before lock B's counter of 12.
+  sim.env.signer.skipTo(11);
+  const dry = simulate(keys, { submit: false, world: sim.world });
+  await assert.rejects(ahead(dry.env), (e: Error) => e instanceof Stop && e.exitCode === 0 && /the refusal leaf-behind-counter evaluated/.test(e.message));
+  assert.equal(state().next, 12); // no leaf before the counter is left, but leaf 11 is this refusal's
+  const bound = state().used.at(-1);
+  const paid = simulate(keys, { submit: true, world: sim.world });
+  await ahead(paid.env);
+  assert.deepEqual(refusalLeaves().at(-1), ['leaf-behind-counter', 11]);
+  assert.deepEqual(state().used.find((u) => u.q === 11), bound);
+  assert.deepEqual(leafSteps().at(-1), ['ahead:spend', 12]);
+  assertOneMessagePerLeaf();
+});
+
+test('ahead stops when no leaf before the counter is left and none is bound to its refusal', async () => {
+  const sim = simulate(keys, { submit: true });
+  await runAll(sim, 'spend');
+  sim.env.minFee = async () => {
+    throw new Stop('stop after ahead:lock', 0);
+  };
+  await assert.rejects(ahead(sim.env), /stop after ahead:lock/);
+  sim.env.signer.skipTo(12);
+  const paid = simulate(keys, { submit: true, world: sim.world });
+  await assert.rejects(ahead(paid.env), (e: Error) => e instanceof Stop && e.exitCode === 1 && /not behind lock B's counter 12/.test(e.message));
+  assert.equal(state().next, 12);
+});
+
 test('a spend whose local units exceed the declared ones stops before anything is submitted', async () => {
   const sim = simulate(keys, { submit: true });
   await runAll(sim, 'lock');

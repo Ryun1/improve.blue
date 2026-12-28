@@ -10,7 +10,9 @@
 # With neither (off a runner): the first pending landed patch, over the patch-mode challenges
 # in name order. The workflow never plans with neither: that run fans out in its next job.
 # Its author, their id and the PR come from the landing commit's trailers, which only
-# Comment's land.sh writes. Outputs slug id stage=promotion landing by by_id pr sha.
+# Comment's land.sh writes. The landing commit is the newest commit that added the patch and has
+# one valid trailer of each: an id can land again once its round is archived, and a file put back
+# by hand carries no trailers. Outputs slug id stage=promotion landing by by_id pr sha.
 # Nothing to do: no outputs (the other jobs are skipped).
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -77,17 +79,19 @@ for toml in challenges/*/challenge.toml; do
       echo "::error::$slug: cb pending listed a malformed id; skipped"
       continue
     fi
-    landing=$(git log --diff-filter=A --format=%H -- "challenges/$slug/submissions/$id.patch" | tail -n 1)
-    by=''
-    by_id=''
-    pr=''
-    if valid "$landing" "$RE_SHA"; then
-      by=$(trailer Submitted-by "$landing")
-      by_id=$(trailer Submitted-by-id "$landing")
-      pr=$(trailer PR "$landing")
-    fi
-    if ! valid "$landing" "$RE_SHA" || ! valid "$by" "$RE_LOGIN" || ! valid "$by_id" "$RE_NUM" ||
-      ! valid "$pr" "$RE_NUM"; then
+    adds=$(git log --diff-filter=A --format=%H -- "challenges/$slug/submissions/$id.patch")
+    landing=''
+    while IFS= read -r commit; do
+      valid "$commit" "$RE_SHA" || continue
+      by=$(trailer Submitted-by "$commit")
+      by_id=$(trailer Submitted-by-id "$commit")
+      pr=$(trailer PR "$commit")
+      if valid "$by" "$RE_LOGIN" && valid "$by_id" "$RE_NUM" && valid "$pr" "$RE_NUM"; then
+        landing=$commit
+        break
+      fi
+    done <<<"$adds"
+    if [ -z "$landing" ]; then
       echo "::error::$slug/$id: no landing commit with one valid Submitted-by, Submitted-by-id and PR trailer each; skipped (the maintainer decides it)"
       continue
     fi

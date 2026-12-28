@@ -6,8 +6,10 @@
 //!   node's limits, evaluates the cases in order and stops at the first one
 //!   whose outcome is not the expected one.
 //! - `bench` evaluates the reference and then the candidate on the workload,
-//!   both of which must be right on every case, and scores the candidate by
-//!   the mainnet fee of one run: the execution fee plus the
+//!   both of which must be right on every case (the reference's cases run on
+//!   up to `REFERENCE_WORKERS` threads, the candidate's in order on one;
+//!   the units a case spends do not depend on the threads), and scores the
+//!   candidate by the mainnet fee of one run: the execution fee plus the
 //!   reference-script fee (15 lovelace per byte of the program wrapped as a
 //!   CBOR bytestring). `fee_ratio` = Σ fee(reference) / Σ fee(candidate) over
 //!   the workload, from exact integer sums in 1e-7 lovelace.
@@ -29,11 +31,14 @@ pub mod mldsa;
 use num_bigint::BigInt;
 use pallas_primitives::conway::PlutusData;
 use serde_json::{json, Map, Value};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
+use std::thread;
 use std::time::Instant;
 use uplc_kit::costs::{Costs, ExUnits};
 use uplc_kit::eval::{
-    evaluate_cases_watched, Evaluation, Outcome, EVALUATION_ERROR_CODES, EVALUATOR_PANIC,
+    evaluate_cases_parallel, evaluate_cases_watched, Evaluation, Outcome, EVALUATION_ERROR_CODES,
+    EVALUATOR_PANIC,
 };
 pub use uplc_kit::program::MAX_PROGRAM_FILE;
 use uplc_kit::program::{
@@ -48,6 +53,11 @@ pub const REFERENCE: &str = "reference/program.flat.hex";
 /// The code of a candidate whose largest workload case does not fit in one
 /// mainnet transaction when the reference's does: `bench` refuses it.
 pub const EXCEEDS_TX_LIMITS: &str = "exceeds-tx-limits";
+/// The most threads `bench` evaluates the reference's workload cases on. The
+/// reference is trusted and slow; the candidate always gets one thread. The
+/// threads share the memory cap: one case must fit in this fraction of it
+/// (`tests/reference_memory.rs`).
+pub const REFERENCE_WORKERS: usize = 4;
 /// The longest integer an outcome description quotes; a longer one is
 /// described by its number of digits.
 const SHOWN_DIGITS: usize = 100;
@@ -243,6 +253,27 @@ fn run_cases(
     )
 }
 
+/// Every case in `cases`, evaluated against the trusted `reference` under the
+/// evaluation cap on up to [`REFERENCE_WORKERS`] threads, no more than the
+/// machine has cores for. In order in the result; a wrong case stops nothing.
+fn run_reference(
+    reference: &Checked,
+    cases: &[Case],
+    costs: &Costs,
+    progress: Option<Arc<Progress>>,
+) -> Result<Vec<Evaluation>, Fault> {
+    let args: Vec<Vec<PlutusData>> = cases.iter().map(|c| c.args.clone()).collect();
+    let cores = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    evaluate_cases_parallel(
+        reference,
+        &args,
+        costs,
+        costs.eval_cap(),
+        progress,
+        cores.min(REFERENCE_WORKERS),
+    )
+}
+
 /// {"ok": true, "detail": "38 cases passed: edge 5, salted 32, malformed 1", "cases": 38}
 /// {"ok": false, "detail": "<class>[<index within class>]: <check_expect message>", "cases": n}
 /// {"ok": false, "detail": "program refused (<code>): <detail>"}
@@ -425,7 +456,8 @@ pub fn bench_phase_limits(workload: &[Case]) -> Limits {
 
 /// [`bench`], telling candidate failures from infrastructure ones, and
 /// reporting each case to `progress`: the reference's cases are numbered
-/// `0..n`, then the candidate's `n..2n`. The candidate's run is a new phase
+/// `0..n` and several run at once (`REFERENCE_WORKERS`), then the
+/// candidate's `n..2n`, one at a time. The candidate's run is a new phase
 /// of `progress` with its own limits, [`bench_phase_limits`], counted from
 /// the moment it starts: a slow reference never uses up the candidate's time.
 pub fn bench_watched(
@@ -450,7 +482,7 @@ pub fn bench_watched(
 
     // The reference first (its phase began when the watchdog started),
     // then the candidate in a phase of its own.
-    let reference_runs = run_cases(&reference, workload, costs, progress.clone())
+    let reference_runs = run_reference(&reference, workload, costs, progress.clone())
         .map_err(|f| Failure::Infra(fault_detail("evaluating the reference", &f)))?;
     if let Some(p) = &progress {
         let limits = watchdog::limits_for_this_build(bench_phase_limits(workload));

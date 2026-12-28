@@ -20,7 +20,10 @@ import { rewardAddress, scriptAddress } from '../../lib/src/wallet.ts';
 import { ENTRY } from './entry.ts';
 import type { Headroom, Shape } from './headroom.ts';
 
-/** The record's rows in the challenge's results.jsonl: the last promoted line, and the promoted line it builds on. */
+/** The record this demo ran (verifier/PROVENANCE.md). The challenge's final record is a later one. */
+export const RAN = 'cardanochest-shared-prefix';
+
+/** The demo's record in the challenge's results.jsonl: `submission`'s promoted line, and the promoted line it builds on. */
 export type ChallengeRecord = {
   submission: string;
   by: string;
@@ -32,14 +35,14 @@ export type ChallengeRecord = {
   runs: { feeRatio: number; wrapperFee: number; wrapperExecFee: number }[];
 };
 
-export function readChallengeRecord(file = join(REPO_ROOT, 'challenges/plutus-slh-dsa/results.jsonl')): ChallengeRecord {
+export function readChallengeRecord(file = join(REPO_ROOT, 'challenges/plutus-slh-dsa/results.jsonl'), submission = RAN): ChallengeRecord {
   const rows = readFileSync(file, 'utf8')
     .split('\n')
     .filter((l) => l.trim() !== '')
     .map((l) => JSON.parse(l));
   const promoted = rows.filter((r) => r.status === 'promoted');
-  const rec = promoted.at(-1);
-  if (rec === undefined) throw new Error(`${file} has no promoted line`);
+  const rec = promoted.find((r) => r.submission === submission);
+  if (rec === undefined) throw new Error(`${file} has no promoted line for ${submission}`);
   const base = promoted.find((r) => r.submission === rec.builds_on);
   if (base === undefined) throw new Error(`${file} has no promoted line for ${rec.builds_on}, which the record builds on`);
   return {

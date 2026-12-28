@@ -1,0 +1,48 @@
+# Why this challenge closed, what its result is and where to take it next: shown on its page on
+# the public site (web/src/closing.ts; cb does not read this file). The transactions' numbers
+# come from outcomes/aiken-lms/results/preview.json. MAINTAINING.md, "Closing a challenge".
+
+closed = "2026-12-21"
+result = "A Cardano smart contract can now check an LMS signature for less than a tenth of an ada. The costliest signature takes about 5% of what one transaction allows, so there is plenty of room left for the contract around it."
+why = "No new entry had arrived since 7 December, and the final program is close to the cheapest one this challenge's rules allow. We estimate that 1 to 2% is left with the Aiken version it pins."
+
+[demo]
+ran = "cardanochest-marker-byte"
+summary = "We put the final program, unchanged, into a lock on Cardano's preview testnet and spent from it again and again. Each spend was signed with a fresh one-time key, and the lock's counter stops any of them being used twice."
+refused = "a flipped bit, outputs changed after signing, a replayed signature, a counter that does not advance, and a one-time key from behind the counter"
+
+[[tx]]
+step = "spend:1"
+label = "First spend of the lock"
+
+[[tx]]
+step = "spend:2"
+label = "Second spend"
+
+[[tx]]
+step = "spend:3"
+label = "Third spend"
+
+[[tx]]
+step = "close"
+label = "Last spend, closing the lock"
+
+[[tx]]
+step = "ahead:spend"
+label = "Spend of a second lock, its counter starting ahead"
+
+[[next]]
+title = "Build on the contract"
+text = "The demo is a working example: the lock, a signer that never signs twice with one key, and every step to run it again on preview. It is not audited, so treat it as a starting point and keep real funds out of it."
+url = "https://github.com/Ryun1/improve.blue/tree/main/outcomes/aiken-lms"
+link = "The demo's code and write-up"
+
+[[next]]
+title = "Get cheaper branches out of the compiler"
+text = "About a fifth of the cost is yes-or-no decisions. Rewriting the final program's 16 decision points by hand to Plutus's built-in case on booleans cut the cost from 93,457 to 81,484 lovelace, about 13%, with the same answers on 434 test cases. Aiken 1.1.21 does not produce that form, and this challenge refused hand-written programs. A compiler that does, or a tool that rewrites its output, would collect the saving."
+
+[[next]]
+title = "Try other key sizes"
+text = "This program covers one setting: a single tree of 1,024 one-time keys. Taller trees, trees of trees and other trade-offs between signature size and work were not explored here."
+url = "https://www.rfc-editor.org/rfc/rfc8554"
+link = "RFC 8554, the LMS standard"

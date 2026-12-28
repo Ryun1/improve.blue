@@ -6,8 +6,10 @@
 //! level; a decoded program is also not `Send`. So a decoded program never
 //! exists outside [`with_programs`]: [`evaluate_cases`] makes one call, which
 //! re-decodes the [`Checked`] bytes on a guarded big-stack thread, and runs
-//! every case there. Each applied term and each result term is dropped there
-//! too; only plain owned data (an [`Evaluation`]) comes back.
+//! every case there ([`evaluate_cases_parallel`] makes one such call per
+//! worker, each for its own share of the cases). Each applied term and each
+//! result term is dropped there too; only plain owned data (an
+//! [`Evaluation`]) comes back.
 //!
 //! Every result is bounded before it leaves the closure:
 //! - a bytestring longer than [`MAX_RESULT_BYTES`] (4,096) bytes, an integer
@@ -27,6 +29,7 @@
 
 use crate::costs::{Costs, ExUnits};
 use crate::data::PORTABLE_DATA_DEPTH;
+use crate::memory::count_in_batches;
 use crate::program::{with_programs, Checked, Fault};
 use crate::text::published;
 use crate::watchdog::Progress;
@@ -36,6 +39,7 @@ use sha2::{Digest as _, Sha256};
 use std::panic::{self, AssertUnwindSafe};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::thread;
 use uplc::ast::{Constant, DeBruijn, NamedDeBruijn, Program, Term};
 use uplc::builtins::DefaultFunction;
 use uplc::machine::cost_model::ExBudget;
@@ -193,8 +197,19 @@ pub fn evaluate_cases(
     evaluate_cases_watched(program, wrapper, cases, costs, cap, None, |_, _| true)
 }
 
+/// Refuses more than [`MAX_CASES`] cases.
+fn check_count(cases: &[Vec<PlutusData>]) -> Result<(), Fault> {
+    if cases.len() > MAX_CASES {
+        return Err(Fault::TooManyCases {
+            n: cases.len(),
+            max: MAX_CASES,
+        });
+    }
+    Ok(())
+}
+
 /// [`evaluate_cases`], reporting each case to `progress` (`begin(i)` before
-/// it runs, `end()` after) so a [`crate::watchdog`] can see it, and asking
+/// it runs, `end(i)` after) so a [`crate::watchdog`] can see it, and asking
 /// `keep_going(i, &evaluation)` after each case: `false` stops there, and the
 /// result holds cases `0..=i`.
 pub fn evaluate_cases_watched(
@@ -204,14 +219,94 @@ pub fn evaluate_cases_watched(
     costs: &Costs,
     cap: ExUnits,
     progress: Option<Arc<Progress>>,
+    keep_going: impl FnMut(usize, &Evaluation) -> bool + Send + 'static,
+) -> Result<Vec<Evaluation>, Fault> {
+    check_count(cases)?;
+    evaluate_from(
+        0, false, program, wrapper, cases, costs, cap, progress, keep_going,
+    )
+}
+
+/// [`evaluate_cases`] without a wrapper, on `workers` threads (at least one,
+/// at most one per case): `cases` is cut into that many contiguous chunks,
+/// and each is evaluated in order in its own [`with_programs`] call. The
+/// evaluations are those of [`evaluate_cases`], in the order of `cases`:
+/// what a case returns and spends does not depend on the cases around it.
+///
+/// Each case is reported to `progress` under its own index in `cases`. There
+/// is no early stop: every case runs, whatever the others returned, unless a
+/// `Fault` ends its chunk. With several faults, `Err` is the lowest chunk's.
+///
+/// For trusted programs only: the chunks share the process's memory cap, and
+/// their threads count their memory in batches ([`crate::memory`]). The
+/// count is exact again when this returns.
+pub fn evaluate_cases_parallel(
+    program: &Checked,
+    cases: &[Vec<PlutusData>],
+    costs: &Costs,
+    cap: ExUnits,
+    progress: Option<Arc<Progress>>,
+    workers: usize,
+) -> Result<Vec<Evaluation>, Fault> {
+    check_count(cases)?;
+    let n = cases.len();
+    let workers = workers.clamp(1, n.max(1));
+    let chunks: Vec<Result<Vec<Evaluation>, Fault>> = thread::scope(|scope| {
+        let started: Vec<_> = (0..workers)
+            .map(|w| {
+                let (first, end) = (n * w / workers, n * (w + 1) / workers);
+                let chunk = &cases[first..end];
+                let progress = progress.clone();
+                thread::Builder::new()
+                    .name("uplc-worker".into())
+                    .spawn_scoped(scope, move || {
+                        evaluate_from(
+                            first,
+                            true,
+                            program,
+                            None,
+                            chunk,
+                            costs,
+                            cap,
+                            progress,
+                            |_, _| true,
+                        )
+                    })
+            })
+            .collect();
+        started
+            .into_iter()
+            .map(|worker| match worker {
+                Ok(worker) => worker.join().unwrap_or_else(|_| {
+                    Err(Fault::Panicked("an evaluation worker panicked".into()))
+                }),
+                Err(e) => Err(Fault::Spawn(published(&e.to_string(), SHOWN_CHARS))),
+            })
+            .collect()
+    });
+    let mut all = Vec::with_capacity(n);
+    for chunk in chunks {
+        all.extend(chunk?);
+    }
+    Ok(all)
+}
+
+/// The one evaluation loop: `cases` in order, in one [`with_programs`] call.
+/// They are part of a longer list, where the first of them is case `first`:
+/// `progress` and `keep_going` get each case's index in that list. With
+/// `batched`, the thread they run on counts its memory in batches meanwhile.
+#[allow(clippy::too_many_arguments)]
+fn evaluate_from(
+    first: usize,
+    batched: bool,
+    program: &Checked,
+    wrapper: Option<&Checked>,
+    cases: &[Vec<PlutusData>],
+    costs: &Costs,
+    cap: ExUnits,
+    progress: Option<Arc<Progress>>,
     mut keep_going: impl FnMut(usize, &Evaluation) -> bool + Send + 'static,
 ) -> Result<Vec<Evaluation>, Fault> {
-    if cases.len() > MAX_CASES {
-        return Err(Fault::TooManyCases {
-            n: cases.len(),
-            max: MAX_CASES,
-        });
-    }
     let cases = cases.to_vec();
     let params = costs.plutus_v3.clone();
     let protocol = costs.protocol_major;
@@ -219,9 +314,10 @@ pub fn evaluate_cases_watched(
     let mut checked = vec![program];
     checked.extend(wrapper);
     with_programs(&checked, move |programs| {
+        let _batching = batched.then(count_in_batches);
         let p = &programs[0];
         let mut out = Vec::with_capacity(cases.len());
-        for (i, args) in cases.iter().enumerate() {
+        for (i, args) in (first..).zip(&cases) {
             if let Some(progress) = &progress {
                 progress.begin(i);
             }
@@ -243,7 +339,7 @@ pub fn evaluate_cases_watched(
                     Ok(e) => e,
                     Err(fault) => {
                         if let Some(progress) = &progress {
-                            progress.end();
+                            progress.end(i);
                         }
                         return Err(fault);
                     }
@@ -258,7 +354,7 @@ pub fn evaluate_cases_watched(
                 },
             };
             if let Some(progress) = &progress {
-                progress.end();
+                progress.end(i);
             }
             let go_on = keep_going(i, &e);
             out.push(e);
@@ -1695,6 +1791,113 @@ mod tests {
         });
     }
 
+    /// `(lam d …)`: counts `unIData d` down to 0 and returns how many steps
+    /// it took, so each count has its own outcome and its own cost; an
+    /// argument that is not an integer is an error.
+    fn counter() -> Checked {
+        let src = "(program 1.1.0 (lam d [[[(lam f [(lam x [f (lam v [[x x] v])]) \
+             (lam x [f (lam v [[x x] v])])]) \
+             (lam rec (lam n (lam acc (force [[[(force (builtin ifThenElse)) \
+             [[(builtin equalsInteger) n] (con integer 0)]] (delay acc)] \
+             (delay [[rec [[(builtin subtractInteger) n] (con integer 1)]] \
+             [[(builtin addInteger) acc] (con integer 1)]])]))))] \
+             [(builtin unIData) d]] (con integer 0)]))";
+        let p = uplc::parser::program(src).unwrap().to_debruijn().unwrap();
+        script(&hex::encode(p.to_flat().unwrap()))
+    }
+
+    #[test]
+    fn parallel_evaluation_equals_sequential() {
+        let c = mainnet().unwrap();
+        let p = counter();
+        // Counts 1 to 10, but case 3 gets a bytestring: it fails, and the
+        // cases after it still run.
+        let cases: Vec<Vec<PlutusData>> = (1..=10i64)
+            .map(|n| match n {
+                4 => vec![data::bytes(&[0])],
+                n => vec![data::int(&n.into())],
+            })
+            .collect();
+        let want = evaluate_cases(&p, None, &cases, &c, c.eval_cap()).unwrap();
+        assert_eq!(want.len(), 10);
+        for (i, e) in want.iter().enumerate() {
+            match i {
+                3 => assert!(matches!(e.outcome, Outcome::Error { .. }), "{e:?}"),
+                i => assert_eq!(e.outcome, Outcome::Int((i as i64 + 1).into())),
+            }
+            // Every case costs its own amount: a swap would show.
+            assert!(want[..i].iter().all(|f| f.used != e.used), "case {i}");
+        }
+        for workers in [0, 1, 3, 4, 10, 64] {
+            let got = evaluate_cases_parallel(&p, &cases, &c, c.eval_cap(), None, workers).unwrap();
+            assert_eq!(got.len(), want.len(), "{workers} workers");
+            for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+                assert_eq!(g.outcome, w.outcome, "case {i}, {workers} workers");
+                assert_eq!(g.used, w.used, "case {i}, {workers} workers");
+            }
+        }
+    }
+
+    #[test]
+    fn parallel_evaluation_reports_the_cases_own_indices() {
+        let c = mainnet().unwrap();
+        let p = counter();
+        // Two workers, cases 0..2 and 2..4. Case 2 is long, so case 3 is
+        // the last to begin unless the first worker is held up for as long;
+        // on a busy machine that can happen, hence the attempts. An index
+        // counted from the start of a worker's own chunk never gets there.
+        let count = |n: i64| vec![data::int(&n.into())];
+        let cases = [count(1), count(1), count(50_000), count(1)];
+        let secs = std::time::Duration::from_secs;
+        let limits = crate::watchdog::Limits {
+            case: secs(1),
+            total: secs(1_000),
+        };
+        let last_to_begin = || {
+            let progress = Progress::new();
+            let started = std::time::Instant::now();
+            progress.new_phase(10, limits, started);
+            evaluate_cases_parallel(&p, &cases, &c, c.eval_cap(), Some(progress.clone()), 2)
+                .unwrap();
+            // Every case ended under the index it began with: none still
+            // runs, and only the phase's total trips.
+            assert_eq!(progress.tripped(std::time::Instant::now() + secs(2)), None);
+            progress.tripped(started + secs(1_001)).unwrap().case
+        };
+        assert!((0..20).any(|_| last_to_begin() == Some(13)));
+    }
+
+    #[test]
+    fn no_cases_in_parallel_is_empty() {
+        let c = mainnet().unwrap();
+        let p = script(BASE);
+        for workers in [0, 1, 4] {
+            assert!(
+                evaluate_cases_parallel(&p, &[], &c, c.eval_cap(), None, workers)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn a_panic_on_a_workers_guarded_thread_is_a_fault() {
+        let c = mainnet().unwrap();
+        // Hand-built, so never checked: decoding it again panics on every
+        // worker's guarded thread, which turns the panic into a `Fault`
+        // before the worker is joined.
+        let bad = Checked {
+            flat: vec![0xff],
+            script_bytes: 1,
+            version: (1, 1, 0),
+        };
+        for workers in [1, 4] {
+            let r =
+                evaluate_cases_parallel(&bad, &vec![vec![]; 10], &c, c.eval_cap(), None, workers);
+            assert!(matches!(r, Err(Fault::Panicked(_))), "{r:?}");
+        }
+    }
+
     #[test]
     fn more_than_max_cases_is_a_fault_and_keep_going_stops_early() {
         let c = mainnet().unwrap();
@@ -1703,6 +1906,14 @@ mod tests {
         let too_many = vec![one.clone(); MAX_CASES + 1];
         assert_eq!(
             evaluate_cases(&p, None, &too_many, &c, c.eval_cap()).unwrap_err(),
+            Fault::TooManyCases {
+                n: 100_001,
+                max: 100_000
+            }
+        );
+        // In parallel the count is of all the cases, not of one worker's.
+        assert_eq!(
+            evaluate_cases_parallel(&p, &too_many, &c, c.eval_cap(), None, 4).unwrap_err(),
             Fault::TooManyCases {
                 n: 100_001,
                 max: 100_000

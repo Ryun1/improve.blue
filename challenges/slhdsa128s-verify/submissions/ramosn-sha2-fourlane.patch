@@ -1,0 +1,1243 @@
+Challenge: slhdsa128s-verify
+Builds-on: cardanobikes-sha-words
+Model: GPT-6
+Harness: Codex
+Summary: Keep four WOTS chains in SHA registers and pack native root and authentication hashes directly
+
+diff --git a/src/slhdsa/sha2.h b/src/slhdsa/sha2.h
+--- a/src/slhdsa/sha2.h
++++ b/src/slhdsa/sha2.h
+@@ -84,13 +84,13 @@
+   slh_store_n(out, st);
+ }
+ 
+-static void slh_f(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
++static inline void slh_f(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
+                   const uint8_t m[SLH_N])
+ {
+   slh_tl(h, out, a, m, SLH_N);
+ }
+ 
+-static void slh_h(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
++static inline void slh_h(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
+                   const uint8_t m[2 * SLH_N])
+ {
+   slh_tl(h, out, a, m, 2 * SLH_N);
+@@ -98,7 +98,7 @@
+ 
+ /* Algorithm 5 from step `start` to 15: one block a step, in which only the
+  * hash address and the value change. */
+-static void slh_chain(const struct slh_hash *h, uint8_t out[SLH_N], const uint8_t in[SLH_N],
++static inline void slh_chain(const struct slh_hash *h, uint8_t out[SLH_N], const uint8_t in[SLH_N],
+                       const struct slh_adrs *a, unsigned start)
+ {
+   uint8_t b[64] = {0};
+diff --git a/src/x86_64/sha256x.h b/src/x86_64/sha256x.h
+new file mode 100644
+--- /dev/null
++++ b/src/x86_64/sha256x.h
+@@ -0,0 +1,774 @@
++/*
++ * SHA-256 compressions with the SHA extensions, several independent blocks
++ * at once (cardanobikes). The reference runs one block at a time, so each
++ * sha256rnds2 waits for the one before it; four interleaved blocks keep the
++ * unit busy. All lanes start from the same midstate (PK.seed || 0^48),
++ * kept in the instructions' ABEF/CDGH order, and each returns the first 16
++ * bytes of its digest, which is all FIPS 205's F, H and T_l keep.
++ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
++ */
++#ifndef SLH_SHA256X_H
++#define SLH_SHA256X_H
++
++#include <immintrin.h>
++#include <stdint.h>
++
++#include "../slhdsa/sha256_k.h"
++
++struct slh_mid
++{
++  __m128i abef, cdgh;   /* the midstate after PK.seed || 0^48 */
++  __m128i sabef, scdgh; /* and after the first four rounds of a block prefix */
++};
++
++static inline void slh_mid_load(struct slh_mid *m, const uint32_t st[8])
++{
++  __m128i t = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)(const void *)st), 0xb1);
++  __m128i s1 = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)(const void *)(st + 4)), 0x1b);
++  m->abef = _mm_alignr_epi8(t, s1, 8);
++  m->cdgh = _mm_blend_epi16(s1, t, 0xf0);
++  m->sabef = m->abef;
++  m->scdgh = m->cdgh;
++}
++
++/* Rounds 0 to 3 depend only on a block's first 16 bytes. Within one layer
++ * every F and H block starts with the same 16 bytes of ADRSc (layer, tree,
++ * type, key pair, and the high half of the chain or height index, which is
++ * zero), so those rounds are run once here and the kernels start at round 4
++ * (cardanobikes). */
++static inline void slh_mid_prefix(struct slh_mid *m, const uint8_t b[16])
++{
++  const __m128i bswap = _mm_set_epi64x(0x0c0d0e0f08090a0bll, 0x0405060700010203ll);
++  __m128i w = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)b), bswap);
++  __m128i c = m->cdgh, a = m->abef;
++  w = _mm_add_epi32(w, _mm_loadu_si128((const __m128i *)(const void *)slh_sha256_k));
++  c = pqv_sha256rnds2(c, a, w);
++  a = pqv_sha256rnds2(a, c, _mm_shuffle_epi32(w, 0x0e));
++  m->sabef = a;
++  m->scdgh = c;
++}
++
++/* The digest's first 16 bytes (A, B, C, D, big-endian) from ABEF and CDGH. */
++static inline void slh_store16(uint8_t out[16], __m128i abef, __m128i cdgh)
++{
++  /* abef = (F, E, B, A) and cdgh = (H, G, D, C) as 32-bit lanes, low first. */
++  const __m128i bswap = _mm_set_epi64x(0x0c0d0e0f08090a0bll, 0x0405060700010203ll);
++  __m128i ab = _mm_shuffle_epi32(abef, 0x0b);  /* A B . . */
++  __m128i cd = _mm_shuffle_epi32(cdgh, 0x0b);  /* C D . . */
++  __m128i abcd = _mm_unpacklo_epi64(ab, cd);
++  _mm_storeu_si128((__m128i *)(void *)out, _mm_shuffle_epi8(abcd, bswap));
++}
++
++#define SLH_BSWAP _mm_set_epi64x(0x0c0d0e0f08090a0bll, 0x0405060700010203ll)
++#define SLH_KW(i) _mm_loadu_si128((const __m128i *)(const void *)(slh_sha256_k + 4 * (i)))
++
++/* One lane's quarter-round group i (four rounds): schedule, then two rnds2. */
++#define SLH_QR(L, i)                                                                     \
++  do                                                                                     \
++  {                                                                                      \
++    __m128i w_ = m##L[(i) & 3];                                                          \
++    if ((i) >= 4)                                                                        \
++    {                                                                                    \
++      __m128i m3_ = m##L[((i) + 3) & 3];                                                 \
++      w_ = pqv_sha256msg1(w_, m##L[((i) + 1) & 3]);                                      \
++      w_ = _mm_add_epi32(w_, _mm_alignr_epi8(m3_, m##L[((i) + 2) & 3], 4));              \
++      w_ = pqv_sha256msg2(w_, m3_);                                                      \
++      m##L[(i) & 3] = w_;                                                                \
++    }                                                                                    \
++    w_ = _mm_add_epi32(w_, kw_);                                                         \
++    c##L = pqv_sha256rnds2(c##L, a##L, w_);                                              \
++    a##L = pqv_sha256rnds2(a##L, c##L, _mm_shuffle_epi32(w_, 0x0e));                     \
++  } while (0)
++
++#define SLH_LOAD(L, blk)                                                                 \
++  do                                                                                     \
++  {                                                                                      \
++    m##L[0] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(blk)), bs_); \
++    m##L[1] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)((blk) + 16)), bs_); \
++    m##L[2] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)((blk) + 32)), bs_); \
++    m##L[3] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)((blk) + 48)), bs_); \
++    a##L = mid->sabef;                                                                   \
++    c##L = mid->scdgh;                                                                   \
++  } while (0)
++
++#define SLH_END(L, out)                                                                  \
++  slh_store16((out), _mm_add_epi32(a##L, mid->abef), _mm_add_epi32(c##L, mid->cdgh))
++
++/* Four blocks from the midstate; out[l] gets the first 16 digest bytes. */
++static inline void slh_x4(const struct slh_mid *mid, const uint8_t *b0, const uint8_t *b1,
++                   const uint8_t *b2, const uint8_t *b3, uint8_t *o0, uint8_t *o1,
++                   uint8_t *o2, uint8_t *o3)
++{
++  const __m128i bs_ = SLH_BSWAP;
++  __m128i m0[4], m1[4], m2[4], m3[4], a0, a1, a2, a3, c0, c1, c2, c3;
++  _mm256_zeroupper();
++  SLH_LOAD(0, b0);
++  SLH_LOAD(1, b1);
++  SLH_LOAD(2, b2);
++  SLH_LOAD(3, b3);
++  {
++    const __m128i kw_ = SLH_KW(1);
++    SLH_QR(0, 1);
++    SLH_QR(1, 1);
++    SLH_QR(2, 1);
++    SLH_QR(3, 1);
++  }
++  {
++    const __m128i kw_ = SLH_KW(2);
++    SLH_QR(0, 2);
++    SLH_QR(1, 2);
++    SLH_QR(2, 2);
++    SLH_QR(3, 2);
++  }
++  {
++    const __m128i kw_ = SLH_KW(3);
++    SLH_QR(0, 3);
++    SLH_QR(1, 3);
++    SLH_QR(2, 3);
++    SLH_QR(3, 3);
++  }
++  {
++    const __m128i kw_ = SLH_KW(4);
++    SLH_QR(0, 4);
++    SLH_QR(1, 4);
++    SLH_QR(2, 4);
++    SLH_QR(3, 4);
++  }
++  {
++    const __m128i kw_ = SLH_KW(5);
++    SLH_QR(0, 5);
++    SLH_QR(1, 5);
++    SLH_QR(2, 5);
++    SLH_QR(3, 5);
++  }
++  {
++    const __m128i kw_ = SLH_KW(6);
++    SLH_QR(0, 6);
++    SLH_QR(1, 6);
++    SLH_QR(2, 6);
++    SLH_QR(3, 6);
++  }
++  {
++    const __m128i kw_ = SLH_KW(7);
++    SLH_QR(0, 7);
++    SLH_QR(1, 7);
++    SLH_QR(2, 7);
++    SLH_QR(3, 7);
++  }
++  {
++    const __m128i kw_ = SLH_KW(8);
++    SLH_QR(0, 8);
++    SLH_QR(1, 8);
++    SLH_QR(2, 8);
++    SLH_QR(3, 8);
++  }
++  {
++    const __m128i kw_ = SLH_KW(9);
++    SLH_QR(0, 9);
++    SLH_QR(1, 9);
++    SLH_QR(2, 9);
++    SLH_QR(3, 9);
++  }
++  {
++    const __m128i kw_ = SLH_KW(10);
++    SLH_QR(0, 10);
++    SLH_QR(1, 10);
++    SLH_QR(2, 10);
++    SLH_QR(3, 10);
++  }
++  {
++    const __m128i kw_ = SLH_KW(11);
++    SLH_QR(0, 11);
++    SLH_QR(1, 11);
++    SLH_QR(2, 11);
++    SLH_QR(3, 11);
++  }
++  {
++    const __m128i kw_ = SLH_KW(12);
++    SLH_QR(0, 12);
++    SLH_QR(1, 12);
++    SLH_QR(2, 12);
++    SLH_QR(3, 12);
++  }
++  {
++    const __m128i kw_ = SLH_KW(13);
++    SLH_QR(0, 13);
++    SLH_QR(1, 13);
++    SLH_QR(2, 13);
++    SLH_QR(3, 13);
++  }
++  {
++    const __m128i kw_ = SLH_KW(14);
++    SLH_QR(0, 14);
++    SLH_QR(1, 14);
++    SLH_QR(2, 14);
++    SLH_QR(3, 14);
++  }
++  {
++    const __m128i kw_ = SLH_KW(15);
++    SLH_QR(0, 15);
++    SLH_QR(1, 15);
++    SLH_QR(2, 15);
++    SLH_QR(3, 15);
++  }
++  SLH_END(0, o0);
++  SLH_END(1, o1);
++  SLH_END(2, o2);
++  SLH_END(3, o3);
++}
++
++/* WOTS+ values are held in B,A,D,C word order. This is one unpack of
++ * the two high halves returned by SHA-NI after feed-forward. Reversing
++ * each 64-bit half converts between this form and signature bytes. */
++static inline __m128i slh_wots_swap(__m128i x)
++{
++  return _mm_shuffle_epi8(x, _mm_setr_epi8(7,6,5,4,3,2,1,0,15,14,13,12,11,10,9,8));
++}
++
++struct slh_wots_lane
++{
++  __m128i value;
++  uint64_t address; /* words 4 and 5 without the value */
++  unsigned chain, left;
++};
++
++/* The 22-byte address ends in the middle of word 5. Two shuffles put
++ * all 16 bytes of the previous digest in words 5..9, leaving zeroes
++ * for the address and padding. Words 0..3 and 12..15 are shared. */
++#define SLH_WLOAD(L)                                                                   \
++  do                                                                                   \
++  {                                                                                    \
++    m##L[0] = prefix;                                                                  \
++    m##L[1] = _mm_or_si128(_mm_cvtsi64_si128((long long)k##L),                        \
++                            _mm_shuffle_epi8(d##L, first));                            \
++    m##L[2] = _mm_or_si128(pad, _mm_shuffle_epi8(d##L, last));                        \
++    m##L[3] = tail;                                                                    \
++    k##L += (uint64_t)1 << 48;                                                         \
++    a##L = mid->sabef;                                                                 \
++    c##L = mid->scdgh;                                                                 \
++  } while (0)
++
++#define SLH_WEND(L)                                                                    \
++  d##L = _mm_unpackhi_epi64(_mm_add_epi32(a##L, mid->abef),                            \
++                             _mm_add_epi32(c##L, mid->cdgh))
++
++/* Advance the four independent chains up to the next lane refill. */
++static void slh_x4w(const struct slh_mid *mid, __m128i prefix, struct slh_wots_lane lane[4],
++                    unsigned steps)
++{
++  const __m128i first = _mm_setr_epi8(-1,-1,-1,-1,6,7,-1,-1,2,3,4,5,14,15,0,1);
++  const __m128i last = _mm_setr_epi8(10,11,12,13,-1,-1,8,9,-1,-1,-1,-1,-1,-1,-1,-1);
++  const __m128i pad = _mm_set_epi32(0, 0, 0x8000, 0);
++  const __m128i tail = _mm_set_epi32(8 * (64 + 38), 0, 0, 0);
++  uint64_t k0 = lane[0].address, k1 = lane[1].address;
++  uint64_t k2 = lane[2].address, k3 = lane[3].address;
++  __m128i d0 = lane[0].value, d1 = lane[1].value;
++  __m128i d2 = lane[2].value, d3 = lane[3].value;
++  _mm256_zeroupper();
++  do
++  {
++    __m128i m0[4], m1[4], m2[4], m3[4], a0, a1, a2, a3, c0, c1, c2, c3;
++    SLH_WLOAD(0);
++    SLH_WLOAD(1);
++    SLH_WLOAD(2);
++    SLH_WLOAD(3);
++    {
++      const __m128i kw_ = SLH_KW(1);
++      SLH_QR(0, 1);
++      SLH_QR(1, 1);
++      SLH_QR(2, 1);
++      SLH_QR(3, 1);
++    }
++    {
++      const __m128i kw_ = SLH_KW(2);
++      SLH_QR(0, 2);
++      SLH_QR(1, 2);
++      SLH_QR(2, 2);
++      SLH_QR(3, 2);
++    }
++    {
++      const __m128i kw_ = SLH_KW(3);
++      SLH_QR(0, 3);
++      SLH_QR(1, 3);
++      SLH_QR(2, 3);
++      SLH_QR(3, 3);
++    }
++    {
++      const __m128i kw_ = SLH_KW(4);
++      SLH_QR(0, 4);
++      SLH_QR(1, 4);
++      SLH_QR(2, 4);
++      SLH_QR(3, 4);
++    }
++    {
++      const __m128i kw_ = SLH_KW(5);
++      SLH_QR(0, 5);
++      SLH_QR(1, 5);
++      SLH_QR(2, 5);
++      SLH_QR(3, 5);
++    }
++    {
++      const __m128i kw_ = SLH_KW(6);
++      SLH_QR(0, 6);
++      SLH_QR(1, 6);
++      SLH_QR(2, 6);
++      SLH_QR(3, 6);
++    }
++    {
++      const __m128i kw_ = SLH_KW(7);
++      SLH_QR(0, 7);
++      SLH_QR(1, 7);
++      SLH_QR(2, 7);
++      SLH_QR(3, 7);
++    }
++    {
++      const __m128i kw_ = SLH_KW(8);
++      SLH_QR(0, 8);
++      SLH_QR(1, 8);
++      SLH_QR(2, 8);
++      SLH_QR(3, 8);
++    }
++    {
++      const __m128i kw_ = SLH_KW(9);
++      SLH_QR(0, 9);
++      SLH_QR(1, 9);
++      SLH_QR(2, 9);
++      SLH_QR(3, 9);
++    }
++    {
++      const __m128i kw_ = SLH_KW(10);
++      SLH_QR(0, 10);
++      SLH_QR(1, 10);
++      SLH_QR(2, 10);
++      SLH_QR(3, 10);
++    }
++    {
++      const __m128i kw_ = SLH_KW(11);
++      SLH_QR(0, 11);
++      SLH_QR(1, 11);
++      SLH_QR(2, 11);
++      SLH_QR(3, 11);
++    }
++    {
++      const __m128i kw_ = SLH_KW(12);
++      SLH_QR(0, 12);
++      SLH_QR(1, 12);
++      SLH_QR(2, 12);
++      SLH_QR(3, 12);
++    }
++    {
++      const __m128i kw_ = SLH_KW(13);
++      SLH_QR(0, 13);
++      SLH_QR(1, 13);
++      SLH_QR(2, 13);
++      SLH_QR(3, 13);
++    }
++    {
++      const __m128i kw_ = SLH_KW(14);
++      SLH_QR(0, 14);
++      SLH_QR(1, 14);
++      SLH_QR(2, 14);
++      SLH_QR(3, 14);
++    }
++    {
++      const __m128i kw_ = SLH_KW(15);
++      SLH_QR(0, 15);
++      SLH_QR(1, 15);
++      SLH_QR(2, 15);
++      SLH_QR(3, 15);
++    }
++    SLH_WEND(0);
++    SLH_WEND(1);
++    SLH_WEND(2);
++    SLH_WEND(3);
++  } while (--steps);
++  lane[0].value = d0;
++  lane[1].value = d1;
++  lane[2].value = d2;
++  lane[3].value = d3;
++  lane[0].address = k0;
++  lane[1].address = k1;
++  lane[2].address = k2;
++  lane[3].address = k3;
++}
++
++/* Four blocks given as message words; dout[l] gets the digest's A, B, C,
++ * D as words, for the caller to build the next blocks from (cardanobikes). */
++#define SLH_OLOAD(L, w)                                                                  \
++  do                                                                                     \
++  {                                                                                      \
++    m##L[0] = _mm_load_si128((const __m128i *)(const void *)(w));                         \
++    m##L[1] = _mm_load_si128((const __m128i *)(const void *)((w) + 4));                   \
++    m##L[2] = _mm_load_si128((const __m128i *)(const void *)((w) + 8));                   \
++    m##L[3] = _mm_load_si128((const __m128i *)(const void *)((w) + 12));                  \
++    a##L = mid->sabef;                                                                   \
++    c##L = mid->scdgh;                                                                   \
++  } while (0)
++
++#define SLH_OEND(L, d)                                                                   \
++  (d) = _mm_unpacklo_epi64(_mm_shuffle_epi32(_mm_add_epi32(a##L, mid->abef), 0x0b),      \
++                           _mm_shuffle_epi32(_mm_add_epi32(c##L, mid->cdgh), 0x0b))
++
++static void slh_x4o(const struct slh_mid *mid, const uint32_t *w0, const uint32_t *w1,
++                    const uint32_t *w2, const uint32_t *w3, __m128i dout[4])
++{
++  __m128i m0[4], m1[4], m2[4], m3[4], a0, a1, a2, a3, c0, c1, c2, c3;
++  _mm256_zeroupper();
++  SLH_OLOAD(0, w0);
++  SLH_OLOAD(1, w1);
++  SLH_OLOAD(2, w2);
++  SLH_OLOAD(3, w3);
++  {
++    const __m128i kw_ = SLH_KW(1);
++    SLH_QR(0, 1);
++    SLH_QR(1, 1);
++    SLH_QR(2, 1);
++    SLH_QR(3, 1);
++  }
++  {
++    const __m128i kw_ = SLH_KW(2);
++    SLH_QR(0, 2);
++    SLH_QR(1, 2);
++    SLH_QR(2, 2);
++    SLH_QR(3, 2);
++  }
++  {
++    const __m128i kw_ = SLH_KW(3);
++    SLH_QR(0, 3);
++    SLH_QR(1, 3);
++    SLH_QR(2, 3);
++    SLH_QR(3, 3);
++  }
++  {
++    const __m128i kw_ = SLH_KW(4);
++    SLH_QR(0, 4);
++    SLH_QR(1, 4);
++    SLH_QR(2, 4);
++    SLH_QR(3, 4);
++  }
++  {
++    const __m128i kw_ = SLH_KW(5);
++    SLH_QR(0, 5);
++    SLH_QR(1, 5);
++    SLH_QR(2, 5);
++    SLH_QR(3, 5);
++  }
++  {
++    const __m128i kw_ = SLH_KW(6);
++    SLH_QR(0, 6);
++    SLH_QR(1, 6);
++    SLH_QR(2, 6);
++    SLH_QR(3, 6);
++  }
++  {
++    const __m128i kw_ = SLH_KW(7);
++    SLH_QR(0, 7);
++    SLH_QR(1, 7);
++    SLH_QR(2, 7);
++    SLH_QR(3, 7);
++  }
++  {
++    const __m128i kw_ = SLH_KW(8);
++    SLH_QR(0, 8);
++    SLH_QR(1, 8);
++    SLH_QR(2, 8);
++    SLH_QR(3, 8);
++  }
++  {
++    const __m128i kw_ = SLH_KW(9);
++    SLH_QR(0, 9);
++    SLH_QR(1, 9);
++    SLH_QR(2, 9);
++    SLH_QR(3, 9);
++  }
++  {
++    const __m128i kw_ = SLH_KW(10);
++    SLH_QR(0, 10);
++    SLH_QR(1, 10);
++    SLH_QR(2, 10);
++    SLH_QR(3, 10);
++  }
++  {
++    const __m128i kw_ = SLH_KW(11);
++    SLH_QR(0, 11);
++    SLH_QR(1, 11);
++    SLH_QR(2, 11);
++    SLH_QR(3, 11);
++  }
++  {
++    const __m128i kw_ = SLH_KW(12);
++    SLH_QR(0, 12);
++    SLH_QR(1, 12);
++    SLH_QR(2, 12);
++    SLH_QR(3, 12);
++  }
++  {
++    const __m128i kw_ = SLH_KW(13);
++    SLH_QR(0, 13);
++    SLH_QR(1, 13);
++    SLH_QR(2, 13);
++    SLH_QR(3, 13);
++  }
++  {
++    const __m128i kw_ = SLH_KW(14);
++    SLH_QR(0, 14);
++    SLH_QR(1, 14);
++    SLH_QR(2, 14);
++    SLH_QR(3, 14);
++  }
++  {
++    const __m128i kw_ = SLH_KW(15);
++    SLH_QR(0, 15);
++    SLH_QR(1, 15);
++    SLH_QR(2, 15);
++    SLH_QR(3, 15);
++  }
++  SLH_OEND(0, dout[0]);
++  SLH_OEND(1, dout[1]);
++  SLH_OEND(2, dout[2]);
++  SLH_OEND(3, dout[3]);
++}
++
++static void slh_x2o(const struct slh_mid *mid, const uint32_t *w0, const uint32_t *w1,
++                    __m128i dout[2])
++{
++  __m128i m0[4], m1[4], a0, a1, c0, c1;
++  _mm256_zeroupper();
++  SLH_OLOAD(0, w0);
++  SLH_OLOAD(1, w1);
++  {
++    const __m128i kw_ = SLH_KW(1);
++    SLH_QR(0, 1);
++    SLH_QR(1, 1);
++  }
++  {
++    const __m128i kw_ = SLH_KW(2);
++    SLH_QR(0, 2);
++    SLH_QR(1, 2);
++  }
++  {
++    const __m128i kw_ = SLH_KW(3);
++    SLH_QR(0, 3);
++    SLH_QR(1, 3);
++  }
++  {
++    const __m128i kw_ = SLH_KW(4);
++    SLH_QR(0, 4);
++    SLH_QR(1, 4);
++  }
++  {
++    const __m128i kw_ = SLH_KW(5);
++    SLH_QR(0, 5);
++    SLH_QR(1, 5);
++  }
++  {
++    const __m128i kw_ = SLH_KW(6);
++    SLH_QR(0, 6);
++    SLH_QR(1, 6);
++  }
++  {
++    const __m128i kw_ = SLH_KW(7);
++    SLH_QR(0, 7);
++    SLH_QR(1, 7);
++  }
++  {
++    const __m128i kw_ = SLH_KW(8);
++    SLH_QR(0, 8);
++    SLH_QR(1, 8);
++  }
++  {
++    const __m128i kw_ = SLH_KW(9);
++    SLH_QR(0, 9);
++    SLH_QR(1, 9);
++  }
++  {
++    const __m128i kw_ = SLH_KW(10);
++    SLH_QR(0, 10);
++    SLH_QR(1, 10);
++  }
++  {
++    const __m128i kw_ = SLH_KW(11);
++    SLH_QR(0, 11);
++    SLH_QR(1, 11);
++  }
++  {
++    const __m128i kw_ = SLH_KW(12);
++    SLH_QR(0, 12);
++    SLH_QR(1, 12);
++  }
++  {
++    const __m128i kw_ = SLH_KW(13);
++    SLH_QR(0, 13);
++    SLH_QR(1, 13);
++  }
++  {
++    const __m128i kw_ = SLH_KW(14);
++    SLH_QR(0, 14);
++    SLH_QR(1, 14);
++  }
++  {
++    const __m128i kw_ = SLH_KW(15);
++    SLH_QR(0, 15);
++    SLH_QR(1, 15);
++  }
++  SLH_OEND(0, dout[0]);
++  SLH_OEND(1, dout[1]);
++}
++
++static inline void slh_x2(const struct slh_mid *mid, const uint8_t *b0, const uint8_t *b1,
++                   uint8_t *o0, uint8_t *o1)
++{
++  const __m128i bs_ = SLH_BSWAP;
++  __m128i m0[4], m1[4], a0, a1, c0, c1;
++  _mm256_zeroupper();
++  SLH_LOAD(0, b0);
++  SLH_LOAD(1, b1);
++  {
++    const __m128i kw_ = SLH_KW(1);
++    SLH_QR(0, 1);
++    SLH_QR(1, 1);
++  }
++  {
++    const __m128i kw_ = SLH_KW(2);
++    SLH_QR(0, 2);
++    SLH_QR(1, 2);
++  }
++  {
++    const __m128i kw_ = SLH_KW(3);
++    SLH_QR(0, 3);
++    SLH_QR(1, 3);
++  }
++  {
++    const __m128i kw_ = SLH_KW(4);
++    SLH_QR(0, 4);
++    SLH_QR(1, 4);
++  }
++  {
++    const __m128i kw_ = SLH_KW(5);
++    SLH_QR(0, 5);
++    SLH_QR(1, 5);
++  }
++  {
++    const __m128i kw_ = SLH_KW(6);
++    SLH_QR(0, 6);
++    SLH_QR(1, 6);
++  }
++  {
++    const __m128i kw_ = SLH_KW(7);
++    SLH_QR(0, 7);
++    SLH_QR(1, 7);
++  }
++  {
++    const __m128i kw_ = SLH_KW(8);
++    SLH_QR(0, 8);
++    SLH_QR(1, 8);
++  }
++  {
++    const __m128i kw_ = SLH_KW(9);
++    SLH_QR(0, 9);
++    SLH_QR(1, 9);
++  }
++  {
++    const __m128i kw_ = SLH_KW(10);
++    SLH_QR(0, 10);
++    SLH_QR(1, 10);
++  }
++  {
++    const __m128i kw_ = SLH_KW(11);
++    SLH_QR(0, 11);
++    SLH_QR(1, 11);
++  }
++  {
++    const __m128i kw_ = SLH_KW(12);
++    SLH_QR(0, 12);
++    SLH_QR(1, 12);
++  }
++  {
++    const __m128i kw_ = SLH_KW(13);
++    SLH_QR(0, 13);
++    SLH_QR(1, 13);
++  }
++  {
++    const __m128i kw_ = SLH_KW(14);
++    SLH_QR(0, 14);
++    SLH_QR(1, 14);
++  }
++  {
++    const __m128i kw_ = SLH_KW(15);
++    SLH_QR(0, 15);
++    SLH_QR(1, 15);
++  }
++  SLH_END(0, o0);
++  SLH_END(1, o1);
++}
++
++static inline void slh_x1(const struct slh_mid *mid, const uint8_t *b0, uint8_t *o0)
++{
++  const __m128i bs_ = SLH_BSWAP;
++  __m128i m0[4], a0, c0;
++  _mm256_zeroupper();
++  SLH_LOAD(0, b0);
++  {
++    const __m128i kw_ = SLH_KW(1);
++    SLH_QR(0, 1);
++  }
++  {
++    const __m128i kw_ = SLH_KW(2);
++    SLH_QR(0, 2);
++  }
++  {
++    const __m128i kw_ = SLH_KW(3);
++    SLH_QR(0, 3);
++  }
++  {
++    const __m128i kw_ = SLH_KW(4);
++    SLH_QR(0, 4);
++  }
++  {
++    const __m128i kw_ = SLH_KW(5);
++    SLH_QR(0, 5);
++  }
++  {
++    const __m128i kw_ = SLH_KW(6);
++    SLH_QR(0, 6);
++  }
++  {
++    const __m128i kw_ = SLH_KW(7);
++    SLH_QR(0, 7);
++  }
++  {
++    const __m128i kw_ = SLH_KW(8);
++    SLH_QR(0, 8);
++  }
++  {
++    const __m128i kw_ = SLH_KW(9);
++    SLH_QR(0, 9);
++  }
++  {
++    const __m128i kw_ = SLH_KW(10);
++    SLH_QR(0, 10);
++  }
++  {
++    const __m128i kw_ = SLH_KW(11);
++    SLH_QR(0, 11);
++  }
++  {
++    const __m128i kw_ = SLH_KW(12);
++    SLH_QR(0, 12);
++  }
++  {
++    const __m128i kw_ = SLH_KW(13);
++    SLH_QR(0, 13);
++  }
++  {
++    const __m128i kw_ = SLH_KW(14);
++    SLH_QR(0, 14);
++  }
++  {
++    const __m128i kw_ = SLH_KW(15);
++    SLH_QR(0, 15);
++  }
++  SLH_END(0, o0);
++}
++
++#endif
+diff --git a/src/x86_64/verify.c b/src/x86_64/verify.c
+--- a/src/x86_64/verify.c
++++ b/src/x86_64/verify.c
+@@ -1,5 +1,13 @@
+ /*
+- * The x86_64 entry: the portable verify over the SHA extensions.
++ * The x86_64 entry: SLH-DSA-SHA2-128s verify over the SHA extensions, with
++ * independent hashes run four at a time (cardanobikes, after the reference).
++ *
++ * - WOTS+ chains: the 35 chains of a layer go through four lanes, longest
++ *   first; a lane that finishes its chain takes the next one.
++ * - FORS: the 14 trees climb in groups of four, level by level.
++ * - T_l: hash concatenated roots and chain ends in place, carrying ABEF
++ *   and CDGH between blocks. H_msg keeps the reference implementation.
++ *
+  * Derived from pq-code-package/slhdsa-c @ 4d41884 (Copyright (c) The slhdsa-c
+  * project authors), reduced to the verify of one parameter set. See NOTICE.
+  * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
+@@ -7,13 +15,408 @@
+ #include "pqverify.h"
+ 
+ #include "sha256_ni.h"
++#include "sha256x.h"
+ 
+ #include "../slhdsa/sha2.h"
+-#include "../slhdsa/serial.h"
+-#include "../slhdsa/verify.h"
++
++/* T_l receives its nodes at byte 22 of a buffer with space for the
++ * address and final SHA-256 padding. Both lengths fit the padding in
++ * the final block (FORS uses 4 blocks, WOTS+ uses 10). */
++static void slh_tl_blocks(const struct slh_mid *mid, uint8_t out[SLH_N],
++                          const struct slh_adrs *adrs, uint8_t *b, size_t len)
++{
++  const __m128i bs_ = SLH_BSWAP;
++  const size_t padded = (len + 9 + 63) & ~(size_t)63;
++  __m128i a0 = mid->abef, c0 = mid->cdgh;
++  size_t i;
++
++  slh_adrsc(b, adrs);
++  b[len] = 0x80;
++  memset(b + len + 1, 0, padded - len - 5);
++  slh_store32(b + padded - 4, (uint32_t)(8 * (64 + len)));
++  _mm256_zeroupper();
++  for (i = 0; i < padded; i += 64)
++  {
++    const __m128i a = a0, c = c0;
++    __m128i m0[4];
++    m0[0] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i)), bs_);
++    m0[1] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i + 16)), bs_);
++    m0[2] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i + 32)), bs_);
++    m0[3] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i + 48)), bs_);
++#define SLH_TL_GROUP(i) do { const __m128i kw_ = SLH_KW(i); SLH_QR(0, i); } while (0)
++    SLH_TL_GROUP(0);
++    SLH_TL_GROUP(1);
++    SLH_TL_GROUP(2);
++    SLH_TL_GROUP(3);
++    SLH_TL_GROUP(4);
++    SLH_TL_GROUP(5);
++    SLH_TL_GROUP(6);
++    SLH_TL_GROUP(7);
++    SLH_TL_GROUP(8);
++    SLH_TL_GROUP(9);
++    SLH_TL_GROUP(10);
++    SLH_TL_GROUP(11);
++    SLH_TL_GROUP(12);
++    SLH_TL_GROUP(13);
++    SLH_TL_GROUP(14);
++    SLH_TL_GROUP(15);
++#undef SLH_TL_GROUP
++    a0 = _mm_add_epi32(a0, a);
++    c0 = _mm_add_epi32(c0, c);
++  }
++  slh_store16(out, a0, c0);
++}
++
++/* Dispatch the longest remaining chain whenever a lane becomes free.
++ * Between completions the kernel feeds back its digests internally. */
++static void slh_wots_ends4(const struct slh_mid *mid0, uint8_t out[SLH_LEN * SLH_N],
++                           const uint8_t *sig, const uint8_t digit[SLH_LEN],
++                           const struct slh_adrs *wots)
++{
++  struct slh_mid mid = *mid0;
++  struct slh_wots_lane lane[4];
++  unsigned count[16] = {0}, order[SLH_LEN], n = 0, next = 0, i;
++  uint8_t d[SLH_LEN], adr[22];
++  __m128i prefix;
++
++  slh_adrsc(adr, wots);
++  slh_mid_prefix(&mid, adr);
++  prefix = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)adr), SLH_BSWAP);
++  memcpy(out, sig, SLH_LEN * SLH_N); /* a zero-step chain is already complete */
++  memcpy(d, digit, sizeof d);
++  /* Exemption (3): the WOTS+ digits specify FIPS 205's chain lengths.
++   * They determine the order and number of iterations of the lanes. */
++  PQV_DECLASSIFY(d, sizeof d);
++  for (i = 0; i < SLH_LEN; i++)
++  {
++    count[d[i]]++;
++  }
++  for (i = 0; i < 15; i++)
++  {
++    unsigned size = count[i];
++    count[i] = n;
++    n += size;
++  }
++  count[15] = n;
++  for (i = 0; i < SLH_LEN; i++)
++  {
++    order[count[d[i]]++] = i;
++  }
++  for (i = 0; i < 4; i++)
++  {
++    lane[i].left = 0;
++    lane[i].chain = SLH_LEN;
++  }
++  for (;;)
++  {
++    unsigned steps = 16;
++    for (i = 0; i < 4; i++)
++    {
++      struct slh_wots_lane *l = &lane[i];
++      if (l->left == 0)
++      {
++        if (l->chain != SLH_LEN)
++        {
++          _mm_storeu_si128((__m128i *)(void *)(out + l->chain * SLH_N), slh_wots_swap(l->value));
++        }
++        if (next == n)
++        {
++          /* Unused lanes never write an output or limit a batch. */
++          l->chain = SLH_LEN;
++          l->value = _mm_setzero_si128();
++          l->address = 0;
++          l->left = 16;
++        }
++        else
++        {
++          unsigned c = order[next++];
++          l->chain = c;
++          l->value = slh_wots_swap(_mm_loadu_si128((const __m128i *)(const void *)(sig + c * SLH_N)));
++          l->address = ((uint64_t)c << 16) | ((uint64_t)d[c] << 48);
++          l->left = 15 - d[c];
++        }
++      }
++      if (l->chain != SLH_LEN && l->left < steps)
++      {
++        steps = l->left;
++      }
++    }
++    if (steps == 16)
++    {
++      break;
++    }
++    slh_x4w(&mid, prefix, lane, steps);
++    for (i = 0; i < 4; i++)
++    {
++      lane[i].left -= steps;
++    }
++  }
++}
++
++/* Byte 22 begins the ordered node pair. Pack its first 10, middle
++ * 16 and final 6 bytes straight into the three SHA word groups. Every
++ * FORS and XMSS tree index fits in 16 bits, as does every height. */
++static inline __m128i slh_pair_head(unsigned height, uint32_t index, __m128i left)
++{
++  const __m128i sh = _mm_setr_epi8(-1,-1,-1,-1, 1,0,-1,-1, 5,4,3,2, 9,8,7,6);
++  __m128i k = _mm_set_epi32(0, 0, (int)(index << 16), (int)(height << 16));
++  return _mm_or_si128(k, _mm_shuffle_epi8(left, sh));
++}
++
++static inline __m128i slh_pair_tail(__m128i v)
++{
++  const __m128i sh = _mm_setr_epi8(13,12,11,10, -1,-1,15,14, -1,-1,-1,-1, -1,-1,-1,-1);
++  return _mm_shuffle_epi8(v, sh);
++}
++
++static inline void slh_pair_words(__m128i *w1, __m128i *w2, __m128i *w3,
++                                   unsigned height, uint32_t index, __m128i node,
++                                   const uint8_t *sibling)
++{
++  const __m128i pad = _mm_set_epi32(8 * (64 + 54), 0, 0x8000, 0);
++  __m128i other = _mm_loadu_si128((const __m128i *)(const void *)sibling);
++  __m128i mask = _mm_set1_epi32(-(int)(index & 1));
++  __m128i left = _mm_blendv_epi8(node, other, mask);
++  __m128i right = _mm_blendv_epi8(other, node, mask);
++  *w1 = slh_pair_head(height, index >> 1, left);
++  *w2 = _mm_shuffle_epi8(_mm_alignr_epi8(right, left, 10), SLH_BSWAP);
++  *w3 = _mm_or_si128(pad, slh_pair_tail(right));
++}
++
++/* The 14 FORS roots in three groups of four and one pair. Only the
++ * actual lanes in each group need message packing or sibling loads. */
++static void slh_fors_roots4(const struct slh_mid *mid0, uint8_t out[SLH_K * SLH_N],
++                            const uint8_t *sig, const uint32_t index[SLH_K],
++                            const struct slh_adrs *fors)
++{
++  const __m128i ftail = _mm_set_epi32(8 * (64 + 38), 0, 0, 0);
++  const __m128i fpad = _mm_set_epi32(0, 0, 0x8000, 0);
++  uint32_t wb[4][16] __attribute__((aligned(16)));
++  __m128i dg[4], g0;
++  uint8_t prefix[22];
++  unsigned t0, l, j;
++  struct slh_mid mid1 = *mid0;
++
++  slh_adrsc(prefix, fors);
++  slh_mid_prefix(&mid1, prefix);
++  g0 = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)prefix), SLH_BSWAP);
++  for (t0 = 0; t0 < SLH_K; t0 += 4)
++  {
++    unsigned g = SLH_K - t0 < 4 ? SLH_K - t0 : 4;
++    uint32_t idx[4];
++    for (l = 0; l < g; l++)
++    {
++      unsigned t = t0 + l;
++      const uint8_t *s = sig + t * SLH_FORS_TREE_BYTES;
++      __m128i v = _mm_loadu_si128((const __m128i *)(const void *)s);
++      idx[l] = ((uint32_t)t << SLH_A) + index[t];
++      _mm_store_si128((__m128i *)(void *)wb[l], g0);
++      _mm_store_si128((__m128i *)(void *)(wb[l] + 4), slh_pair_head(0, idx[l], v));
++      _mm_store_si128((__m128i *)(void *)(wb[l] + 8), _mm_or_si128(fpad, slh_pair_tail(v)));
++      _mm_store_si128((__m128i *)(void *)(wb[l] + 12), ftail);
++    }
++    for (j = 0;; j++)
++    {
++      if (g == 4)
++      {
++        slh_x4o(&mid1, wb[0], wb[1], wb[2], wb[3], dg);
++      }
++      else
++      {
++        slh_x2o(&mid1, wb[0], wb[1], dg);
++      }
++      if (j == SLH_A)
++      {
++        break;
++      }
++      for (l = 0; l < g; l++)
++      {
++        __m128i w1, w2, w3;
++        const uint8_t *s = sig + (t0 + l) * SLH_FORS_TREE_BYTES + (j + 1) * SLH_N;
++        slh_pair_words(&w1, &w2, &w3, j + 1, idx[l], _mm_shuffle_epi8(dg[l], SLH_BSWAP), s);
++        idx[l] >>= 1;
++        _mm_store_si128((__m128i *)(void *)(wb[l] + 4), w1);
++        _mm_store_si128((__m128i *)(void *)(wb[l] + 8), w2);
++        _mm_store_si128((__m128i *)(void *)(wb[l] + 12), w3);
++      }
++    }
++    for (l = 0; l < g; l++)
++    {
++      _mm_storeu_si128((__m128i *)(void *)(out + (t0 + l) * SLH_N), _mm_shuffle_epi8(dg[l], SLH_BSWAP));
++    }
++  }
++}
++
++static void slh_digits(uint8_t digit[SLH_LEN], const uint8_t m[SLH_N])
++{
++  unsigned i, sum = 0;
++  for (i = 0; i < SLH_N; i++)
++  {
++    digit[2 * i] = m[i] >> 4;
++    digit[2 * i + 1] = m[i] & 15;
++    sum += 30u - (unsigned)(m[i] >> 4) - (unsigned)(m[i] & 15);
++  }
++  digit[32] = (uint8_t)(sum >> 8);
++  digit[33] = (uint8_t)((sum >> 4) & 15);
++  digit[34] = (uint8_t)(sum & 15);
++}
++
++/* One compression on message words held in registers, from the layer's
++ * prefix state; returns the digest's A, B, C, D as words (cardanobikes). */
++static inline __m128i slh_x1r(const struct slh_mid *mid, __m128i w0, __m128i w1, __m128i w2,
++                              __m128i w3)
++{
++  __m128i m0[4], a0 = mid->sabef, c0 = mid->scdgh;
++  m0[0] = w0;
++  m0[1] = w1;
++  m0[2] = w2;
++  m0[3] = w3;
++  {
++    const __m128i kw_ = SLH_KW(1);
++    SLH_QR(0, 1);
++  }
++  {
++    const __m128i kw_ = SLH_KW(2);
++    SLH_QR(0, 2);
++  }
++  {
++    const __m128i kw_ = SLH_KW(3);
++    SLH_QR(0, 3);
++  }
++  {
++    const __m128i kw_ = SLH_KW(4);
++    SLH_QR(0, 4);
++  }
++  {
++    const __m128i kw_ = SLH_KW(5);
++    SLH_QR(0, 5);
++  }
++  {
++    const __m128i kw_ = SLH_KW(6);
++    SLH_QR(0, 6);
++  }
++  {
++    const __m128i kw_ = SLH_KW(7);
++    SLH_QR(0, 7);
++  }
++  {
++    const __m128i kw_ = SLH_KW(8);
++    SLH_QR(0, 8);
++  }
++  {
++    const __m128i kw_ = SLH_KW(9);
++    SLH_QR(0, 9);
++  }
++  {
++    const __m128i kw_ = SLH_KW(10);
++    SLH_QR(0, 10);
++  }
++  {
++    const __m128i kw_ = SLH_KW(11);
++    SLH_QR(0, 11);
++  }
++  {
++    const __m128i kw_ = SLH_KW(12);
++    SLH_QR(0, 12);
++  }
++  {
++    const __m128i kw_ = SLH_KW(13);
++    SLH_QR(0, 13);
++  }
++  {
++    const __m128i kw_ = SLH_KW(14);
++    SLH_QR(0, 14);
++  }
++  {
++    const __m128i kw_ = SLH_KW(15);
++    SLH_QR(0, 15);
++  }
++  a0 = _mm_shuffle_epi32(_mm_add_epi32(a0, mid->abef), 0x0b);
++  c0 = _mm_shuffle_epi32(_mm_add_epi32(c0, mid->cdgh), 0x0b);
++  return _mm_unpacklo_epi64(a0, c0);
++}
++
++static void slh_xmss_root4(const struct slh_mid *mid0,
++                           uint8_t node[SLH_N], const uint8_t *sig, struct slh_adrs *a,
++                           uint32_t leaf)
++{
++  uint8_t ends[10 * 64], digit[SLH_LEN], b[22];
++  unsigned j;
++  struct slh_mid mid1 = *mid0;
++  const struct slh_mid *mid = &mid1;
++  slh_digits(digit, node);
++  slh_adrs_type(a, SLH_WOTS_HASH, leaf, 0, 0);
++  slh_wots_ends4(mid0, ends + 22, sig, digit, a);
++  slh_adrs_type(a, SLH_WOTS_PK, leaf, 0, 0);
++  slh_tl_blocks(mid0, node, a, ends, 22 + SLH_LEN * SLH_N);
++  sig += SLH_LEN * SLH_N;
++  /* The prefix and first four SHA rounds are common to all nine
++   * heights. Only the packed height, index and ordered pair change. */
++  slh_adrs_type(a, SLH_TREE, 0, 0, 0);
++  slh_adrsc(b, a);
++  slh_mid_prefix(&mid1, b);
++  {
++    __m128i w0 = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)b), SLH_BSWAP);
++    __m128i d = _mm_loadu_si128((const __m128i *)(const void *)node);
++    for (j = 0; j < SLH_HP; j++)
++    {
++      __m128i w1, w2, w3;
++      slh_pair_words(&w1, &w2, &w3, j + 1, leaf, d, sig);
++      d = _mm_shuffle_epi8(slh_x1r(mid, w0, w1, w2, w3), SLH_BSWAP);
++      leaf >>= 1;
++      sig += SLH_N;
++    }
++    _mm_storeu_si128((__m128i *)(void *)node, d);
++  }
++}
+ 
+ int slhdsa_sha2_128s_verify_x86_64(const uint8_t pk[32], const uint8_t msg[32],
+                                    const uint8_t sig[7856])
+ {
+-  return slh_verify_msg32(pk, msg, sig);
++  struct slh_hash h;
++  struct slh_mid mid;
++  struct slh_adrs a;
++  uint8_t digest[SLH_M], roots[4 * 64], node[SLH_N], bad = 0;
++  uint32_t index[SLH_K], leaf;
++  uint64_t tree = 0;
++  unsigned i, r;
++
++  slh_init(&h, pk);
++  slh_mid_load(&mid, h.seed);
++  slh_h_msg(digest, sig, pk, msg);
++  /* 14 indices of 12 bits, then 54 bits of tree, then 9 bits of leaf. */
++  for (i = 0; i < SLH_K; i += 2)
++  {
++    const uint8_t *p = digest + 3 * (i / 2);
++    index[i] = ((uint32_t)p[0] << 4) | (p[1] >> 4);
++    index[i + 1] = ((uint32_t)(p[1] & 15) << 8) | p[2];
++  }
++  for (i = 21; i < 28; i++)
++  {
++    tree = (tree << 8) | digest[i];
++  }
++  tree &= ((uint64_t)1 << 54) - 1;
++  leaf = (((uint32_t)digest[28] << 8) | digest[29]) & 511;
++
++  slh_adrs_tree(&a, 0, tree);
++  slh_adrs_type(&a, SLH_FORS_TREE, leaf, 0, 0);
++  slh_fors_roots4(&mid, roots + 22, sig + SLH_SIG_FORS, index, &a);
++  slh_adrs_type(&a, SLH_FORS_ROOTS, leaf, 0, 0);
++  slh_tl_blocks(&mid, node, &a, roots, 22 + SLH_K * SLH_N);
++
++  for (i = 0; i < SLH_D; i++)
++  {
++    slh_adrs_tree(&a, i, tree);
++    slh_xmss_root4(&mid, node, sig + SLH_SIG_HT + i * SLH_XMSS_BYTES, &a, leaf);
++    leaf = (uint32_t)tree & 511;
++    tree >>= SLH_HP;
++  }
++  for (i = 0; i < SLH_N; i++)
++  {
++    bad |= (uint8_t)(node[i] ^ pk[SLH_N + i]);
++  }
++  r = bad == 0;
++  /* Exemption (1): the final accept or reject. */
++  PQV_DECLASSIFY(&r, sizeof r);
++  return (int)r;
+ }

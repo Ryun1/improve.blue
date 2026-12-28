@@ -431,6 +431,42 @@ fn bench_refuses_a_candidate_that_does_not_fit_in_a_transaction_when_the_referen
     assert_eq!(v["metrics"]["fits_tx"], true, "{v}");
 }
 
+/// The reference's workload cases run on several threads: whichever of them
+/// meets the case the reference gets wrong, the failure is the reference's
+/// (infra) and names that case, and the candidate, right on every case, is
+/// not blamed.
+#[test]
+fn a_wrong_reference_is_infra_whatever_the_worker() {
+    let _serial = serial();
+    let c = mainnet().unwrap();
+    let int = |n: i64| data::from_json(&json!({ "int": n.to_string() })).unwrap();
+    let sum = |a: i64, b: i64| Case {
+        class: "sum",
+        args: vec![int(a), int(b)],
+        expect: Expect::Int(BigInt::from(a + b)),
+    };
+    // Always 5: right on 2 + 3, wrong on 3 + 4.
+    let five = program_hex(&challenge("wrong-reference"), "five", "(con integer 5)");
+    // The last case first, then every other: each worker's share is hit.
+    for wrong in (0..8).rev() {
+        let mut w = vec![sum(2, 3); 8];
+        w[wrong] = sum(3, 4);
+        assert_eq!(
+            bench_watched(FITS.as_bytes(), five.as_bytes(), &w, &c, None),
+            Err(Failure::Infra(format!(
+                "the reference: sum[{wrong}]: expected 7, got 5"
+            )))
+        );
+        // The candidate's own mistake is still the candidate's.
+        assert_eq!(
+            bench_watched(five.as_bytes(), FITS.as_bytes(), &w, &c, None),
+            Err(Failure::Candidate(format!(
+                "sum[{wrong}]: expected 7, got 5"
+            )))
+        );
+    }
+}
+
 /// bench's wrapper phase starts only once the score is known: the wrapper's
 /// cases are built after `scored` has the score, and never when the
 /// candidate failed.

@@ -1,0 +1,963 @@
+Challenge: slhdsa-shake128s-verify
+Builds-on: cardanobikes-shake-scalar
+Model: GPT-6
+Harness: Codex
+Summary: Reuse Stride AVX2 Keccak for four in-place SHAKE digests, bucket WOTS+ by length and interleave FORS levels
+
+diff --git a/src/slhdsa/keccak.h b/src/slhdsa/keccak.h
+--- a/src/slhdsa/keccak.h
++++ b/src/slhdsa/keccak.h
+@@ -67,4 +67,51 @@
+     }                                                                                      \
+   }
+ 
++/* A scalar Keccak-f[1600] with each round's lanes in local variables and
++ * rho and pi folded into the chi groups (cardanobikes): about 1.8 times as
++ * fast as SLH_KECCAK_F1600 over uint64_t, which copies the state through an
++ * array each round. */
++#define SLH_ROL(x, n) (((x) << (n)) | ((x) >> (64 - (n))))
++#define SLH_KROUND(A,r) do { \
++  uint64_t C0 = A[0]^A[5]^A[10]^A[15]^A[20]; \
++  uint64_t C1 = A[1]^A[6]^A[11]^A[16]^A[21]; \
++  uint64_t C2 = A[2]^A[7]^A[12]^A[17]^A[22]; \
++  uint64_t C3 = A[3]^A[8]^A[13]^A[18]^A[23]; \
++  uint64_t C4 = A[4]^A[9]^A[14]^A[19]^A[24]; \
++  uint64_t D0 = C4^SLH_ROL(C1,1), D1 = C0^SLH_ROL(C2,1), D2 = C1^SLH_ROL(C3,1); \
++  uint64_t D3 = C2^SLH_ROL(C4,1), D4 = C3^SLH_ROL(C0,1); \
++  uint64_t B0 = A[0]^D0; \
++  uint64_t B1 = SLH_ROL(A[6]^D1,44); \
++  uint64_t B2 = SLH_ROL(A[12]^D2,43); \
++  uint64_t B3 = SLH_ROL(A[18]^D3,21); \
++  uint64_t B4 = SLH_ROL(A[24]^D4,14); \
++  uint64_t E0,E1,E2,E3,E4; \
++  E0 = B0^(~B1&B2)^(r); E1 = B1^(~B2&B3); E2 = B2^(~B3&B4); E3 = B3^(~B4&B0); E4 = B4^(~B0&B1); \
++  B0 = SLH_ROL(A[3]^D3,28); B1 = SLH_ROL(A[9]^D4,20); B2 = SLH_ROL(A[10]^D0,3); \
++  B3 = SLH_ROL(A[16]^D1,45); B4 = SLH_ROL(A[22]^D2,61); \
++  uint64_t F0 = B0^(~B1&B2), F1 = B1^(~B2&B3), F2 = B2^(~B3&B4), F3 = B3^(~B4&B0), F4 = B4^(~B0&B1); \
++  B0 = SLH_ROL(A[1]^D1,1); B1 = SLH_ROL(A[7]^D2,6); B2 = SLH_ROL(A[13]^D3,25); \
++  B3 = SLH_ROL(A[19]^D4,8); B4 = SLH_ROL(A[20]^D0,18); \
++  uint64_t G0 = B0^(~B1&B2), G1 = B1^(~B2&B3), G2 = B2^(~B3&B4), G3 = B3^(~B4&B0), G4 = B4^(~B0&B1); \
++  B0 = SLH_ROL(A[4]^D4,27); B1 = SLH_ROL(A[5]^D0,36); B2 = SLH_ROL(A[11]^D1,10); \
++  B3 = SLH_ROL(A[17]^D2,15); B4 = SLH_ROL(A[23]^D3,56); \
++  uint64_t H0 = B0^(~B1&B2), H1 = B1^(~B2&B3), H2 = B2^(~B3&B4), H3 = B3^(~B4&B0), H4 = B4^(~B0&B1); \
++  B0 = SLH_ROL(A[2]^D2,62); B1 = SLH_ROL(A[8]^D3,55); B2 = SLH_ROL(A[14]^D4,39); \
++  B3 = SLH_ROL(A[15]^D0,41); B4 = SLH_ROL(A[21]^D1,2); \
++  A[20] = B0^(~B1&B2); A[21] = B1^(~B2&B3); A[22] = B2^(~B3&B4); A[23] = B3^(~B4&B0); A[24] = B4^(~B0&B1); \
++  A[0]=E0; A[1]=E1; A[2]=E2; A[3]=E3; A[4]=E4; \
++  A[5]=F0; A[6]=F1; A[7]=F2; A[8]=F3; A[9]=F4; \
++  A[10]=G0; A[11]=G1; A[12]=G2; A[13]=G3; A[14]=G4; \
++  A[15]=H0; A[16]=H1; A[17]=H2; A[18]=H3; A[19]=H4; \
++} while (0)
++
++static void slh_keccak_fast(uint64_t A[25])
++{
++  unsigned r;
++  for (r = 0; r < 24; r++)
++  {
++    SLH_KROUND(A, slh_keccak_rc[r]);
++  }
++}
++
+ #endif
+diff --git a/src/slhdsa/shake.h b/src/slhdsa/shake.h
+--- a/src/slhdsa/shake.h
++++ b/src/slhdsa/shake.h
+@@ -11,17 +11,7 @@
+ #include "keccak.h"
+ #include "params.h"
+ 
+-#define KV uint64_t
+-#define KXOR(a, b) ((a) ^ (b))
+-#define KANDN(a, b) (~(a) & (b))
+-#define KROL(a, n) (((a) << (n)) | ((a) >> (64 - (n))))
+-#define KSET(x) (x)
+-SLH_KECCAK_F1600(slh_keccak)
+-#undef KV
+-#undef KXOR
+-#undef KANDN
+-#undef KROL
+-#undef KSET
++#define slh_keccak slh_keccak_fast
+ 
+ #define SLH_RATE 136
+ 
+diff --git a/src/x86_64/batch4.h b/src/x86_64/batch4.h
+--- a/src/x86_64/batch4.h
++++ b/src/x86_64/batch4.h
+@@ -6,172 +6,175 @@
+ #ifndef SLH_BATCH4_H
+ #define SLH_BATCH4_H
+ 
+-#include <immintrin.h>
+-
+-#include "../slhdsa/keccak.h"
+-#include "../slhdsa/params.h"
+ #include "../slhdsa/shake.h"
+ #include "pqverify.h"
+ 
+-#define KV __m256i
+-#define KXOR(a, b) _mm256_xor_si256(a, b)
+-#define KANDN(a, b) _mm256_andnot_si256(a, b)
+-#define KROL(a, n) _mm256_or_si256(_mm256_slli_epi64(a, n), _mm256_srli_epi64(a, 64 - (n)))
+-#define KSET(x) _mm256_set1_epi64x((long long)(x))
+-SLH_KECCAK_F1600(slh_keccak_x4)
+-#undef KV
+-#undef KXOR
+-#undef KANDN
+-#undef KROL
+-#undef KSET
+-
+-/* Lane-wise loads and stores: lane l of a vector belongs to hash l. */
+-static inline __m256i slh_load4(const uint64_t v[4])
+-{
+-  return _mm256_loadu_si256((const __m256i *)(const void *)v);
+-}
+-
+-static inline void slh_store4(uint64_t v[4], __m256i x)
+-{
+-  _mm256_storeu_si256((__m256i *)(void *)v, x);
+-}
+-
+-/* slh_block for four addresses. */
+-static void slh_block4(__m256i s[25], const struct slh_hash *h, const struct slh_adrs a[4],
+-                       unsigned lanes)
++#if defined(_WIN32)
++#define SLH_SYSV __attribute__((sysv_abi))
++#else
++#define SLH_SYSV
++#endif
++SLH_SYSV void slh_fh4(uint64_t st[100], const uint64_t rc[96], const uint64_t masks[16]);
++
++/* In the two-round schedule each rho is increased by 36 then 44 bits.
++ * Rotate each round constant by the cumulative offset modulo 64. The
++ * 24th offset is 12 * (36 + 44) = 0 mod 64. */
++#define SLH_RC(c) c, c, c, c
++static const uint64_t slh_iota[96] __attribute__((aligned(32))) = {
++    SLH_RC(0x0000001000000000ULL), SLH_RC(0x0000000080820000ULL),
++    SLH_RC(0x08a8000000000008ULL), SLH_RC(0x8000800080000000ULL),
++    SLH_RC(0x00000000000808b0ULL), SLH_RC(0x0001000000008000ULL),
++    SLH_RC(0x0008000808180000ULL), SLH_RC(0x8000000000008009ULL),
++    SLH_RC(0x000008a000000000ULL), SLH_RC(0x0000000000880000ULL),
++    SLH_RC(0x0090000000080008ULL), SLH_RC(0x8000000a00000000ULL),
++    SLH_RC(0x00000008000808b0ULL), SLH_RC(0x008b800000000000ULL),
++    SLH_RC(0x0000000808980000ULL), SLH_RC(0x8000000000008003ULL),
++    SLH_RC(0x0008002800000000ULL), SLH_RC(0x0000000000808000ULL),
++    SLH_RC(0x00a0000000000008ULL), SLH_RC(0x8000000a80000000ULL),
++    SLH_RC(0x0000000800080818ULL), SLH_RC(0x8080800000000000ULL),
++    SLH_RC(0x0008000000100000ULL), SLH_RC(0x8000000080008008ULL),
++};
++#undef SLH_RC
++
++/* Byte shuffles for left rotations by 8, 16, 24 and 56 bits. */
++static const uint64_t slh_masks[16] __attribute__((aligned(32))) = {
++    0x0605040302010007ULL, 0x0e0d0c0b0a09080fULL, 0x0605040302010007ULL, 0x0e0d0c0b0a09080fULL,
++    0x0504030201000706ULL, 0x0d0c0b0a09080f0eULL, 0x0504030201000706ULL, 0x0d0c0b0a09080f0eULL,
++    0x0403020100070605ULL, 0x0c0b0a09080f0e0dULL, 0x0403020100070605ULL, 0x0c0b0a09080f0e0dULL,
++    0x0007060504030201ULL, 0x080f0e0d0c0b0a09ULL, 0x0007060504030201ULL, 0x080f0e0d0c0b0a09ULL,
++};
++
++/* Four one-block states, all lanes from one template: PK.seed, ADRS words
++ * 0 to 5 and the padding for a message of `lanes` 8-byte lanes. */
++static void slh_template4(uint64_t t[100], const struct slh_hash *h, const struct slh_adrs *a,
++                          unsigned lanes)
+ {
+-  unsigned i, l;
+-  for (i = 0; i < 25; i++)
++  uint64_t one[25];
++  unsigned w, l;
++  slh_block(one, h, a, lanes);
++  for (w = 0; w < 25; w++)
+   {
+-    s[i] = _mm256_setzero_si256();
+-  }
+-  s[0] = _mm256_set1_epi64x((long long)h->seed[0]);
+-  s[1] = _mm256_set1_epi64x((long long)h->seed[1]);
+-  for (i = 0; i < 4; i++)
+-  {
+-    uint64_t v[4];
+     for (l = 0; l < 4; l++)
+     {
+-      v[l] = slh_adrs_lane(&a[l], 2 * i);
++      t[4 * w + l] = one[w];
+     }
+-    s[2 + i] = slh_load4(v);
+   }
+-  s[6 + lanes] = _mm256_set1_epi64x(0x1f);
+-  s[16] = _mm256_set1_epi64x((long long)0x8000000000000000ull);
+ }
+ 
+-/* Four chains at a time, in order. A group runs from its smallest digit to
+- * 15; a lane whose digit is not reached yet keeps its value. */
++/* Longest first, as in cardanobikes-shake-scalar. Bucket the chains once
++ * by their starting digit. A lane refills only when the chain ends. The
++ * digest lands directly in that lane's next message, leaving the seed,
++ * address and padding intact for the entire layer. */
+ static void slh_wots_ends(const struct slh_hash *h, uint8_t out[SLH_LEN * SLH_N],
+                           const uint8_t *sig, const uint8_t digit[SLH_LEN],
+                           const struct slh_adrs *wots)
+ {
+-  unsigned i, j, l;
+-  for (i = 0; i < SLH_LEN; i += 4)
++  uint64_t st[100] __attribute__((aligned(32)));
++  uint64_t bucket[16] = {0};
++  uint8_t d[SLH_LEN];
++  unsigned cur[4] = {0}, left[4] = {0}, i, l, v = 0, pending = 0;
++  memcpy(d, digit, sizeof d);
++  /* Exemption (3): schedule only by the FIPS 205 WOTS+ chain lengths. */
++  PQV_DECLASSIFY(d, sizeof d);
++  for (i = 0; i < SLH_LEN; i++)
+   {
+-    struct slh_adrs a[4];
+-    uint64_t v0[4], v1[4], d[4];
+-    __m256i s[25], x0, x1, dv;
+-    unsigned first = 15;
+-    for (l = 0; l < 4; l++)
++    if (d[i] == 15)
+     {
+-      /* The last group has three chains: its fourth lane repeats one. */
+-      unsigned c = i + l < SLH_LEN ? i + l : SLH_LEN - 1;
+-      uint8_t g = digit[c];
+-      /* Exemption (3): FIPS 205 makes a chain's length its digit. */
+-      PQV_DECLASSIFY(&g, sizeof g);
+-      first = g < first ? g : first;
+-      d[l] = g;
+-      a[l] = *wots;
+-      a[l].w[6] = c;
+-      v0[l] = slh_load64(sig + c * SLH_N);
+-      v1[l] = slh_load64(sig + c * SLH_N + 8);
+-    }
+-    x0 = slh_load4(v0);
+-    x1 = slh_load4(v1);
+-    dv = slh_load4(d);
+-    for (j = first; j < 15; j++)
++      memcpy(out + i * SLH_N, sig + i * SLH_N, SLH_N);
++    }
++    else
+     {
+-      __m256i wait = _mm256_cmpgt_epi64(dv, _mm256_set1_epi64x((long long)j));
+-      for (l = 0; l < 4; l++)
++      bucket[d[i]] |= (uint64_t)1 << i;
++      pending++;
++    }
++  }
++
++  slh_template4(st, h, wots, 2);
++  while (pending)
++  {
++    for (l = 0; l < 4; l++)
++    {
++      if (left[l] == 0)
+       {
+-        a[l].w[7] = j;
++        while (v < 15 && !bucket[v])
++        {
++          v++;
++        }
++        if (v < 15)
++        {
++          unsigned c = (unsigned)__builtin_ctzll(bucket[v]);
++          bucket[v] &= bucket[v] - 1;
++          cur[l] = c;
++          left[l] = 15u - v;
++          /* ADRS words 6 and 7, each a one-byte value in big endian. */
++          st[20 + l] = ((uint64_t)c << 24) | ((uint64_t)v << 56);
++          st[24 + l] = slh_load64(sig + c * SLH_N);
++          st[28 + l] = slh_load64(sig + c * SLH_N + 8);
++        }
+       }
+-      slh_block4(s, h, a, 2);
+-      s[6] = x0;
+-      s[7] = x1;
+-      slh_keccak_x4(s);
+-      x0 = _mm256_blendv_epi8(s[0], x0, wait);
+-      x1 = _mm256_blendv_epi8(s[1], x1, wait);
+-    }
+-    slh_store4(v0, x0);
+-    slh_store4(v1, x1);
+-    for (l = 0; l < 4 && i + l < SLH_LEN; l++)
++    }
++    slh_fh4(st, slh_iota, slh_masks);
++    for (l = 0; l < 4; l++)
+     {
+-      slh_store64(out + (i + l) * SLH_N, v0[l]);
+-      slh_store64(out + (i + l) * SLH_N + 8, v1[l]);
++      st[20 + l] += (uint64_t)1 << 56;
++      if (left[l] && --left[l] == 0)
++      {
++        slh_store64(out + cur[l] * SLH_N, st[24 + l]);
++        slh_store64(out + cur[l] * SLH_N + 8, st[28 + l]);
++        pending--;
++      }
+     }
+   }
+ }
+ 
+-/* Four FORS trees at a time (the last group has two; its other lanes
+- * repeat them). */
++/* Process all 14 FORS trees in level order. Four consecutive jobs always
++ * belong to distinct trees, even across a level boundary. This takes
++ * ceil(14 * 13 / 4) = 46 calls. Only the last two lanes are unused.
++ * Tree number and height are public. Neither branch nor address depends
++ * on the signature's FORS indices. */
+ static void slh_fors_roots(const struct slh_hash *h, uint8_t out[SLH_K * SLH_N],
+                            const uint8_t *sig, const uint32_t index[SLH_K],
+                            const struct slh_adrs *fors)
+ {
+-  unsigned i, j, l, q;
+-  for (i = 0; i < SLH_K; i += 4)
++  uint64_t st[100] __attribute__((aligned(32)));
++  const unsigned jobs = SLH_K * (SLH_A + 1);
++  unsigned base, l;
++  slh_template4(st, h, fors, 2);
++  for (base = 0; base < jobs; base += 4)
+   {
+-    struct slh_adrs a[4];
+-    const uint8_t *p[4];
+-    uint32_t idx[4];
+-    uint64_t v[4][4];
+-    __m256i s[25];
+-    for (l = 0; l < 4; l++)
++    for (l = 0; l < 4 && base + l < jobs; l++)
+     {
+-      unsigned t = i + l < SLH_K ? i + l : i + l - 2;
+-      p[l] = sig + t * SLH_FORS_TREE_BYTES;
+-      idx[l] = index[t];
+-      a[l] = *fors;
+-      a[l].w[7] = ((uint32_t)t << SLH_A) + idx[l];
+-      v[0][l] = slh_load64(p[l]);
+-      v[1][l] = slh_load64(p[l] + 8);
+-    }
+-    slh_block4(s, h, a, 2);
+-    s[6] = slh_load4(v[0]);
+-    s[7] = slh_load4(v[1]);
+-    slh_keccak_x4(s);
+-    for (j = 0; j < SLH_A; j++)
+-    {
+-      slh_store4(v[0], s[0]);
+-      slh_store4(v[1], s[1]);
+-      for (l = 0; l < 4; l++)
++      unsigned t = (base + l) % SLH_K, level = (base + l) / SLH_K;
++      const uint8_t *p = sig + t * SLH_FORS_TREE_BYTES + level * SLH_N;
++      uint32_t idx = ((uint32_t)t << SLH_A) | index[t];
++      st[20 + l] = ((uint64_t)level << 24) | ((uint64_t)slh_swap32(idx >> level) << 32);
++      if (level == 0)
+       {
+-        uint8_t node[SLH_N], pair[2 * SLH_N];
+-        slh_store64(node, v[0][l]);
+-        slh_store64(node + 8, v[1][l]);
+-        a[l].w[6] = j + 1;
+-        a[l].w[7] >>= 1;
+-        slh_order(pair, node, p[l] + (j + 1) * SLH_N, idx[l] >> j);
+-        for (q = 0; q < 4; q++)
+-        {
+-          v[q][l] = slh_load64(pair + 8 * q);
+-        }
++        st[24 + l] = slh_load64(p);
++        st[28 + l] = slh_load64(p + 8);
+       }
+-      slh_block4(s, h, a, 4);
+-      for (q = 0; q < 4; q++)
++      else
+       {
+-        s[6 + q] = slh_load4(v[q]);
++        unsigned q;
++        uint64_t m = (uint64_t)0 - ((idx >> (level - 1)) & 1u);
++        for (q = 0; q < 2; q++)
++        {
++          uint64_t x = slh_load64(out + t * SLH_N + 8 * q);
++          uint64_t y = slh_load64(p + 8 * q);
++          uint64_t swap = (x ^ y) & m;
++          st[24 + 4 * q + l] = x ^ swap;
++          st[32 + 4 * q + l] = y ^ swap;
++        }
++        /* H absorbs four message words rather than F's two. */
++        st[40 + l] = 0x1f;
+       }
+-      slh_keccak_x4(s);
+     }
+-    slh_store4(v[0], s[0]);
+-    slh_store4(v[1], s[1]);
+-    for (l = 0; l < 4 && i + l < SLH_K; l++)
++    slh_fh4(st, slh_iota, slh_masks);
++    for (l = 0; l < 4 && base + l < jobs; l++)
+     {
+-      slh_store64(out + (i + l) * SLH_N, v[0][l]);
+-      slh_store64(out + (i + l) * SLH_N + 8, v[1][l]);
++      unsigned t = (base + l) % SLH_K;
++      slh_store64(out + t * SLH_N, st[24 + l]);
++      slh_store64(out + t * SLH_N + 8, st[28 + l]);
+     }
+   }
+ }
+diff --git a/src/x86_64/keccak_x4i_avx2.S b/src/x86_64/keccak_x4i_avx2.S
+new file mode 100644
+--- /dev/null
++++ b/src/x86_64/keccak_x4i_avx2.S
+@@ -0,0 +1,567 @@
++/*
++ * Four FIPS 205 F/H hashes in parallel. Adapted from the interleaved
++ * interface by cardanobikes and the two-round AVX2 schedule used by
++ * ramosn-mldsa44-stride (stream_avx2.S), derived from mldsa-native.
++ *
++ * Copyright (c) The mlkem-native project authors
++ * Copyright (c) The mldsa-native project authors
++ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
++ *
++ * SysV ABI. rdi holds four interleaved, padded SHAKE256 blocks aligned
++ * to 32 bytes. Only words 0..10 and 16 may be nonzero. The only stores
++ * to the caller are the 16-byte digests in message words 6 and 7.
++ * rsi addresses 24 broadcast iota constants, rdx four shuffle masks.
++ */
++#if defined(__APPLE__)
++#define SLH_SYM(s) _##s
++#else
++#define SLH_SYM(s) s
++#endif
++
++.text
++.balign 16
++.global SLH_SYM(slh_fh4)
++SLH_SYM(slh_fh4):
++        .cfi_startproc
++        pushq %rbx
++        .cfi_adjust_cfa_offset 8
++        .cfi_offset %rbx, -16
++        pushq %rbp
++        .cfi_adjust_cfa_offset 8
++        .cfi_offset %rbp, -24
++        movq %rsp, %r11
++        .cfi_def_cfa_register %r11
++        andq $-32, %rsp
++        subq $1312, %rsp
++        movq %rdi, %r8
++        leaq 704(%rsi), %r10
++
++        /* The two scratch banks are 608 and 704 bytes. Center their
++         * pointers so all the inner-loop offsets fit in one byte. */
++        leaq 128(%rsp), %rax
++        leaq 384(%rsp), %rbp
++        leaq 544(%rsp), %r9
++        leaq 736(%rsp), %rdi
++        leaq 992(%rsp), %rbx
++        leaq 1248(%rsp), %rcx
++
++        /* First theta: the only nonzero terms are A[0..10], A[16].
++         * Keep A[10] in ymm14. No read of the previous scratch state. */
++        vmovdqa 0(%r8), %ymm12
++        vmovdqa 32(%r8), %ymm13
++        vmovdqa 64(%r8), %ymm1
++        vmovdqa 96(%r8), %ymm2
++        vmovdqa 128(%r8), %ymm3
++        vmovdqa 160(%r8), %ymm8
++        vmovdqa 192(%r8), %ymm9
++        vmovdqa 224(%r8), %ymm10
++        vmovdqa 256(%r8), %ymm11
++        vmovdqa 288(%r8), %ymm0
++        vmovdqa 320(%r8), %ymm14
++        vmovdqa 512(%r8), %ymm6
++        vmovdqa %ymm12, -128(%rdi)
++        vmovdqa %ymm13, -96(%rdi)
++        vmovdqa %ymm1, -64(%rdi)
++        vmovdqa %ymm2, -32(%rdi)
++        vmovdqa %ymm3, 0(%rdi)
++        vmovdqa %ymm8, 32(%rdi)
++        vmovdqa %ymm9, 64(%rdi)
++        vmovdqa %ymm10, 96(%rdi)
++        vmovdqa %ymm11, -128(%rbx)
++        vmovdqa %ymm0, -96(%rbx)
++        vmovdqa %ymm6, -128(%rcx)
++        vpxor %ymm8, %ymm12, %ymm12
++        vpxor %ymm9, %ymm13, %ymm13
++        vpxor %ymm10, %ymm1, %ymm1
++        vpxor %ymm11, %ymm2, %ymm2
++        vpxor %ymm0, %ymm3, %ymm3
++        vpxor %ymm14, %ymm12, %ymm12
++        vpxor %ymm6, %ymm13, %ymm13
++        vpxor %ymm7, %ymm7, %ymm7
++        vpxor %ymm15, %ymm15, %ymm15
++        vpxor %ymm6, %ymm6, %ymm6
++        vpxor %ymm5, %ymm5, %ymm5
++        vpxor %ymm4, %ymm4, %ymm4
++        vmovdqa %ymm7, 32(%rbx)
++        vmovdqa %ymm7, 64(%rbx)
++        vmovdqa %ymm7, 96(%rbx)
++        vmovdqa %ymm7, -96(%rcx)
++        vmovdqa %ymm7, -32(%rcx)
++        vmovdqa %ymm7, 32(%rcx)
++
++/* A uniform bit rotation commutes with theta, pi and chi.
++ * Add 36 then 44 to the rho offsets, rotate iota accordingly.
++ * The cumulative rotation is zero mod 64 after 24 rounds. */
++        /* Prime the first theta here. Both loop bodies now
++         * finish the next theta before testing the loop bound.
++         * The last one supplies D0..4 to the output round. */
++        vpsrlq $63, %ymm13, %ymm11
++        vpaddq %ymm13, %ymm13, %ymm8
++        vpaddq %ymm2, %ymm2, %ymm10
++        vpaddq %ymm1, %ymm1, %ymm9
++        vpaddq %ymm3, %ymm3, %ymm0
++        vpor %ymm11, %ymm8, %ymm8
++        vpsrlq $63, %ymm1, %ymm11
++        vpor %ymm11, %ymm9, %ymm9
++        vpsrlq $63, %ymm2, %ymm11
++        vpxor %ymm12, %ymm9, %ymm9
++        vpxor %ymm3, %ymm8, %ymm8
++        vpor %ymm11, %ymm10, %ymm10
++        vpsrlq $63, %ymm3, %ymm11
++        vpor %ymm0, %ymm11, %ymm0
++        vpsrlq $63, %ymm12, %ymm11
++        vpaddq %ymm12, %ymm12, %ymm12
++        vpxor %ymm13, %ymm10, %ymm10
++        vpor %ymm11, %ymm12, %ymm11
++        vpxor %ymm2, %ymm11, %ymm11
++        vpxor %ymm1, %ymm0, %ymm0
++        vpxor %ymm12, %ymm12, %ymm12
++        vpxor %ymm13, %ymm13, %ymm13
++        jmp Lslh_first
++.balign 16
++Lslh_second:
++        /* Bank B to A, rho offsets increased by 44. */
++        vpxor %ymm0, %ymm12, %ymm3
++        vpxor %ymm6, %ymm11, %ymm6
++        vpsrlq $63, %ymm3, %ymm12
++        vpaddq %ymm3, %ymm3, %ymm3
++        vpxor %ymm4, %ymm10, %ymm2
++        vpxor -128(%rax), %ymm8, %ymm4
++        vpor %ymm3, %ymm12, %ymm3
++        vpsrlq $6, %ymm6, %ymm12
++        vpsllq $58, %ymm6, %ymm6
++        vpor %ymm6, %ymm12, %ymm6
++        vpsrlq $20, %ymm4, %ymm12
++        vpsllq $44, %ymm4, %ymm4
++        vpor %ymm4, %ymm12, %ymm12
++        vpxor -96(%rax), %ymm9, %ymm1
++        vpandn %ymm12, %ymm6, %ymm4
++        vpxor %ymm3, %ymm4, %ymm4
++        vmovdqa %ymm4, -32(%rdi)
++        vpshufb 64(%rdx), %ymm1, %ymm4
++        vpandn %ymm4, %ymm12, %ymm1
++        vpxor %ymm1, %ymm6, %ymm1
++        vpandn %ymm6, %ymm3, %ymm6
++        vmovdqa %ymm1, 0(%rdi)
++        vpsrlq $41, %ymm2, %ymm1
++        vpsllq $23, %ymm2, %ymm2
++        vpor %ymm1, %ymm2, %ymm1
++        vpandn %ymm1, %ymm4, %ymm2
++        vpxor %ymm1, %ymm6, %ymm6
++        vpxor %ymm2, %ymm12, %ymm12
++        vpandn %ymm3, %ymm1, %ymm2
++        vmovdqa %ymm6, -64(%rdi)
++        vpxor %ymm8, %ymm14, %ymm6
++        vpxor 32(%rax), %ymm9, %ymm1
++        vpxor %ymm4, %ymm2, %ymm2
++        vpsrlq $17, %ymm6, %ymm4
++        vpsllq $47, %ymm6, %ymm6
++        vpor %ymm4, %ymm6, %ymm6
++        vpsrlq $39, %ymm1, %ymm4
++        vpsllq $25, %ymm1, %ymm1
++        vpxor %ymm7, %ymm10, %ymm3
++        vpor %ymm1, %ymm4, %ymm4
++        vpxor 0(%rax), %ymm11, %ymm7
++        vpandn %ymm4, %ymm6, %ymm1
++        vmovdqa %ymm2, -96(%rdi)
++        vpxor %ymm1, %ymm7, %ymm1
++        vmovdqa %ymm1, 64(%rdi)
++        vpxor %ymm1, %ymm2, %ymm2
++        vpsrlq $23, %ymm3, %ymm1
++        vpsllq $41, %ymm3, %ymm3
++        vpxor -32(%rax), %ymm0, %ymm14
++        vpor %ymm1, %ymm3, %ymm1
++        vpandn %ymm1, %ymm4, %ymm3
++        vpshufb 0(%rdx), %ymm14, %ymm14
++        vpxor %ymm6, %ymm3, %ymm3
++        vpandn %ymm6, %ymm7, %ymm6
++        vpxor 32(%rsi), %ymm12, %ymm12
++        vmovdqa %ymm3, 96(%rdi)
++        vpandn %ymm14, %ymm1, %ymm3
++        vpxor %ymm6, %ymm14, %ymm6
++        vpxor %ymm4, %ymm3, %ymm4
++        vpandn %ymm7, %ymm14, %ymm3
++        vmovdqa %ymm6, 32(%rdi)
++        vpxor %ymm6, %ymm12, %ymm7
++        vpxor %ymm0, %ymm15, %ymm6
++        vpxor 64(%rax), %ymm11, %ymm15
++        vpxor %ymm5, %ymm9, %ymm14
++        vpsrlq $28, %ymm6, %ymm5
++        vpsllq $36, %ymm6, %ymm6
++        vpxor %ymm1, %ymm3, %ymm3
++        vpxor 96(%rax), %ymm8, %ymm1
++        vpor %ymm5, %ymm6, %ymm6
++        vpsrlq $57, %ymm15, %ymm5
++        vpsllq $7, %ymm15, %ymm15
++        vmovdqa %ymm12, -128(%rdi)
++        vpxor -128(%rbp), %ymm10, %ymm12
++        vpor %ymm5, %ymm15, %ymm15
++        vpshufb 32(%rdx), %ymm1, %ymm5
++        vpsrlq $10, %ymm14, %ymm1
++        vpsllq $54, %ymm14, %ymm14
++        vpor %ymm1, %ymm14, %ymm1
++        vpsrlq $5, %ymm12, %ymm14
++        vpsllq $59, %ymm12, %ymm12
++        vpor %ymm12, %ymm14, %ymm12
++        vpandn %ymm5, %ymm15, %ymm14
++        vmovdqa %ymm3, -96(%rbx)
++        vpxor %ymm6, %ymm14, %ymm14
++        vmovdqa %ymm14, -32(%rcx)
++        vpxor %ymm3, %ymm14, %ymm14
++        vpandn %ymm1, %ymm5, %ymm3
++        vpxor %ymm3, %ymm15, %ymm3
++        vpxor %ymm3, %ymm7, %ymm7
++        vmovdqa %ymm3, 96(%rbx)
++        vpandn %ymm12, %ymm1, %ymm3
++        vpxor %ymm5, %ymm3, %ymm5
++        vpandn %ymm6, %ymm12, %ymm3
++        vpxor %ymm1, %ymm3, %ymm1
++        vmovdqa %ymm1, -96(%rcx)
++        vpandn %ymm15, %ymm6, %ymm1
++        vpxor 0(%rbp), %ymm11, %ymm6
++        vpxor %ymm1, %ymm12, %ymm12
++        vpxor %ymm13, %ymm8, %ymm1
++        vpsrlq $12, %ymm6, %ymm13
++        vpsllq $52, %ymm6, %ymm6
++        vpxor -96(%rbp), %ymm9, %ymm15
++        vpor %ymm6, %ymm13, %ymm13
++        vpsrlq $2, %ymm1, %ymm6
++        vpsllq $62, %ymm1, %ymm1
++        vpxor %ymm5, %ymm2, %ymm2
++        vmovdqa %ymm5, -128(%rcx)
++        vpxor -64(%rbp), %ymm10, %ymm5
++        vpor %ymm1, %ymm6, %ymm6
++        vpsrlq $19, %ymm15, %ymm1
++        vpsllq $45, %ymm15, %ymm15
++        vmovdqa %ymm4, -128(%rbx)
++        vpxor %ymm4, %ymm12, %ymm3
++        vpxor -32(%rbp), %ymm0, %ymm4
++        vpor %ymm1, %ymm15, %ymm1
++        vpsrlq $14, %ymm5, %ymm15
++        vpsllq $50, %ymm5, %ymm5
++        vpor %ymm5, %ymm15, %ymm5
++        vpsrlq $59, %ymm4, %ymm15
++        vpsllq $5, %ymm4, %ymm4
++        vpor %ymm4, %ymm15, %ymm4
++        vpandn %ymm1, %ymm6, %ymm15
++        vpxor %ymm13, %ymm15, %ymm15
++        vmovdqa %ymm15, 32(%rbx)
++        vpxor %ymm3, %ymm15, %ymm15
++        vpandn %ymm5, %ymm1, %ymm3
++        vpxor %ymm6, %ymm3, %ymm3
++        vmovdqa %ymm3, 64(%rbx)
++        vpxor %ymm3, %ymm14, %ymm3
++        vpandn %ymm4, %ymm5, %ymm14
++        vpxor %ymm1, %ymm14, %ymm14
++        vpandn %ymm13, %ymm4, %ymm1
++        vpxor %ymm1, %ymm5, %ymm5
++        vpxor %ymm5, %ymm2, %ymm1
++        vpandn %ymm6, %ymm13, %ymm2
++        vpxor 64(%rbp), %ymm10, %ymm10
++        vpxor %ymm4, %ymm2, %ymm4
++        vpxor 96(%rbp), %ymm0, %ymm0
++        vpxor -64(%rdi), %ymm4, %ymm13
++        vpxor -32(%rdi), %ymm15, %ymm2
++        vpxor 96(%rdi), %ymm13, %ymm15
++        vpxor -32(%r9), %ymm11, %ymm13
++        vpsrlq $22, %ymm10, %ymm11
++        vpsllq $42, %ymm10, %ymm10
++        vpxor 32(%r9), %ymm9, %ymm9
++        vpxor 0(%r9), %ymm8, %ymm6
++        vpsllq $35, %ymm0, %ymm8
++        vpor %ymm11, %ymm10, %ymm11
++        vpsrlq $29, %ymm0, %ymm10
++        vpsrlq $45, %ymm13, %ymm0
++        vpsllq $19, %ymm13, %ymm13
++        vpor %ymm10, %ymm8, %ymm8
++        vpsrlq $43, %ymm6, %ymm10
++        vpsllq $21, %ymm6, %ymm6
++        vpor %ymm0, %ymm13, %ymm0
++        vpsrlq $18, %ymm9, %ymm13
++        vpsllq $46, %ymm9, %ymm9
++        vpor %ymm6, %ymm10, %ymm6
++        vpor %ymm13, %ymm9, %ymm10
++        vpandn %ymm0, %ymm8, %ymm13
++        vpxor %ymm7, %ymm14, %ymm7
++        vpxor %ymm11, %ymm13, %ymm13
++        vpxor %ymm7, %ymm13, %ymm9
++        vpandn %ymm6, %ymm0, %ymm7
++        vpxor %ymm7, %ymm8, %ymm7
++        vpxor -96(%rcx), %ymm15, %ymm15
++        vpxor %ymm1, %ymm7, %ymm1
++        vmovdqa %ymm7, 32(%rcx)
++        vpandn %ymm10, %ymm6, %ymm7
++        vpxor %ymm0, %ymm7, %ymm7
++        vpxor %ymm7, %ymm15, %ymm0
++        vpandn %ymm11, %ymm10, %ymm15
++        vpandn %ymm8, %ymm11, %ymm11
++        vpxor %ymm6, %ymm15, %ymm15
++        vpxor 0(%rdi), %ymm3, %ymm3
++        vpxor %ymm10, %ymm11, %ymm6
++        vpxor %ymm2, %ymm15, %ymm2
++        vpxor %ymm6, %ymm3, %ymm8
++        vpaddq %ymm2, %ymm2, %ymm10
++        vpsrlq $63, %ymm2, %ymm3
++        vpsrlq $63, %ymm9, %ymm11
++        vpor %ymm3, %ymm10, %ymm3
++        vpxor %ymm1, %ymm3, %ymm10
++        vpaddq %ymm9, %ymm9, %ymm3
++        vpor %ymm3, %ymm11, %ymm3
++        vpxor %ymm2, %ymm3, %ymm11
++        vpsrlq $63, %ymm0, %ymm3
++        vpaddq %ymm0, %ymm0, %ymm2
++        vpor %ymm3, %ymm2, %ymm3
++        vpsrlq $63, %ymm8, %ymm2
++        vpxor %ymm3, %ymm9, %ymm9
++        vpaddq %ymm8, %ymm8, %ymm3
++        vpor %ymm2, %ymm3, %ymm2
++        vpxor %ymm0, %ymm2, %ymm0
++        vpsrlq $63, %ymm1, %ymm2
++        vpaddq %ymm1, %ymm1, %ymm1
++        vpor %ymm1, %ymm2, %ymm1
++        vpxor %ymm1, %ymm8, %ymm8
++        addq $64, %rsi
++Lslh_first:
++        /* Bank A to B, rho offsets increased by 36. */
++        vpxor %ymm0, %ymm12, %ymm1
++        vpxor %ymm6, %ymm11, %ymm3
++        vpxor %ymm4, %ymm10, %ymm6
++        vpsrlq $7, %ymm1, %ymm4
++        vpsllq $57, %ymm1, %ymm1
++        vpxor -128(%rdi), %ymm8, %ymm2
++        vpor %ymm1, %ymm4, %ymm1
++        vpsrlq $14, %ymm3, %ymm4
++        vpsllq $50, %ymm3, %ymm3
++        vpor %ymm4, %ymm3, %ymm3
++        vpsrlq $28, %ymm2, %ymm4
++        vpsllq $36, %ymm2, %ymm2
++        vpor %ymm4, %ymm2, %ymm2
++        vpxor 64(%rdi), %ymm9, %ymm12
++        vpandn %ymm2, %ymm3, %ymm4
++        vpxor %ymm1, %ymm4, %ymm4
++        vmovdqa %ymm4, -32(%rax)
++        vpshufb 32(%rdx), %ymm12, %ymm4
++        vpandn %ymm4, %ymm2, %ymm12
++        vpxor %ymm3, %ymm12, %ymm12
++        vmovdqa %ymm12, 64(%rax)
++        vpsrlq $49, %ymm6, %ymm12
++        vpsllq $15, %ymm6, %ymm6
++        vpor %ymm6, %ymm12, %ymm6
++        vpandn %ymm6, %ymm4, %ymm12
++        vpxor %ymm2, %ymm12, %ymm2
++        vpxor 0(%rsi), %ymm2, %ymm12
++        vpandn %ymm1, %ymm6, %ymm2
++        vpandn %ymm3, %ymm1, %ymm1
++        vpxor %ymm4, %ymm2, %ymm2
++        vpxor -96(%rbx), %ymm11, %ymm4
++        vpxor %ymm1, %ymm6, %ymm3
++        vpxor %ymm8, %ymm14, %ymm1
++        vpxor %ymm7, %ymm10, %ymm6
++        vpxor -128(%rcx), %ymm9, %ymm7
++        vmovdqa %ymm3, 64(%rbp)
++        vpshufb 96(%rdx), %ymm4, %ymm3
++        vpsrlq $25, %ymm1, %ymm4
++        vpsllq $39, %ymm1, %ymm1
++        vpor %ymm1, %ymm4, %ymm1
++        vpsrlq $47, %ymm7, %ymm4
++        vpsllq $17, %ymm7, %ymm7
++        vpor %ymm4, %ymm7, %ymm7
++        vpandn %ymm7, %ymm1, %ymm4
++        vmovdqa %ymm2, -96(%rbp)
++        vpxor %ymm4, %ymm3, %ymm4
++        vmovdqa %ymm4, -96(%rax)
++        vpxor %ymm4, %ymm2, %ymm4
++        vpsrlq $31, %ymm6, %ymm2
++        vpsllq $33, %ymm6, %ymm6
++        vpor %ymm2, %ymm6, %ymm2
++        vpxor -32(%rdi), %ymm0, %ymm6
++        vpandn %ymm2, %ymm7, %ymm14
++        vpxor %ymm1, %ymm14, %ymm14
++        vmovdqa %ymm14, -64(%rbp)
++        vpandn %ymm6, %ymm2, %ymm14
++        vpxor %ymm7, %ymm14, %ymm14
++        vpandn %ymm3, %ymm6, %ymm7
++        vpandn %ymm1, %ymm3, %ymm3
++        vmovdqa %ymm12, -128(%rax)
++        vpxor %ymm6, %ymm3, %ymm1
++        vpxor %ymm0, %ymm15, %ymm3
++        vmovdqa %ymm1, 96(%rax)
++        vpxor %ymm1, %ymm12, %ymm6
++        vpxor 0(%rdi), %ymm11, %ymm1
++        vpsrlq $36, %ymm3, %ymm12
++        vpsllq $28, %ymm3, %ymm3
++        vpxor %ymm5, %ymm9, %ymm15
++        vpor %ymm3, %ymm12, %ymm12
++        vpsrlq $1, %ymm1, %ymm3
++        vpsllq $63, %ymm1, %ymm1
++        vpxor %ymm2, %ymm7, %ymm2
++        vpxor 32(%rdi), %ymm8, %ymm7
++        vpxor -96(%rcx), %ymm10, %ymm5
++        vpor %ymm1, %ymm3, %ymm3
++        vpsrlq $18, %ymm15, %ymm1
++        vpsllq $46, %ymm15, %ymm15
++        vpshufb 0(%rdx), %ymm7, %ymm7
++        vpor %ymm1, %ymm15, %ymm1
++        vpsrlq $13, %ymm5, %ymm15
++        vpsllq $51, %ymm5, %ymm5
++        vpor %ymm5, %ymm15, %ymm5
++        vpandn %ymm7, %ymm3, %ymm15
++        vmovdqa %ymm2, 0(%rax)
++        vpxor %ymm12, %ymm15, %ymm15
++        vmovdqa %ymm15, 0(%rbp)
++        vpxor %ymm2, %ymm15, %ymm15
++        vpandn %ymm1, %ymm7, %ymm2
++        vpxor %ymm2, %ymm3, %ymm2
++        vmovdqa %ymm2, 0(%r9)
++        vpxor %ymm2, %ymm6, %ymm2
++        vpandn %ymm5, %ymm1, %ymm6
++        vpxor %ymm7, %ymm6, %ymm6
++        vpandn %ymm12, %ymm5, %ymm7
++        vpxor %ymm1, %ymm7, %ymm7
++        vpandn %ymm3, %ymm12, %ymm1
++        vmovdqa %ymm14, 96(%rbp)
++        vpxor %ymm1, %ymm5, %ymm12
++        vpxor %ymm12, %ymm14, %ymm3
++        vpxor %ymm13, %ymm8, %ymm14
++        vpxor -32(%rcx), %ymm11, %ymm13
++        vpxor -96(%rdi), %ymm9, %ymm5
++        vpsrlq $20, %ymm13, %ymm1
++        vpsllq $44, %ymm13, %ymm13
++        vmovdqa %ymm7, -128(%rbp)
++        vpor %ymm1, %ymm13, %ymm13
++        vpsrlq $10, %ymm14, %ymm1
++        vpsllq $54, %ymm14, %ymm14
++        vpxor 96(%rdi), %ymm10, %ymm7
++        vpor %ymm1, %ymm14, %ymm1
++        vpsrlq $27, %ymm5, %ymm14
++        vpsllq $37, %ymm5, %ymm5
++        vmovdqa %ymm6, 32(%rax)
++        vpxor %ymm6, %ymm4, %ymm6
++        vpxor 32(%rbx), %ymm0, %ymm4
++        vpor %ymm5, %ymm14, %ymm5
++        vpsrlq $22, %ymm7, %ymm14
++        vpsllq $42, %ymm7, %ymm7
++        vpor %ymm7, %ymm14, %ymm7
++        vpsrlq $3, %ymm4, %ymm14
++        vpsllq $61, %ymm4, %ymm4
++        vpor %ymm4, %ymm14, %ymm4
++        vpandn %ymm5, %ymm1, %ymm14
++        vpxor %ymm13, %ymm14, %ymm14
++        vmovdqa %ymm14, -32(%rbp)
++        vpxor %ymm3, %ymm14, %ymm3
++        vpandn %ymm7, %ymm5, %ymm14
++        vpxor %ymm1, %ymm14, %ymm14
++        vpxor -64(%rdi), %ymm10, %ymm10
++        vmovdqa %ymm14, -32(%r9)
++        vpxor %ymm14, %ymm15, %ymm15
++        vpandn %ymm4, %ymm7, %ymm14
++        vpxor -128(%rbx), %ymm0, %ymm0
++        vpxor %ymm5, %ymm14, %ymm14
++        vpandn %ymm13, %ymm4, %ymm5
++        vpandn %ymm1, %ymm13, %ymm13
++        vpxor 64(%rax), %ymm15, %ymm1
++        vpxor 64(%rbx), %ymm11, %ymm15
++        vpxor 96(%rbx), %ymm8, %ymm11
++        vpsllq $34, %ymm10, %ymm8
++        vpxor %ymm4, %ymm13, %ymm4
++        vpxor 32(%rcx), %ymm9, %ymm13
++        vpsrlq $30, %ymm10, %ymm9
++        vpor %ymm9, %ymm8, %ymm10
++        vpsrlq $37, %ymm0, %ymm8
++        vpsllq $27, %ymm0, %ymm0
++        vpor %ymm0, %ymm8, %ymm9
++        vpsllq $11, %ymm15, %ymm8
++        vpsrlq $53, %ymm15, %ymm0
++        vpor %ymm0, %ymm8, %ymm15
++        vpsrlq $51, %ymm11, %ymm8
++        vpsllq $13, %ymm11, %ymm0
++        vpxor %ymm7, %ymm5, %ymm5
++        vpor %ymm0, %ymm8, %ymm0
++        vpsrlq $26, %ymm13, %ymm8
++        vpsllq $38, %ymm13, %ymm13
++        vpxor %ymm5, %ymm6, %ymm7
++        vpor %ymm8, %ymm13, %ymm11
++        vpandn %ymm0, %ymm15, %ymm8
++        vpxor %ymm9, %ymm8, %ymm8
++        vpandn %ymm15, %ymm9, %ymm13
++        vmovdqa %ymm8, 32(%r9)
++        vpxor %ymm7, %ymm8, %ymm8
++        vpandn %ymm11, %ymm0, %ymm7
++        vpxor -32(%rax), %ymm3, %ymm6
++        vpxor %ymm7, %ymm15, %ymm7
++        vpandn %ymm10, %ymm11, %ymm15
++        vpxor %ymm0, %ymm15, %ymm15
++        vpxor 64(%rbp), %ymm4, %ymm3
++        vpxor %ymm6, %ymm15, %ymm0
++        vpxor %ymm2, %ymm14, %ymm2
++        vpxor %ymm10, %ymm13, %ymm13
++        vpandn %ymm9, %ymm10, %ymm6
++        vpaddq %ymm0, %ymm0, %ymm10
++        vpsrlq $63, %ymm0, %ymm9
++        vpxor -64(%rbp), %ymm3, %ymm3
++        vpxor %ymm2, %ymm13, %ymm2
++        vpxor %ymm6, %ymm11, %ymm6
++        vpor %ymm9, %ymm10, %ymm11
++        vpxor -128(%rbp), %ymm3, %ymm3
++        vpaddq %ymm2, %ymm2, %ymm9
++        vpxor %ymm8, %ymm11, %ymm10
++        vpsrlq $63, %ymm2, %ymm11
++        vpxor %ymm7, %ymm3, %ymm3
++        vpor %ymm11, %ymm9, %ymm11
++        vpsrlq $63, %ymm3, %ymm9
++        vpxor %ymm0, %ymm11, %ymm11
++        vpaddq %ymm3, %ymm3, %ymm0
++        vpxor %ymm1, %ymm6, %ymm1
++        vpor %ymm0, %ymm9, %ymm9
++        vpaddq %ymm1, %ymm1, %ymm0
++        vpxor %ymm2, %ymm9, %ymm9
++        vpsrlq $63, %ymm1, %ymm2
++        vpor %ymm0, %ymm2, %ymm0
++        vpsrlq $63, %ymm8, %ymm2
++        vpxor %ymm0, %ymm3, %ymm0
++        vpaddq %ymm8, %ymm8, %ymm3
++        vpor %ymm2, %ymm3, %ymm2
++        vpxor %ymm1, %ymm2, %ymm8
++        cmpq %r10, %rsi
++        jne Lslh_second
++
++        /* Round 24. Only chi outputs 0 and 1 are squeezed, so the
++         * final row needs B[0..3]. The preceding theta used all 25
++         * words. The rotation offset is now zero. */
++        vpxor %ymm4, %ymm10, %ymm4
++        vpxor %ymm0, %ymm12, %ymm1
++        vpxor -128(%rax), %ymm8, %ymm12
++        vpxor -96(%rax), %ymm9, %ymm13
++        vpsrlq $20, %ymm12, %ymm2
++        vpsllq $44, %ymm12, %ymm12
++        vpor %ymm2, %ymm12, %ymm12
++        vpshufb 64(%rdx), %ymm13, %ymm13
++        vpsrlq $41, %ymm4, %ymm2
++        vpsllq $23, %ymm4, %ymm4
++        vpor %ymm2, %ymm4, %ymm4
++        vpsrlq $63, %ymm1, %ymm2
++        vpaddq %ymm1, %ymm1, %ymm1
++        vpor %ymm2, %ymm1, %ymm1
++        vpandn %ymm4, %ymm13, %ymm2
++        vpxor %ymm2, %ymm12, %ymm2
++        vpxor 32(%rsi), %ymm2, %ymm2
++        vmovdqa %ymm2, 192(%r8)
++        vpandn %ymm1, %ymm4, %ymm3
++        vpxor %ymm3, %ymm13, %ymm3
++        vmovdqa %ymm3, 224(%r8)
++        vzeroupper
++        movq %r11, %rsp
++        .cfi_def_cfa_register %rsp
++        popq %rbp
++        .cfi_adjust_cfa_offset -8
++        .cfi_restore %rbp
++        popq %rbx
++        .cfi_adjust_cfa_offset -8
++        .cfi_restore %rbx
++        retq
++        .cfi_endproc
++
++#if defined(__ELF__)
++.size SLH_SYM(slh_fh4), .-SLH_SYM(slh_fh4)
++.section .note.GNU-stack,"",%progbits
++#endif
