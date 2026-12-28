@@ -1,0 +1,36 @@
+// status: the results file set beside the chain. It only reads, but demo.ts
+// makes the entry's key before any step, this one too, if there is none.
+
+import { load, resultsFile } from '../results.ts';
+import { rewardAddress } from '../wallet.ts';
+import { type BoolEnv } from './bool.ts';
+import { findCollateral, findRef, refText } from './common.ts';
+
+export async function status(env: BoolEnv): Promise<void> {
+  const { slot } = await env.chain.tip();
+  const r = load(env.entry);
+  env.log(`results: ${resultsFile(env.entry)}`);
+  env.log(`preview tip slot ${slot}; operator ${env.operator}`);
+  const utxos = await env.chain.utxosAt(env.operator);
+  const total = utxos.reduce((a, u) => a + u.out.value.lovelace, 0n);
+  const collateral = findCollateral(utxos);
+  env.log(`operator: ${utxos.length} outputs, ${total} lovelace; collateral ${collateral ? refText(collateral) : 'none (run setup)'}`);
+  for (const b of [env.scripts.vault, env.scripts.accountVerify, env.scripts.accountSpend]) {
+    const ref = findRef(utxos, b);
+    env.log(`  ${b.name}: reference script ${ref ? refText(ref) : 'not on chain'}`);
+  }
+  for (const b of [...(env.scripts.alwaysTrue ? [env.scripts.alwaysTrue] : []), env.scripts.accountVerify]) {
+    const stake = rewardAddress(b.hash);
+    env.log(`  ${b.name}: stake credential ${(await env.chain.isRegistered(stake)) ? 'registered' : 'not registered'} (${stake})`);
+  }
+  if (r.steps.length === 0) env.log('no transactions recorded');
+  for (const s of r.steps) {
+    let where = s.status === 'confirmed' ? `confirmed at slot ${s.slot}` : 'pending';
+    if (s.status === 'pending') {
+      const onChain = await env.chain.txOnChain(s.txHash);
+      where += onChain ? `, on chain at slot ${onChain.slot} (the next step records it)` : `, not on chain (valid until slot ${s.validToSlot})`;
+    }
+    env.log(`${s.step}: ${where}; fee ${s.fee}; ${s.bytes} bytes; ${s.explorer}`);
+  }
+  for (const f of r.refusals) env.log(`refused ${f.contract}/${f.case}: local ${f.local}; ${f.ogmios.slice(0, 100)}`);
+}

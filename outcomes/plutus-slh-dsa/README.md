@@ -453,7 +453,7 @@ ones (they stay the operator's). And a new SLH-DSA key gives a new
 | --- | --- |
 | [`verifier/`](verifier/) | the record's program, where it came from, and a check that it is unchanged |
 | [`contracts/`](contracts/) | the build script, and the built scripts with their hashes (the wrappers' UPLC text is in [`../lib/contracts/`](../lib/contracts/)) |
-| [`demo.ts`](demo.ts), [`src/steps/`](src/steps/) | the demo and its steps |
+| [`demo.ts`](demo.ts), [`src/steps/`](src/steps/) | the demo and what its steps run with; the steps are in [`../lib/src/steps/`](../lib/src/steps/) |
 | [`src/`](src/) | SLH-DSA signing, the entry's description for the library, headroom and this report |
 | [`../lib/`](../lib/) | shared with the other entries: the transaction model, script context, settling, chain access (Koios), results, and their tests |
 | [`results/`](results/) | `headroom.json`, the headroom study; `preview.json`, written by the run on preview: transactions, units, fees, refusals, scripts, the public key, the judge's numbers |

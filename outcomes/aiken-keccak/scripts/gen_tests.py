@@ -6,7 +6,8 @@ against the Plutus builtins sha3_256 and keccak_256 run inside Aiken.
 import hashlib
 import pathlib
 
-from model import permute_state
+from model import permute_state, sponge
+from nist import VECTORS
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "lib" / "keccak_test.ak"
 
@@ -58,7 +59,7 @@ def gen():
         f"  keccak_f1600(keccak_f1600(builtin.replicate_byte(200, 0))) == {h(twice)}",
         "}", "",
         "test keccak_f1600_short_state() fail {",
-        "  keccak_f1600(builtin.replicate_byte(199, 0)) == #\"\"",
+        "  keccak_f1600(builtin.replicate_byte(199, 0)) != #\"\"",
         "}", "",
     ]
     for n in LENGTHS:
@@ -107,6 +108,47 @@ def gen():
         "  }",
         "}", "",
     ]
+    # NIST's own vectors
+    for i, (alg, file, bits, m, out) in enumerate(VECTORS):
+        m, out = bytes.fromhex(m), bytes.fromhex(out)
+        assert len(m) == bits // 8
+        n = f", {len(out)}" if alg.startswith("shake") else ""
+        lines += [f"/// {file}, message of {bits} bits.",
+                  f"test nist_{i}_{alg}() {{", f"  {alg}({h(m)}{n}) == {h(out)}", "}", ""]
+    # the parameters: the outermost good values, and each bad one refused. (A `fail` test also
+    # passes on False, so each of these is True if the call returns.)
+    for name, m, rate, domain, n in [
+        ("rate_1", msg(2), 1, 0x1F, 3),
+        ("rate_199", msg(200), 199, 0x1F, 200),
+        ("domain_1", msg(135), 136, 0x01, 32),
+        ("domain_127", msg(135), 136, 0x7F, 32),
+        ("length_0", msg(3), 136, 0x1F, 0),
+    ]:
+        lines += [f"test sponge_{name}() {{",
+                  f"  sponge({h(m)}, {rate}, {domain}, {n}) == {h(sponge(m, rate, domain, n))}", "}", ""]
+    # a message one byte short of the block takes `pad`'s other branch: the domain byte and the
+    # last padding bit share a byte
+    for name, mlen, rate, domain, n in [
+        ("rate_negative", 3, -1, 0x1F, 32),
+        ("rate_0", 3, 0, 0x1F, 32),
+        ("rate_200", 3, 200, 0x1F, 32),
+        ("rate_201", 3, 201, 0x1F, 32),
+        ("domain_negative", 3, 136, -1, 32),
+        ("domain_negative_one_byte_left", 135, 136, -1, 32),
+        ("domain_0", 3, 136, 0, 32),
+        ("domain_0_one_byte_left", 135, 136, 0, 32),
+        ("domain_128", 3, 136, 128, 32),
+        ("domain_128_one_byte_left", 135, 136, 128, 32),
+        ("length_negative", 3, 136, 0x1F, -1),
+    ]:
+        lines += [f"test sponge_{name}() fail {{",
+                  f"  builtin.length_of_bytearray(sponge({h(msg(mlen))}, {rate}, {domain}, {n})) >= 0", "}", ""]
+    for alg in ("shake128", "shake256"):
+        lines += [f"test {alg}_length_negative() fail {{",
+                  f"  builtin.length_of_bytearray({alg}({h(msg(3))}, -1)) >= 0", "}", "",
+                  f"test {alg}_squeeze_negative() fail {{",
+                  f"  let (_, out) = squeeze({alg}_absorb({h(msg(3))}), -1)",
+                  "  builtin.length_of_bytearray(out) >= 0", "}", ""]
     # against the builtins: every message length from 0 to 400, inside Aiken
     lines += [
         "/// sha3_256 and Keccak-256 against the Plutus builtins on msg(n) for n in [from, to).",

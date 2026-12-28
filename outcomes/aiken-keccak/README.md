@@ -14,8 +14,8 @@ other SHA-3 widths, cSHAKE, KMAC, TurboSHAKE and other sponges.
 | | Challenge baseline (list of lanes) | `keccak` | `keccak/parallel` |
 | --- | ---: | ---: | ---: |
 | One Keccak-f[1600] permutation | 289,911 lovelace | 100,949 (2.87× cheaper) | 5,592 per state at width 32 (51.8×) |
-| ML-DSA-44 ExpandA, 16 × SHAKE128 (34 B → 840 B) | 24,471,857 (17.7 transactions' memory) | 8,078,905 (5.8 tx) | 871,442 at x16 (28.1×; 58% of one tx) |
-| SLH-DSA-SHAKE-128 F, 32 × SHAKE256 (48 B → 16 B) | 10,036,227 | 3,263,353 | 312,136 at x32 (32.2×) |
+| ML-DSA-44 ExpandA, 16 × SHAKE128 (34 B → 840 B) | 24,471,857 (17.7 transactions' memory) | 8,078,905 (5.8 tx) | 871,503 at x16 (28.1×; 58% of one tx) |
+| SLH-DSA-SHAKE-128 F, 32 × SHAKE256 (48 B → 16 B) | 10,036,227 | 3,263,353 | 312,197 at x32 (32.2×) |
 
 Every figure is an exact execution cost from the Plutus V3 cost model at mainnet prices
 (`mem × 0.0577 + cpu × 0.0000721` lovelace). All the numbers, with memory and cpu, are in
@@ -30,8 +30,8 @@ Nothing here is audited. The code is tested against Python's hashlib and the Plu
 | --- | --- |
 | `lib/keccak.ak` | The library, one state at a time: `keccak_f1600`, `sha3_224/256/384/512`, `shake128`, `shake256`, `sponge`, and an incremental XOF (`shake128_absorb`, `shake256_absorb`, `squeeze`). |
 | `lib/keccak/parallel.ak` | The same on up to w inputs at once, for w = 2, 4, 8, 16, 32: `keccak_f1600_xW`, `sponge_xW`, `shake128_xW`, `shake256_xW`. |
-| `lib/keccak_test.ak`, `lib/keccak/parallel_test.ak` | 112 tests (`aiken check`). |
-| `scripts/` | The generators of the four `.ak` files, a plain Python model of Keccak (`model.py`, checked against hashlib by `check_model.py`) and the model of the transposition the parallel module uses (`transpose.py`, which checks itself). |
+| `lib/keccak_test.ak`, `lib/keccak/parallel_test.ak` | 300 tests (`aiken check`). |
+| `scripts/` | The generators of the four `.ak` files, a plain Python model of Keccak (`model.py`, checked against hashlib by `check_model.py`), NIST's test vectors (`nist.py`) and the model of the transposition the parallel module uses (`transpose.py`, which checks itself). |
 | `bench/` | The benchmark: the challenge baseline's `keccak.ak`, unchanged, as `bench/lib/baseline_keccak.ak`, and `run.py`. |
 | `results/` | The benchmark results. |
 
@@ -189,12 +189,20 @@ let streams = parallel.shake128_x16(seeds, 840)
 let digest = keccak.sponge(msg, 136, 0x01, 32)
 ```
 
-Limits: `sponge` and `sponge_xW` take a rate of 1 to 199 bytes and a domain byte below 0x80;
-the parallel functions take 1 to w inputs of one length, and fail on more, none, or inputs of
-different lengths; `keccak_f1600` and `keccak_f1600_xW` take 200-byte states and fail on any
-other length. A width only pays if it is mostly full: its constants cost 10,000 to 20,000
+Limits: `sponge` and `sponge_xW` take a rate of 1 to 199 bytes and a domain byte of 0x01 to
+0x7f, and fail on any other: a rate of 200 leaves the sponge no secret capacity, and a domain
+byte outside that range runs into the padding. Every function that takes an output length
+fails on a negative one. The parallel functions take 1 to w inputs of one length, and fail on
+more, none, or inputs of different lengths; `keccak_f1600` and `keccak_f1600_xW` take 200-byte
+states and fail on any other length. A width only pays if it is mostly full: its constants cost 10,000 to 20,000
 lovelace per call, and a call costs about as much as w permutations' worth of its width, so
 pick the smallest width that holds your inputs.
+
+The checks run once per call, not once per block. They cost 244 lovelace in `sponge` (0.24% of
+a one-block hash), about 100 in `squeeze`, and 61 to 92 in each `shake128_xW` and `shake256_xW`,
+and 35 to 37 bytes of script in the parallel functions. `sha3_224` to `sha3_512`, `shake128` and
+`shake256` cost what they did without them: their rate and domain are fixed, and
+`integer_to_bytearray` already refuses a negative length.
 
 ## Checking it
 
@@ -207,13 +215,15 @@ python3 -B scripts/transpose.py
 python3 -B bench/run.py
 ```
 
-- `aiken check` runs 112 tests. `keccak` is checked against hashlib on 33 message lengths
+- `aiken check` runs 300 tests. `keccak` is checked against hashlib on 33 message lengths
   (every rate boundary ±1, up to 1,000 bytes) for all six functions, on 12 output lengths
   across block boundaries, and on an XOF read in uneven pieces. `sha3_256` and Keccak-256
   (via `sponge`) are checked against the Plutus builtins on every message length from 0 to
   399. Every width of `keccak/parallel` is checked against hashlib with different inputs per
   state, with fewer inputs than its width, with outputs of several blocks, through the
-  generic sponge (SHA3-512, Keccak-256) and on each way it should fail.
+  generic sponge (SHA3-512, Keccak-256) and on each way it should fail. Both modules are
+  checked against 28 of NIST's own SHA-3 and SHAKE vectors, on the outermost rates, domain
+  bytes and lengths they take, and on refusing the ones just outside.
 - `check_model.py` checks the Python model against hashlib, and `transpose.py` checks the
   transposition's swaps bit by bit against a direct construction, both ways, for every
   width, and the slice form of each whole-byte swap against the shift form.

@@ -1,0 +1,16 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: an intrinsics header in the portable part (only src/x86_64/ may include immintrin.h)
+
+diff --git a/src/pqverify.c b/src/pqverify.c
+index bfd2004..8915f52 100644
+--- a/src/pqverify.c
++++ b/src/pqverify.c
+@@ -5,6 +5,7 @@
+  * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
+  */
+ #include "pqverify.h"
++#include <immintrin.h>
+ 
+ #include "slhdsa/sha256_c.h"
+ #include "slhdsa/sha2.h"

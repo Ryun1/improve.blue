@@ -8,7 +8,7 @@ import { LIB_ROOT, REPO_ROOT } from '../../lib/src/entry.ts';
 import { BEGIN, END, FEE_FIXED, FEE_PER_BYTE, execFee, feeParts, replaceBlock, tada } from '../../lib/src/report.ts';
 import { parseResults, renderResultsFile, type Results } from '../../lib/src/results.ts';
 import { ENTRY } from '../src/entry.ts';
-import { loadInputs, readChallengeRecord, renderResults, type ChallengeRecord } from '../src/report.ts';
+import { RAN, loadInputs, readChallengeRecord, renderResults, type ChallengeRecord } from '../src/report.ts';
 
 const O_ROOT = ENTRY.root;
 
@@ -88,6 +88,19 @@ test('a second run changes nothing, and the committed README is current', () => 
   assert.equal(replaceBlock(readme, renderResults(r, h, rec)), readme, 'README.md is stale: run node src/report.ts');
 });
 
+test('the report reads the record this demo ran, that of verifier/PROVENANCE.md, whatever is promoted later', () => {
+  const provenance = readFileSync(join(O_ROOT, 'verifier/PROVENANCE.md'), 'utf8');
+  assert.ok(provenance.includes(`| Submission | \`${RAN}\` |`));
+  const rows = readFileSync(join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/results.jsonl'), 'utf8');
+  const ran = readChallengeRecord();
+  assert.equal(ran.submission, RAN);
+  const later = join(scratch, 'results.jsonl');
+  const promoted = rows.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)).findLast((x) => x.status === 'promoted');
+  writeFileSync(later, `${rows.trimEnd()}\n${JSON.stringify({ ...promoted, submission: 'a-later-record', builds_on: promoted.submission, value: 999 })}\n`);
+  assert.deepEqual(readChallengeRecord(later), ran);
+  assert.throws(() => readChallengeRecord(later, 'nobody'), /no promoted line for nobody/);
+});
+
 test('a pending step fails the render, and so do missing or doubled markers', () => {
   const pending = structuredClone(fixture);
   pending.steps[0].status = 'pending';
@@ -121,9 +134,9 @@ test('the fee of every recorded transaction is exactly execution, size and its r
 test('the committed results file keeps its key under "mldsa", and reads and writes back byte for byte', () => {
   const file = join(O_ROOT, 'results/preview.json');
   const text = readFileSync(file, 'utf8');
-  const r = parseResults(text, file);
+  const r = parseResults(text, file, ENTRY.keyField);
   assert.equal(r.key?.pk, JSON.parse(text).mldsa.pk);
-  assert.equal(renderResultsFile(r), text);
+  assert.equal(renderResultsFile(r, ENTRY.keyField), text);
 });
 
 // --- The prose: each headline number it quotes is checked against the evidence. ---
@@ -169,7 +182,7 @@ test('the headline numbers in the prose match the results files and the challeng
     [`**\`pq-mint\`** (${r.scripts.find((s) => s.name === 'pq-mint')!.bytes} bytes)`, true],
     [`${(r.key!.pk.length / 2).toLocaleString("en")}-byte public key`, true],
     // The challenge, from its results.jsonl and SCORING.md.
-    [`record is [\`${rec.submission}\`](https://github.com/Ryun1/improve.blue/pull/${rec.pr})`, true],
+    [`As of 13 December 2026, the record was [\`${rec.submission}\`](https://github.com/Ryun1/improve.blue/pull/${rec.pr})`, true],
     [`by ${rec.by}, which builds on [\`${rec.buildsOn}\`](https://github.com/Ryun1/improve.blue/pull/116)`, true],
     [`of ${rec.value.toFixed(2)}; its two scoring runs measured ${rec.runs.map((x) => x.feeRatio.toFixed(2)).join(' and ')}`, rec.runs.length === 2],
     [`about ${(114_225_659 / rec.value / 1e6).toFixed(2)} ₳`, true],
@@ -188,7 +201,7 @@ test('the challenge facts in the prose match the challenge files', () => {
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l))
-    .filter((x) => x.by !== 'baseline');
+    .filter((x) => x.by !== 'baseline' && x.at.slice(0, 10) <= '2026-12-13'); // the README's "as of": later rows change nothing it says
   const subs = new Set(rows.map((x) => x.submission));
   const people = new Set(rows.map((x) => x.by));
   const days = rows.map((x) => x.at.slice(0, 10)).sort();
@@ -196,6 +209,8 @@ test('the challenge facts in the prose match the challenge files', () => {
   assert.equal(days.at(-1), '2026-12-13');
   assert.ok(flat.includes(`Between 10 and 13 December 2026, ${people.size} people sent ${subs.size} submissions`));
   const rec = readChallengeRecord();
+  assert.equal(rows.filter((x) => x.status === 'promoted').at(-1).submission, rec.submission);
+  assert.ok(flat.includes(`"The record" below is \`${RAN}\`.`));
   assert.equal(rec.pr, 122);
   assert.ok(rows.some((x) => x.submission === rec.buildsOn && x.pr === 116 && x.by === 'colll78'));
   assert.ok(rows.filter((x) => x.submission === rec.submission).every((x) => x.runs.every((run: any) => run.metrics.fits_tx === false)));

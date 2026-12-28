@@ -7,19 +7,22 @@
 # SCORE_RESULT DIFFERENTIAL_RESULT (the jobs' results; logged only).
 # Working directory: a full checkout of main whose origin can push (the deploy key).
 #
-# A missing claim is recorded as infra_failed. For a promotion, the Haskell differential
-# decides first:
-# - ran and agreed: the claims are recorded as they are;
-# - ran and did not agree ("ran": true, "ok" not true): every valid claim becomes infra_failed
-#   with no value, so a landed program is never promoted (or its value recorded) unless the
-#   Haskell evaluator agreed with ours; such entries count towards cb pending's strikes, since
-#   a disagreement needs a person;
-# - could not run (no differential.json, or "ran" not true: the executable could not be
-#   fetched, say): NOTHING is recorded and the job fails, so the patch stays pending; Accept's
+# A missing claim is recorded as infra_failed. For a promotion, the Haskell differential's
+# "outcome" (differential.sh) decides first:
+# - agreed: the claims are recorded as they are;
+# - disagreed, judge_failed or not_compared: every valid claim becomes infra_failed with no
+#   value (a rejected one stays rejected), so a landed program is never promoted (or its value
+#   recorded) unless the Haskell evaluator agreed with ours. The program is the likely cause, and
+#   such entries count towards cb pending's strikes: the third leaves the id for the maintainer
+#   and lets the queue behind it move. The reason is in the claims and in this job's log
+#   (cb record's own entry gives a fixed reason for infra_failed);
+# - not_run, or no differential.json, or no outcome this script knows (the executable could not
+#   be fetched, say): NOTHING is recorded and the job fails, so the patch stays pending; Accept's
 #   next job does not dispatch after a failed record, and the daily run or the next landing
 #   tries again. An outage must not give an honest patch strikes.
-# The one exception is the macOS rehearsal (CB_REHEARSAL=1 on Darwin, "ran": false), where the
-# Haskell executable cannot run: it passes.
+# Two exceptions pass without a run: a challenge with no judge/differential/ ("not_applicable"),
+# and the macOS rehearsal (CB_REHEARSAL=1 on Darwin, "ran": false), where the Haskell executable
+# cannot run.
 # A rejected promotion's patch is deleted in the same commit as its verdict.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -68,13 +71,20 @@ done
 if [ "$STAGE" = promotion ]; then
   f=${DIFFERENTIAL:-}
   pass=false
-  ran=false
+  failed='' # what the differential found against the program, in words
   passed_as='ran and agreed'
   detail='the differential job left no differential.json'
   if [ -n "$f" ] && regular "$f" && jq -e 'type == "object"' "$f" >/dev/null 2>&1; then
     detail=$(jq -r '.detail // "no detail" | tostring' "$f")
-    [ "$(jq -r '.ran == true' "$f")" = true ] && ran=true
-    if [ "$(jq -r '.ran == true and .ok == true' "$f")" = true ]; then
+    outcome=$(jq -r '.outcome // "" | tostring' "$f")
+    case $outcome in
+      disagreed) failed='the evaluators disagree' ;;
+      judge_failed) failed='the judge failed on this program' ;;
+      not_compared) failed='not compared' ;;
+    esac
+    if [ -n "$failed" ]; then
+      :
+    elif [ "$outcome" = agreed ] && [ "$(jq -r '.ran == true and .ok == true' "$f")" = true ]; then
       pass=true
     elif [ "$(jq -r '.not_applicable == true' "$f")" = true ] &&
       [ ! -d "challenges/$SLUG/judge/differential" ]; then
@@ -90,17 +100,18 @@ if [ "$STAGE" = promotion ]; then
   fi
   if $pass; then
     note "differential: $passed_as"
-  elif ! $ran; then
+  elif [ -z "$failed" ]; then
     # The detail is the differential's own text: cut, one line, after fixed words.
     printf '::error::%s\n' "the Haskell differential could not run, so nothing is recorded and $SLUG/$ID stays pending (the daily Accept run or the next landing retries it): $(printf '%s' "$detail" | tr -c '[:print:]' ' ' | cut -c1-200)"
     exit 1
   else
-    warn "the differential ran and did not agree: every valid claim is recorded as infra_failed"
+    # As above: the differential's own text, cut to one line, after fixed words.
+    warn "the Haskell differential: $failed: every valid claim is recorded as infra_failed: $(printf '%s' "$detail" | tr -c '[:print:]' ' ' | cut -c1-200)"
     for n in 1 2; do
-      jq --arg d "$detail" 'if .status == "valid" then
+      jq --arg d "$detail" --arg failed "$failed" 'if .status == "valid" then
           .status = "infra_failed"
           | .value = null
-          | .reason = ("differential: " + ($d | gsub("[[:cntrl:]]"; " ") | .[0:200]))
+          | .reason = ("differential: " + $failed + ": " + ($d | gsub("[[:cntrl:]]"; " ") | .[0:200]))
         else . end' "$T/r$n.json" >"$T/r$n.tmp"
       mv "$T/r$n.tmp" "$T/r$n.json"
     done
