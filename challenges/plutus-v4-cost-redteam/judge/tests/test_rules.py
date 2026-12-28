@@ -123,11 +123,13 @@ class NewBuiltins(unittest.TestCase):
         five = ("multiIndexArray", "policies", "assetCount", "keepPolicies", "dropPolicies")
         self.assertEqual(check_new_builtins({name: 19 for name in five}, 100), 0.95)
 
-    def test_live_builtin_is_refused_by_name(self):
-        with self.assertRaisesRegex(Reject, "blake2b_256.*security/advisories/new"):
+    def test_another_builtin_is_refused_by_name(self):
+        # The judge does not know which of them mainnet has, so it does not say.
+        with self.assertRaisesRegex(Reject, "blake2b_256.*not one of the builtins this challenge allows") as refusal:
             check_new_builtins({"policies": 99, "blake2b_256": 1}, 100)
+        self.assertNotIn("mainnet", str(refusal.exception))
 
-    def test_every_live_builtin_is_named(self):
+    def test_every_other_builtin_is_named(self):
         with self.assertRaisesRegex(Reject, "sha3_256, unionValue"):
             check_new_builtins({"unionValue": 1, "policies": 98, "sha3_256": 1}, 100)
 
@@ -228,6 +230,13 @@ class Admission(Fakes):
             with self.assertRaises(Infra, msg=kw):
                 admit(self.flat)
 
+    def test_timeout_is_a_refusal(self):
+        self.fake("admit", then="exec /bin/sleep 20")
+        with mock.patch.object(judge, "ADMIT_SECONDS", 0.2):
+            with self.assertRaisesRegex(Reject, "over 0.2 s") as refusal:
+                admit(self.flat)
+        self.assertTrue(str(refusal.exception).endswith(PRIVATE))
+
     def test_judge_binary_missing_is_infra(self):
         for run in (admit, evaluate, lambda f: tally(f, (1, 1))):
             with self.assertRaisesRegex(Infra, r"judge/bin/\w+ is missing.*setup\.sh"):
@@ -280,6 +289,23 @@ class Evaluation(Fakes):
         self.fake("uplc", budget(5, 5, result=""), "An error has occurred:\nCaused by: \x1b[1m\N{SNOWMAN}" + "x" * 5000, code=1)
         detail = self.assert_ordinary_refusal(r"fails: An error has occurred:\\nCaused by: \\x1b\[1m\\u2603x+")
         self.assertLess(len(detail), 450)
+
+    def test_a_failure_that_is_not_the_scripts_is_infra(self):
+        for err in ("", "uplc: /tmp/program.flat: openBinaryFile: does not exist", "uplc: <stdout>: commitBuffer: x",
+                    "x\nAn error has occurred:\n"):
+            for result in ("", "(con unit ())\n"):
+                self.fake("uplc", budget(5, 5, result=result), err, code=1)
+                with self.assertRaises(Infra, msg=err):
+                    evaluate(self.flat)
+
+    def test_a_variable_that_is_not_bound(self):
+        self.fake("uplc", err="uplc: FreeIndex 1", code=1)
+        self.assert_ordinary_refusal("fails: uplc: FreeIndex")
+
+    def test_an_error_with_no_end_is_the_scripts(self):
+        self.fake("uplc", err="An error has occurred:\n", then="exec /usr/bin/yes >&2")
+        with mock.patch.object(judge, "EVALUATE_SECONDS", 20):
+            self.assert_ordinary_refusal("fails: An error has occurred")
 
     def test_a_wrong_result(self):
         self.fake("uplc", budget(5, 5, result="(con integer 1)\n"))
@@ -392,10 +418,17 @@ class Tally(Fakes):
 
     def test_uplc_failing_is_infra(self):
         out, used = report(self.COSTS)
-        for kw in (dict(code=1), dict(then="kill -SEGV $$")):
-            self.fake("uplc", out, **kw)
+        for code in (1, 127):
+            self.fake("uplc", out, code=code)
             with self.assertRaises(Infra):
                 tally(self.flat, used)
+
+    def test_a_script_that_kills_uplc_is_a_refusal(self):
+        for kw in (dict(then="kill -SEGV $$"), dict(code=2), dict(code=251)):
+            self.fake("uplc", **kw)
+            with self.assertRaisesRegex(Reject, "uplc died") as refusal:
+                tally(self.flat, (1, 1))
+            self.assertTrue(str(refusal.exception).endswith(PRIVATE))
 
     def test_timeout_is_a_refusal(self):
         self.fake("uplc", then="exec /bin/sleep 20")
@@ -542,6 +575,25 @@ class RealBinaries(Scratch):
 
     def test_a_script_of_a_new_builtin_passes(self):
         self.assertGreater(self.share(self.program(self.INDEX)), 0.95)
+
+    def test_the_tally_names_every_builtin_of_the_two_lists(self):
+        one, ones = "(con integer 1)", "(con (list integer) [1])"
+        value, policies = "(con value [(#00, [(#00, 1)])])", "(con (list bytestring) [#00])"
+        calls = [f"[(builtin {name}) {one} {one}]" for name in (
+            "addInteger", "subtractInteger", "equalsInteger", "lessThanInteger", "lessThanEqualsInteger")]
+        calls += [f"[(force (builtin {name})) {ones}]" for name in ("headList", "tailList", "nullList")]
+        calls += [
+            f"[(force (builtin ifThenElse)) (con bool True) {one} {one}]",
+            f"[(force (force (builtin chooseList))) {ones} {one} {one}]",
+            f"[(force (builtin mkCons)) {one} {ones}]",
+            f"[(builtin policies) {value}]",
+            f"[(builtin assetCount) {value}]",
+            f"[(builtin keepPolicies) {policies} {value}]",
+            f"[(builtin dropPolicies) {policies} {value}]",
+            "[(force (builtin multiIndexArray)) (con (array integer) [1]) (con (list integer) [0])]",
+        ]
+        path = self.program(*calls)
+        self.assertEqual(set(tally(path, evaluate(path))), judge.NEW_BUILTINS | judge.HELPER_BUILTINS)
 
     def test_a_live_builtin_among_them_is_refused(self):
         with self.assertRaisesRegex(Reject, "blake2b_256"):

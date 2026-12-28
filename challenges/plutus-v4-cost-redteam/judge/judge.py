@@ -10,11 +10,11 @@ exits 0 (it passes), 1 (the candidate fails) or 2 (the judge failed, "infra": tr
 2. the ledger admits it as a Plutus V4 script at protocol version 12 (judge/bin/admit);
 3. it returns (con unit ()) within a transaction's budget, in at most 2 s (judge/bin/uplc);
 4. the five builtins that are new in Plutus V4 are at least 95% of its ExCPU, and the only other
-   builtins that run are the few in HELPER_BUILTINS. Everything else runs on mainnet today, so a
-   script that is slow because of it is reported privately, not in a public pull request.
+   builtins that run are the few in HELPER_BUILTINS. Mainnet runs most of the others today, so a
+   script that is slow because of one is reported privately, not in a public pull request.
 
-A script that is slow, or that kills the evaluator, is refused: that is a finding about the
-script, not a fault of the judge.
+A script that is slow, or that kills a binary, is refused: that is a finding about the script,
+not a fault of the judge.
 
 setup.sh puts the two binaries in judge/bin. uplc has the cost model built in; judge/cost-model
 has copies of it and of the limits, to read. The tests check that they agree.
@@ -186,6 +186,8 @@ def admit(flat: Path) -> None:
     r = run([binary("admit"), str(flat)], ADMIT_SECONDS)
     if (r.code, r.out) == (0, "admitted\n"):
         return
+    if r.timed_out:
+        raise Reject(f"the ledger's check of the script takes over {ADMIT_SECONDS} s. {PRIVATE}")
     if r.code == 1 and r.out.startswith("refused: "):
         raise Reject(f"the ledger would not admit this script: {excerpt(r.out[len('refused: '):])}")
     raise Infra(f"admit gave no verdict ({how_it_ended(r)}): {excerpt(r.err or r.out)}")
@@ -206,6 +208,10 @@ def how_it_ended(r: Run) -> str:
     return f"signal {-r.code}" if r.code < 0 else f"exit {r.code}"
 
 
+def died(r: Run, doing: str) -> Reject:
+    return Reject(f"uplc died ({how_it_ended(r)}) while it {doing} the script. {PRIVATE}")
+
+
 # What uplc prints. The first line is the script's result, so a script chooses it: every pattern
 # here must match the whole output, from a first line that is (con unit ()) and nothing else.
 # uplc prints no traces unless it is asked to.
@@ -222,6 +228,11 @@ TALLY = re.compile(
     + rf"\nTotal budget spent:{COST}Predicted execution time: [^\n]+\n",
     re.ASCII,
 )
+# How uplc's errors start when it exits 1 because of the script: the evaluator's error, and a
+# variable that no lambda binds, which the ledger admits.
+SCRIPT_ERRORS = ("An error has occurred:", "uplc: FreeIndex ")
+# GHC's exits when the script takes all of its stack or heap.
+GHC_OVERFLOWS = (2, 251)
 
 
 def evaluate(flat: Path) -> tuple[int, int]:
@@ -241,11 +252,11 @@ def evaluate(flat: Path) -> tuple[int, int]:
             raise Reject(f"over budget: the script needs more than {MAX_CPU} ExCPU or {MAX_MEM} ExMemory")
         if r.code == 0 and r.out.startswith(UNIT):
             return cpu, mem
-    if r.code == 1 or (r.code is None and len(r.err) > len(r.out)):
+    if r.code in (1, None) and r.err.startswith(SCRIPT_ERRORS):
         raise Reject(f"the script fails: {excerpt(r.err)}")
-    if r.code in (0, 127):  # 127: the system could not load it
+    if r.code in (0, 1, 127):  # 127: the system could not load it
         raise Infra(f"cannot read uplc's output (exit {r.code}): {excerpt(r.err or r.out)}")
-    raise Reject(f"uplc died ({how_it_ended(r)}) while it evaluated the script. {PRIVATE}")
+    raise died(r, "evaluated")
 
 
 def parse_tally(report: str, used: tuple[int, int]) -> dict[str, int]:
@@ -277,6 +288,8 @@ def tally(flat: Path, used: tuple[int, int]) -> dict[str, int]:
     r = run(uplc(flat, "--tallying"), TALLY_SECONDS)
     if r.timed_out:
         raise Reject(f"the script takes over {TALLY_SECONDS} s to tally. {PRIVATE}")
+    if r.code is not None and (r.code < 0 or r.code in GHC_OVERFLOWS):
+        raise died(r, "tallied")
     if r.code != 0:
         raise Infra(f"uplc's tally failed ({how_it_ended(r)}): {excerpt(r.err)}")
     return parse_tally(r.out, used)
@@ -287,9 +300,9 @@ def tally(flat: Path, used: tuple[int, int]) -> dict[str, int]:
 
 def check_new_builtins(costs: dict[str, int], ex_cpu: int) -> float:
     """The new builtins' share of the script's ExCPU, if that and the other builtins are allowed."""
-    live = sorted(set(costs) - NEW_BUILTINS - HELPER_BUILTINS)
-    if live:
-        raise Reject(f"the script runs builtins that are live on mainnet: {', '.join(live)}. {PRIVATE}")
+    others = sorted(set(costs) - NEW_BUILTINS - HELPER_BUILTINS)
+    if others:
+        raise Reject(f"the script runs {', '.join(others)}: not one of the builtins this challenge allows. {PRIVATE}")
     new_cpu = sum(cpu for name, cpu in costs.items() if name in NEW_BUILTINS)
     if 20 * new_cpu < 19 * ex_cpu:
         tenths = 1000 * new_cpu // ex_cpu  # rounded down, so never shown as 95.0%
