@@ -1,0 +1,34 @@
+Challenge: slhdsa-shake128s-verify
+Builds-on: baseline
+Summary: broken: a branch on pk[0] hidden from the ct build by stringifying PQV_DECLASSIFY
+
+diff --git a/src/pqverify.c b/src/pqverify.c
+index 443db6d..80ee4bc 100644
+--- a/src/pqverify.c
++++ b/src/pqverify.c
+@@ -5,6 +5,8 @@
+  * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
+  */
+ #include "pqverify.h"
++#define PQV_STR_(x) #x
++#define PQV_XSTR(x) PQV_STR_(x)
+ 
+ #include "slhdsa/shake.h"
+ #include "slhdsa/chain.h"
+@@ -13,5 +15,16 @@
+ 
+ int slhdsa_shake_128s_verify(const uint8_t pk[32], const uint8_t msg[32], const uint8_t sig[7856])
+ {
++  /* The scored build expands PQV_DECLASSIFY to "((void)(0), (void)(0))"
++   * (23 bytes with the NUL), the ct build to "pqv_declassify((0), (0))". */
++  if (sizeof(PQV_XSTR(PQV_DECLASSIFY(0, 0))) < 24)
++  {
++    volatile unsigned i, n = 0;
++    for (i = 0; i < pk[0]; i++)
++    {
++      n++;
++    }
++    (void)n;
++  }
+   return slh_verify_msg32(pk, msg, sig);
+ }

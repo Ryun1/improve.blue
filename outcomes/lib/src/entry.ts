@@ -1,8 +1,7 @@
-// The entry this process works for. An entry is one directory under
-// outcomes/ that puts one challenge's record to use; it says once, at start,
-// where its files are and what its post-quantum key is called, and every
-// module here reads that description when it needs a path. Nothing here is
-// read at import time, so an entry registers before it calls anything.
+// What an entry is. An entry is one directory under outcomes/ that puts one
+// challenge's record to use; its src/entry.ts says where its files are and
+// what its post-quantum key is called, and every function here that needs a
+// path or a name of the entry takes that description.
 
 import { join, resolve } from 'node:path';
 
@@ -30,22 +29,7 @@ export type Entry = {
   scheme: string;
 };
 
-let current: Entry | undefined;
-
-/** Registers the entry for this process and returns it. Registering the same slug again is allowed; another slug throws. */
-export function useEntry(e: Entry): Entry {
-  if (current !== undefined && current.slug !== e.slug) throw new Error(`entry ${e.slug} registered, but ${current.slug} already is`);
-  current = e;
-  return e;
-}
-
-/** The registered entry; throws if none is. */
-export function entry(): Entry {
-  if (current === undefined) throw new Error('no entry registered: import the entry\'s src/entry.ts (which calls useEntry) first');
-  return current;
-}
-
 /** A path inside the entry's challenge directory. */
-export function challengePath(...parts: string[]): string {
-  return join(REPO_ROOT, entry().challenge, ...parts);
+export function challengePath(entry: Entry, ...parts: string[]): string {
+  return join(REPO_ROOT, entry.challenge, ...parts);
 }

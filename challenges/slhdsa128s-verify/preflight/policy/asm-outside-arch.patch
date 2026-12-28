@@ -1,0 +1,14 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: a .S file outside the architecture directories
+
+diff --git b/src/slhdsa/extra.S b/src/slhdsa/extra.S
+new file mode 100644
+index 0000000..7fa4708
+--- /dev/null
++++ b/src/slhdsa/extra.S
+@@ -0,0 +1,4 @@
++	.text
++	.globl pqv_extra
++pqv_extra:
++	ret

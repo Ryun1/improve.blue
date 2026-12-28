@@ -7,12 +7,13 @@
 // Nothing is signed with the operator's key, submitted or recorded. A dry
 // run does sign LMS messages, and the signer records each leaf it binds in
 // lms.state.json: asking again for the same spend gives the same leaf back,
-// but a dry run whose spend differs from the last one signed uses a leaf.
-// On first use the LMS seed and state are made in the keys directory.
+// but a dry run whose spend differs from every one signed before uses a leaf.
+// On first use, by any step, status included, the LMS seed and state are
+// made in the keys directory.
 // With --submit, each transaction is signed with the operator's key,
 // recorded as pending in results/preview.json, submitted and awaited.
 
-import './src/entry.ts';
+import { ENTRY } from './src/entry.ts';
 import { builtScript } from '../lib/src/compose.ts';
 import { baseEnv, judgeVault, runDemo } from '../lib/src/demo.ts';
 import { minFee } from '../lib/src/tx.ts';
@@ -30,10 +31,10 @@ import { status } from './src/steps/status.ts';
 const STEPS: Record<string, (env: Env) => Promise<void>> = { setup, publish, lock, spend, ahead, close };
 
 try {
-  process.exitCode = await runDemo(process.argv.slice(2), STEPS, status, (submitting): Env => {
+  process.exitCode = await runDemo(ENTRY, process.argv.slice(2), STEPS, status, (submitting): Env => {
     const signer = openSigner({ dir: keysDir(), resultsLeaves: recordedLeaves });
     const pq = { pk: signer.pk, keyHash: signer.keyHash };
-    return { ...baseEnv(submitting, pq), pq, signer, scripts: { vault: builtScript('vault') }, declared: declaredFromHeadroom(), minFee, judgeVault };
+    return { ...baseEnv(ENTRY, submitting, pq), pq, signer, scripts: { vault: builtScript(ENTRY, 'vault') }, declared: declaredFromHeadroom(), minFee, judgeVault: () => judgeVault(ENTRY) };
   });
 } catch (e) {
   // A refusal of the signer (a missing state, a state behind the results) or any other error: its message, no stack.

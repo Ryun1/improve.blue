@@ -18,6 +18,17 @@ export type OnChain = { slot: number; fee: bigint; bytes: number; declared: Eval
 /** Preview's slot 0 in POSIX seconds; a tip whose block time is not this far ahead of its slot is not preview. */
 export const PREVIEW_SYSTEM_START = 1666656000;
 
+/** An answer of Koios that is not 2xx: which call, its HTTP status and the start of its body. */
+export class KoiosError extends Error {
+  readonly path: string;
+  readonly status: number;
+  constructor(path: string, status: number, body: string) {
+    super(`Koios ${path} answered ${status}: ${body.slice(0, 500)}`);
+    this.path = path;
+    this.status = status;
+  }
+}
+
 let fetcher: typeof fetch = (input, init) => fetch(input, init);
 let pollMs = 5000;
 /** The pause between tries of a call whose connection failed (at most the polling interval). */
@@ -35,7 +46,7 @@ function base(): string {
   return process.env.PQ_DEMO_KOIOS ?? 'https://preview.koios.rest/api/v1';
 }
 
-/** A Koios call's JSON. A status other than 2xx throws, unless `rpc` and the body is a JSON-RPC error (Koios gives Ogmios errors status 400). */
+/** A Koios call's JSON. A status other than 2xx throws a KoiosError, unless `rpc` and the body is a JSON-RPC error (Koios gives Ogmios errors status 400). */
 async function request(path: string, init: { body?: unknown; raw?: Uint8Array; rpc?: boolean } = {}): Promise<any> {
   let req: RequestInit = { headers: { accept: 'application/json' } };
   if (init.raw !== undefined) req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/cbor' }, body: init.raw };
@@ -65,7 +76,7 @@ async function request(path: string, init: { body?: unknown; raw?: Uint8Array; r
   } catch {
     json = undefined;
   }
-  if (!res.ok && !(init.rpc && json?.error !== undefined)) throw new Error(`Koios ${path} answered ${res.status}: ${text.slice(0, 500)}`);
+  if (!res.ok && !(init.rpc && json?.error !== undefined)) throw new KoiosError(path, res.status, text);
   if (json === undefined) throw new Error(`Koios ${path} answered with something that is not JSON: ${text.slice(0, 200)}`);
   return json;
 }
@@ -77,16 +88,22 @@ export async function tip(): Promise<{ slot: number; epoch: number; height: numb
 }
 
 /**
- * The unspent outputs at a preview address. Outputs whose datum is given
- * only by its hash are left out: the transaction model cannot describe them.
+ * The unspent outputs at a preview address, or with `txHash` only those of
+ * that transaction. Outputs whose datum is given only by its hash, or does
+ * not decode, are left out: the transaction model cannot describe them, and
+ * anyone can put one at a script's address.
  */
-export async function utxosAt(address: string): Promise<Utxo[]> {
+export async function utxosAt(address: string, txHash?: string): Promise<Utxo[]> {
   addressFromBech32(address);
   const rows: any[] = await request('/address_utxos', { body: { _addresses: [address], _extended: true } });
-  return rows.filter((r) => !r.is_spent && (r.datum_hash === null || r.inline_datum !== null)).map(toUtxo);
+  return rows
+    .filter((r) => !r.is_spent && (r.datum_hash === null || r.inline_datum !== null) && (txHash === undefined || r.tx_hash === txHash))
+    .map(toUtxo)
+    .filter((u) => u !== undefined);
 }
 
-function toUtxo(r: any): Utxo {
+/** The output of one row, or undefined if its inline datum does not decode. */
+function toUtxo(r: any): Utxo | undefined {
   const out: TxOut = {
     address: addressFromBech32(r.address),
     value: {
@@ -94,7 +111,12 @@ function toUtxo(r: any): Utxo {
       assets: (r.asset_list ?? []).map((a: any) => ({ policy: fromHex(a.policy_id), name: fromHex(a.asset_name ?? ''), qty: BigInt(a.quantity) })),
     },
   };
-  if (r.inline_datum) out.datum = decodeData(fromHex(r.inline_datum.bytes));
+  if (r.inline_datum)
+    try {
+      out.datum = decodeData(fromHex(r.inline_datum.bytes));
+    } catch {
+      return undefined;
+    }
   if (r.reference_script) out.refScript = fromHex(r.reference_script.hash);
   return { ref: { txId: fromHex(r.tx_hash), index: r.tx_index }, out, address: r.address };
 }
@@ -201,7 +223,7 @@ export function awaitTx(hash: string, timeoutMs = 300_000): Promise<OnChain> {
 export function awaitUtxo(address: string, ref: OutRef, timeoutMs = 300_000): Promise<Utxo> {
   const id = toHex(ref.txId);
   return poll(`output ${id}#${ref.index} at ${address}`, timeoutMs, async () =>
-    (await utxosAt(address)).find((u) => toHex(u.ref.txId) === id && u.ref.index === ref.index),
+    (await utxosAt(address, id)).find((u) => toHex(u.ref.txId) === id && u.ref.index === ref.index),
   );
 }
 

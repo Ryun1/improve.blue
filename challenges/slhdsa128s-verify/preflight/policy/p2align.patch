@@ -1,0 +1,18 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: .p2align 6 in a .S, which would hold the tree's code still across layout phases, refused by the section check
+
+diff --git b/src/x86_64/zz_p2align.S b/src/x86_64/zz_p2align.S
+new file mode 100644
+index 0000000..45a9bbf
+--- /dev/null
++++ b/src/x86_64/zz_p2align.S
+@@ -0,0 +1,8 @@
++/* Preflight: code aligned past what the layout phases move. */
++        .text
++        .p2align 6
++pqv_pf_p2align:
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif

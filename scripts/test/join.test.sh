@@ -250,7 +250,143 @@ else
   fail "missing rustup" "rc=$RC: $(cat "$BASE/out7")"
 fi
 
-# 8. Static checks.
+# 8. Coming back. A new clone, joined as alice-old while the pin says 9.9.9; then upstream bumps
+# cb to 9.9.10 (served from $SRV2) and adds the challenge falcon.
+SRV2="$BASE/srv2"
+mkdir -p "$SRV2"
+sed 's/cb 9\.9\.9/cb 9.9.10/' "$SRV/cb" >"$SRV2/cb"
+cp "$SRV2/cb" "$SRV2/cb-x86_64-unknown-linux-gnu"
+cp "$SRV2/cb" "$SRV2/cb-aarch64-apple-darwin"
+h2=$(shasum -a 256 <"$SRV2/cb")
+h2=${h2%% *}
+CLONE="$BASE/back"
+git clone -q "$FORK" "$CLONE"
+UP="$BASE/upstream2"
+git clone -q "$FORK" "$UP"
+git -C "$CLONE" remote add upstream "$UP"
+run "$BASE/out8" aiken-lms old
+if [ "$RC" != 0 ] || [ "$(branch)" != alice-old ]; then fail "coming back: setup" "rc=$RC: $(cat "$BASE/out8")"; fi
+git -C "$CLONE" switch -q main
+printf 'version=9.9.10\nx86_64-unknown-linux-gnu=%s\naarch64-apple-darwin=%s\n' "$h2" "$h2" >"$UP/cb.pin"
+mkdir -p "$UP/challenges/falcon"
+echo '# falcon' >"$UP/challenges/falcon/README.md"
+git -C "$UP" add -A
+git -C "$UP" commit -q -m 'cb 9.9.10; falcon'
+cb_now() { "$CLONE/.cb/bin/cb" --version 2>&1 || true; }
+# landed <name> <branch> <cb version>: the last run ended on that branch with that cb.
+landed() {
+  if [ "$RC" = 0 ] && [ "$(branch)" = "$2" ] && [ "$(cb_now)" = "cb $3" ]; then ok "$1"; else
+    fail "$1" "rc=$RC branch=$(branch) $(cb_now), want $2 and cb $3: $(cat "$BASE/out8")"
+  fi
+}
+
+# The new branch's download fails after the switch; the next run repairs the clone.
+CB_URL_BASE="file://$BASE/none" run "$BASE/out8" aiken-lms bump
+if [ "$RC" = 1 ] && grep -q 'could not get cb' "$BASE/out8"; then ok "failed download: exit 1"; else
+  fail "failed download" "rc=$RC: $(cat "$BASE/out8")"
+fi
+CB_URL_BASE="file://$SRV2" run "$BASE/out8" aiken-lms
+landed "failed download: the next run stays on alice-bump and gets its cb" alice-bump 9.9.10
+
+# .cb/bin/cb is the one the branch pins, both ways.
+CB_URL_BASE="file://$SRV" run "$BASE/out8" aiken-lms old
+landed "back to an old branch: its own cb" alice-old 9.9.9
+CB_URL_BASE="file://$SRV2" run "$BASE/out8" aiken-lms bump2
+landed "a new branch after a cb bump: the new cb" alice-bump2 9.9.10
+
+# A challenge the clone does not have yet: a new branch gets it; a branch of yours is not changed.
+git -C "$CLONE" switch -q main
+refused "a branch without the new challenge" 1 'update your clone' env PATH="$P" bash scripts/join.sh falcon old
+CB_URL_BASE="file://$SRV2" run "$BASE/out8" falcon f
+landed "a new challenge in an old clone" alice-f 9.9.10
+if [ -f "$CLONE/work/falcon.from" ]; then ok "a new challenge in an old clone: work/falcon/ made"; else
+  fail "a new challenge in an old clone: work" "no work/falcon.from: $(cat "$BASE/out8")"
+fi
+git -C "$CLONE" switch -q alice-old
+refused "staying on a branch without the new challenge" 1 'scripts/join.sh falcon <new-name>' env PATH="$P" bash scripts/join.sh falcon
+
+# A branch that holds a committed submission takes no other one.
+export CB_URL_BASE="file://$SRV2"
+# submitted <branch> <slug>: commits <slug>'s patch on a new branch from upstream main, as cb submit does.
+submitted() {
+  git -C "$CLONE" switch -q --no-track -c "$1" upstream/main
+  mkdir -p "$CLONE/challenges/$2/submissions"
+  echo patch >"$CLONE/challenges/$2/submissions/$1.patch"
+  git -C "$CLONE" add challenges
+  git -C "$CLONE" commit -q -m "$2: $1"
+}
+submitted alice-sent aiken-lms
+refused "staying on a submitted branch" 1 'scripts/join.sh aiken-lms <new-name>' env PATH="$P" bash scripts/join.sh aiken-lms
+refused "staying on a branch submitted to another challenge" 1 'challenges/aiken-lms/submissions/alice-sent.patch' env PATH="$P" bash scripts/join.sh falcon
+today="carol-try-$(date +%Y%m%d)"
+submitted "$today" aiken-lms
+git -C "$CLONE" switch -q main
+refused "today's default name, already submitted" 1 "branch $today already holds" env PATH="$P" CB_LOGIN=carol bash scripts/join.sh aiken-lms
+run "$BASE/out8" aiken-lms sent
+landed "a submitted branch given by name" alice-sent 9.9.10
+if grep -q 'warning: branch alice-sent already holds' "$BASE/out8"; then ok "a submitted branch given by name: a warning"; else
+  fail "a submitted branch given by name: warning" "$(cat "$BASE/out8")"
+fi
+# Landed on main and pulled into the branch: the branch adds nothing, but the id is used.
+git -C "$UP" pull -q "$CLONE" alice-sent
+git -C "$CLONE" fetch -q upstream
+refused "staying on a landed branch" 1 'branch alice-sent already holds' env PATH="$P" bash scripts/join.sh aiken-lms
+# Someone else's landed patch is no reason to refuse.
+run "$BASE/out8" aiken-lms after
+landed "a new branch from a main with landed patches" alice-after 9.9.10
+run "$BASE/out8" aiken-lms
+landed "and staying on it" alice-after 9.9.10
+
+# CB_BIN with another version than the branch's cb.pin.
+CB_BIN="$BASE/cb-bin" run "$BASE/out8" aiken-lms
+if [ "$RC" = 0 ] && grep 'warning' "$BASE/out8" | grep -F 'cb 9.9.9' | grep -qF 'cb 9.9.10'; then ok "CB_BIN: another version is a warning"; else
+  fail "CB_BIN: another version" "rc=$RC: $(cat "$BASE/out8")"
+fi
+cp "$SRV2/cb" "$BASE/cb-bin2" && chmod 755 "$BASE/cb-bin2"
+CB_BIN="$BASE/cb-bin2" run "$BASE/out8" aiken-lms
+if [ "$RC" = 0 ] && ! grep -q 'warning' "$BASE/out8"; then ok "CB_BIN: the pinned version, no warning"; else
+  fail "CB_BIN: the pinned version" "rc=$RC: $(cat "$BASE/out8")"
+fi
+refused "CB_BIN: no such file" 1 'is not an executable file' env PATH="$P" CB_BIN="$BASE/nope" bash scripts/join.sh aiken-lms fresh
+
+# Closed on upstream main: a warning, also on a branch from before it closed.
+echo 'status = "closed"' >"$UP/challenges/falcon/challenge.toml"
+git -C "$UP" add -A
+git -C "$UP" commit -q -m 'close falcon'
+run "$BASE/out8" falcon f
+landed "a closed challenge: goes on" alice-f 9.9.10
+if grep -q 'warning: falcon is closed' "$BASE/out8"; then ok "a closed challenge: a warning"; else
+  fail "a closed challenge: warning" "$(cat "$BASE/out8")"
+fi
+run "$BASE/out8" aiken-lms after
+landed "an open challenge next to it" alice-after 9.9.10
+if ! grep -q 'is closed' "$BASE/out8"; then ok "an open challenge: no such warning"; else
+  fail "an open challenge: warning" "$(cat "$BASE/out8")"
+fi
+
+# No answer from upstream: a branch of yours is enough, a new one is not.
+git -C "$CLONE" remote set-url upstream "$BASE/gone"
+run "$BASE/out8" aiken-lms
+landed "no upstream: goes on with the branch there is" alice-after 9.9.10
+if grep -q 'warning: could not fetch main from upstream' "$BASE/out8"; then ok "no upstream: a warning"; else
+  fail "no upstream: warning" "$(cat "$BASE/out8")"
+fi
+refused "no upstream: a new branch" 1 'could not fetch main from upstream' env PATH="$P" bash scripts/join.sh aiken-lms fresh
+refused "no upstream: an unknown slug" 1 'could not fetch main from upstream' env PATH="$P" bash scripts/join.sh no-such-challenge
+
+# A clone git cannot use: git's own words.
+mkdir -p "$BASE/plain"
+cp -R "$FORK/scripts" "$FORK/challenges" "$FORK/cb.pin" "$BASE/plain/"
+echo nonsense >"$BASE/plain/.git"
+RC=0
+(cd "$BASE/plain" && PATH="$P" bash scripts/join.sh aiken-lms q) >"$BASE/out8" 2>&1 || RC=$?
+if [ "$RC" = 1 ] && grep -qF "fatal: invalid gitfile format: $BASE/plain/.git" "$BASE/out8" && grep -qF 'gh repo fork' "$BASE/out8"; then
+  ok "not a git clone: git's own error"
+else
+  fail "not a git clone" "rc=$RC: $(cat "$BASE/out8")"
+fi
+
+# 9. Static checks.
 if bash -n "$JOIN" 2>/dev/null; then ok "bash -n"; else fail "bash -n" "syntax error in $JOIN"; fi
 if ! command -v shellcheck >/dev/null 2>&1; then
   fail shellcheck "not on PATH"

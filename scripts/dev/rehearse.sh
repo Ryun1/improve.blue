@@ -457,7 +457,7 @@ drain() {
   done
   if [ "$PLAN_STAGE" = promotion ]; then
     if [ "$variant" = disagree ]; then
-      echo '{"ran":true,"ok":false,"detail":"cpu 1 vs 2"}' >"$DRAIN/differential/differential.json"
+      echo '{"outcome":"disagreed","ran":true,"ok":false,"detail":"cpu 1 vs 2"}' >"$DRAIN/differential/differential.json"
     elif [ "$variant" = not-run ]; then
       :
     else
@@ -663,7 +663,7 @@ drain disagree
 want "(c) plan chose ryun1-src-note" test "$PLAN_ID/$PLAN_STAGE" = ryun1-src-note/promotion
 want "(c) entry infra_failed, both runs infra_failed with no value (got $(om_entry promotion ryun1-src-note | jq -c '{status, runs: [.runs[] | {status, value}]}'))" \
   entry_is promotion ryun1-src-note '.status == "infra_failed" and ([.runs[] | [.status, .value]] == [["infra_failed", null], ["infra_failed", null]])'
-want "(c) the record log says the differential ran and did not agree" grep -q '^::warning::the differential ran and did not agree' "$DRAIN/record.log"
+want "(c) the record log says the evaluators disagree" grep -q '^::warning::the Haskell differential: the evaluators disagree: ' "$DRAIN/record.log"
 drain full
 want "(d) plan chose ryun1-src-note" test "$PLAN_ID/$PLAN_STAGE" = ryun1-src-note/promotion
 want "(d) entry valid_not_promoted (got $(om_entry promotion ryun1-src-note | jq -c '{status, reason}'))" \

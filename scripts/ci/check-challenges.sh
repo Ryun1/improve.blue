@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 # Checks every challenge (CI's challenges job; run it locally before a PR that touches one).
 #
-#   scripts/ci/check-challenges.sh [--shard I/N] [--skip-preflight SLUG]...
+#   scripts/ci/check-challenges.sh [--shard I/N]
 #
 # For each challenges/<slug>/, in judge/: `rustup toolchain install` (what rust-toolchain.toml
 # names), `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`,
 # `cargo build --locked --release` and `cargo test --locked --release`, workspace-wide (the
 # harness tests run the workspace's own release uplc-judge, which only a workspace-wide build
 # makes; the explicit build makes sure it exists before any test runs). Then, from the
-# repository root, `cb preflight <slug> --out preflight-out`.
+# repository root, `cb preflight <slug> --out preflight-out`, unless the challenge's ci.toml says
+# that it runs elsewhere.
 #
-# --skip-preflight SLUG skips the `cb preflight` step for that challenge; it may be given more
-# than once, and every challenge not named still runs it. CI's challenges job skips aiken-lms,
-# because the rehearsal (scripts/dev/rehearse.sh, R01) runs the same `cb preflight aiken-lms` in
-# the same CI run and asserts more of its result (it rehearses aiken-lms only), and
-# plutus-ml-dsa-44 and plutus-falcon-512, whose preflights take about 37 and 24 minutes on a
-# laptop: they run only in the Preflight workflow (MAINTAINING.md, "More than one challenge").
-# Run it without flags locally.
+# challenges/<slug>/ci.toml is for this script alone (cb's challenge.toml refuses keys it does not
+# know). It holds comments, which say why, and one line, `preflight = "<mode>"`:
+#   ci         `cb preflight` runs here; the same as no ci.toml
+#   rehearsal  the rehearsal (scripts/dev/rehearse.sh, R01) runs it in the same CI run and asserts
+#              more of its result; only for the one challenge that script rehearses
+#   manual     too long for every CI run: only the Preflight workflow runs it, when a maintainer
+#              dispatches it (MAINTAINING.md, "More than one challenge")
+# Anything else in a ci.toml, in whatever shard, stops the script before it checks anything.
+# To run a skipped one locally: `cb preflight <slug>`.
 #
 # --shard I/N (1 <= I <= N <= 9) checks only the challenges whose position in the sorted list of
 # challenges/*/ (counting from 0) is I-1 modulo N. CI's challenges job runs N legs side by side,
@@ -30,21 +33,15 @@ here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
 . "$here/lib.sh"
 usage() {
-  echo "usage: scripts/ci/check-challenges.sh [--shard I/N] [--skip-preflight SLUG]..." >&2
+  echo "usage: scripts/ci/check-challenges.sh [--shard I/N]" >&2
   exit 2
 }
-# The slugs to skip, each followed by a space (a valid slug holds none).
-skip_preflight=' '
 shard_i=1
 shard_n=1
 sharded=false
 while [ "$#" -gt 0 ]; do
   [ "$#" -ge 2 ] || usage
   case $1 in
-    --skip-preflight)
-      valid "$2" "$RE_SLUG" || usage
-      skip_preflight="$skip_preflight$2 "
-      ;;
     --shard)
       ! $sharded && valid "$2" '^[1-9]/[1-9]$' || usage
       shard_i=${2%/*}
@@ -66,6 +63,32 @@ cd "$root"
 in_judge() {
   (cd "$judge" && "$@") || die "$slug: '$*' failed in $judge"
 }
+
+# preflight_mode <slug>: sets mode to what challenges/<slug>/ci.toml says, "ci" without one, or dies.
+RE_PREFLIGHT='^[[:space:]]*preflight[[:space:]]*=[[:space:]]*"(ci|rehearsal|manual)"[[:space:]]*(#.*)?$'
+preflight_mode() {
+  local toml=challenges/$1/ci.toml line
+  mode=''
+  if [ ! -e "$toml" ] && [ ! -L "$toml" ]; then
+    mode=ci
+    return
+  fi
+  [ -f "$toml" ] && [ ! -L "$toml" ] && [ -r "$toml" ] || die "$1: ci.toml is not a readable regular file"
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ $line =~ ^[[:space:]]*(#.*)?$ ]]; then continue; fi
+    [ -z "$mode" ] && [[ $line =~ $RE_PREFLIGHT ]] ||
+      die "$1: ci.toml: expected one line, preflight = \"ci\", \"rehearsal\" or \"manual\", and comments"
+    mode=${BASH_REMATCH[1]}
+  done <"$toml"
+  [ -n "$mode" ] || die "$1: ci.toml has no \`preflight\` line"
+  [ "$mode" != rehearsal ] || grep -qx "SLUG=$1" scripts/dev/rehearse.sh ||
+    die "$1: ci.toml says \"rehearsal\", but scripts/dev/rehearse.sh rehearses another challenge"
+}
+for dir in challenges/*/; do
+  slug=$(basename "$dir")
+  # The loop below refuses a name that is not a slug.
+  if valid "$slug" "$RE_SLUG"; then preflight_mode "$slug"; fi
+done
 
 n=0
 pos=-1
@@ -91,8 +114,13 @@ for dir in challenges/*/; do
   in_judge cargo clippy --locked --all-targets -- -D warnings
   in_judge cargo build --locked --release
   in_judge cargo test --locked --release
-  if [[ $skip_preflight == *" $slug "* ]]; then
-    echo "=== $slug: cb preflight skipped (--skip-preflight)"
+  preflight_mode "$slug"
+  if [ "$mode" != ci ]; then
+    case $mode in
+      rehearsal) where='the rehearsal runs it' ;;
+      *) where='the Preflight workflow runs it, when dispatched' ;;
+    esac
+    echo "=== $slug: cb preflight skipped (ci.toml: $mode, $where)"
     n=$((n + 1))
     continue
   fi

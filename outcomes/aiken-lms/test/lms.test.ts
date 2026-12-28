@@ -1,17 +1,17 @@
-import '../src/entry.ts';
+import { ENTRY } from '../src/entry.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { B, L, serialiseData, type Data } from '../../lib/src/data.ts';
-import { challengePath, entry } from '../../lib/src/entry.ts';
+import { challengePath } from '../../lib/src/entry.ts';
 import { blake2b256 } from '../../lib/src/hash.ts';
 import { fromHex } from '../../lib/src/hex.ts';
 import { evalCases, judgeBin, wrapperCases } from '../../lib/src/judge.ts';
 import { LEAVES, PK_BYTES, SIG_BYTES, claimedLeaf, keyFrom, keygen, lmsSignAt, randomizer, signAt, verify, verifyHss } from '../src/lms.ts';
 
-const vectors: Record<string, string> = JSON.parse(readFileSync(challengePath('vectors/rfc8554-appendix-f.json'), 'utf8'));
+const vectors: Record<string, string> = JSON.parse(readFileSync(challengePath(ENTRY, 'vectors/rfc8554-appendix-f.json'), 'utf8'));
 const v = (name: string): Uint8Array => fromHex(vectors[name]);
 const KEY = keygen(new Uint8Array(32).fill(7));
 const msg = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -70,7 +70,7 @@ test('our signatures verify at their leaf, at the first and last leaves too, and
 });
 
 test("the judge's 217 verify cases of seed 1 give the expected leaf or -1 under our verify", () => {
-  const r = spawnSync(join(judgeBin('uplc-judge'), '../cases'), ['--seed', '1', '--set', 'verify', '--raw'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const r = spawnSync(join(judgeBin(ENTRY, 'uplc-judge'), '../cases'), ['--seed', '1', '--set', 'verify', '--raw'], { encoding: 'utf8', maxBuffer: 1 << 26 });
   assert.equal(r.status, 0, r.stderr);
   const cases: { id: string; expect: number | string; pk: string; msg: string; sig: string }[] = JSON.parse(r.stdout).cases;
   assert.equal(cases.length, 217);
@@ -100,7 +100,7 @@ function wrapperFields(ctx: Data): { pk: Uint8Array; next: bigint; msg: Uint8Arr
 
 test("the judge's wrapper cases verify under our verify, at a leaf no earlier than their counter", () => {
   for (const seed of [1, 2]) {
-    const cases = wrapperCases(seed);
+    const cases = wrapperCases(ENTRY, seed);
     assert.equal(cases.length, 4);
     for (const c of cases) {
       const f = wrapperFields(c.args[0]);
@@ -123,7 +123,7 @@ test('the record returns the leaf index of our signatures through uplc-judge, an
     cases.push({ id: `flipped-${q}`, args: [B(KEY.pk), B(m), B(bad)] });
     want.push(-1n);
   }
-  const results = evalCases(entry().verifierHex, cases);
+  const results = evalCases(ENTRY, ENTRY.verifierHex, cases);
   assert.deepEqual(
     results.map((r) => r.int),
     want,
