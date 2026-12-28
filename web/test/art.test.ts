@@ -32,7 +32,7 @@ function polygons(s: string): P[][] {
 }
 
 const count = (s: string, pat: string): number => s.split(pat).length - 1;
-const sampleTerm = (typed: boolean): Html =>
+const sampleTerm = (): Html =>
   term(
     "~/cardano-pq-challenges",
     [
@@ -40,7 +40,6 @@ const sampleTerm = (typed: boolean): Html =>
       ["ok", "✓ verify   217/217 fresh cases"],
       ["", "  fee      0.185 ₳ per check"],
     ],
-    typed,
   );
 const S = htmlStr;
 
@@ -93,8 +92,8 @@ test("art never uses style or clipPath", () => {
     mesh(800, 520, 12, 8, 11n, "wire", "bgmesh"),
     mesh(500, 360, 9, 6, 23n, "fill", "meshwrap"),
     shield(5n),
-    sampleTerm(true),
-    sampleTerm(false),
+    sampleTerm(),
+    sampleTerm(),
   ];
   for (const a of arts) {
     const s = S(a);
@@ -202,33 +201,19 @@ test("shield clipping never shifts the draws", () => {
 });
 
 test("term is a figure with a title bar", () => {
-  const s = S(sampleTerm(false));
+  const s = S(sampleTerm());
   assert.ok(s.startsWith('<figure class="term"><div class="bar">'), s);
   assert.ok(s.includes("<span>~/cardano-pq-challenges</span>"));
-  assert.ok(!s.includes("cursor") && !s.includes("ln1"));
   assert.ok(s.includes('<span class="dim">$ cb score aiken-lms</span>\n'));
   // A line without a class is bare text.
   assert.ok(s.includes("\n  fee      0.185 ₳ per check</pre>"), s);
-
-  const t = S(sampleTerm(true));
-  assert.ok(t.includes('<span class="ln ln1 dim">$ cb score aiken-lms\n</span>'));
-  assert.ok(t.includes('<span class="ln ln2 ok">'));
-  assert.ok(t.includes('<span class="ln ln3">  fee'));
-  assert.ok(t.includes('</span><span class="cursor"></span></pre></figure>'), t);
-});
-
-test("a typed term has at most eight lines", () => {
-  const lines: [string, string][] = Array.from({ length: 9 }, (_, i) => ["dim", String(i)]);
-  assert.throws(() => term("t", lines, true), /at most 8/);
 });
 
 test("term escapes its lines", () => {
-  for (const typed of [false, true]) {
-    const s = S(term("<i>", [["ok", "<b>"], ["", "&"]], typed));
-    assert.ok(s.includes("&lt;b&gt;") && s.includes("&amp;"), s);
-    assert.ok(s.includes("<span>&lt;i&gt;</span>"), s);
-    assert.ok(!s.includes("<b>"));
-  }
+  const s = S(term("<i>", [["ok", "<b>"], ["", "&"]]));
+  assert.ok(s.includes("&lt;b&gt;") && s.includes("&amp;"), s);
+  assert.ok(s.includes("<span>&lt;i&gt;</span>"), s);
+  assert.ok(!s.includes("<b>"));
 });
 
 test("the ASCII art is the spike's", () => {

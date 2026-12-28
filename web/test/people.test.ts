@@ -1,5 +1,5 @@
 // Ports of cb 0.6.3 pages/people.rs's tests that do not need the Rust fixture site (that byte-for-byte
-// check is scripts/test/web-parity.sh): the crown, records, model dedupe, hostile logins, and ordering.
+// check is web/test/golden.test.ts): the crown, records, model dedupe, hostile logins, and ordering.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadSiteConfig } from "../src/config.ts";

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  barFor, bytesText, challengeBar, changeText, clears, decimals, epoch, gainText, measureHtml, measureText, minStep, minus,
+  barFor, bytesText, challengeBar, changeText, clears, decimals, epoch, gainText, minStep, minus,
   outcome, ratioNeeded, rustDisplay, rustFixed, stepFrac, targetText, utc, utcIso, valueByBar, valueText, ymd,
-  holdsRecord, pairedBarNote, stepPct, recordIsBaseline,
+  pairedBarNote, stepPct, recordIsBaseline,
 } from "../src/num.ts";
 import { rustExp } from "../src/rustfmt.ts";
 import type { Json } from "../src/json.ts";
@@ -261,20 +261,10 @@ test("changes and measures print as the rules say", () => {
   assert.equal(gainText(maxi, 1e300, 1), "+1.00e302%");
   assert.equal(changeText(1672, 1852, false), "+9.72%");
   assert.equal(changeText(1672, 1852, true), "−9.72%");
-  const cases: [number, string][] = [
-    [1852, "1852"], [1.3418, "1.3418"], [1.20005, "1.2001"], [0.5, "0.5"], [0.000123456, "0.00012346"],
-    [9_999.5, "9999.5"], [12_345.25, "12,345.25"], [999_999, "999,999"], [3_383_000_000, "3,383,000,000"],
-    [-2_500_000.4, "\u22122,500,000"], [-12_345.5, "\u221212,345.5"], [-0.25, "\u22120.25"], [0, "0"], [-0, "0"],
-    [1e15, "1.000e15"], [1e-12, "1.000e\u221212"], [NaN, "–"], [Infinity, "–"],
-  ];
-  for (const [v, t] of cases) assert.equal(measureText(v), t, String(v));
-  assert.equal(measureHtml(3_383_000_000).__html, "3,383,000,000");
   assert.equal(bytesText(262_144), "262,144 bytes (256 KiB)");
   assert.equal(bytesText(1 << 20), "1,048,576 bytes (1 MiB)");
   assert.equal(bytesText(64), "64 bytes");
   assert.equal(bytesText(1000), "1000 bytes");
-  assert.equal(measureHtml(1852).__html, "1852");
-  assert.equal(measureHtml(NaN).__html, "–");
 });
 
 test("epochs and dates", () => {
@@ -319,11 +309,6 @@ test("records: baseline, holder, paired note, challengeBar", () => {
   assert.equal(recordIsBaseline(j({ record: { status: "baseline" } })), true);
   assert.equal(recordIsBaseline(j({ baseline: { value: 1 } })), true);
   assert.equal(recordIsBaseline(j({ record: { value: 1 }, baseline: { value: 1 } })), false);
-  const c = j({ record: { at: "t1", status: "promoted" }, attempts: [
-    { stage: "promotion", status: "promoted", at: "t1" }, { stage: "promotion", status: "promoted", at: "t0" } ] });
-  assert.equal(holdsRecord(c, 0), true);
-  assert.equal(holdsRecord(c, 1), false);
-  assert.equal(holdsRecord(c, 2), false);
   const p = j({ direction: "maximise", to_beat: 1.01, to_beat_strict: false, min_improvement_bips: 100,
     attempts: [{ stage: "promotion", status: "promoted", runs: [{ paired_ratio: 1.02 }, { paired_ratio: 1.03 }] }] });
   assert.equal(pairedBarNote(p), "At the pull request a claim must reach this; on main both runs must measure at least 1.0100× the record on the same samples.");

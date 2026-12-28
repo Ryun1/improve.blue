@@ -1,5 +1,5 @@
 // Ports of cb 0.6.3 pages/how.rs's tests that do not need the Rust fixture site (that byte-for-byte
-// check is scripts/test/web-parity.sh). In-place wording (ATTACK_INPLACE) is not rendered by web/, so
+// check is web/test/golden.test.ts). In-place wording (ATTACK_INPLACE) is not rendered by web/, so
 // the in-place halves of the mode test are left out.
 import { test } from "node:test";
 import assert from "node:assert/strict";

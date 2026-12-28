@@ -466,7 +466,7 @@ export function script(src: Href, blocking = false): Html {
 
 /** What a `<link>` is for (Rust `LinkRel`, with `Alternate(Mime)` spelled out): each fixes its
  * own `rel`, `type`, `as` and `crossorigin`. */
-export type LinkRel = "stylesheet" | "preload-font" | "icon" | "alternate-json" | "alternate-markdown";
+type LinkRel = "stylesheet" | "preload-font" | "icon" | "alternate-json" | "alternate-markdown";
 
 /** Rust's `Mime`: what an `alternate` link points at. */
 export type Mime = "json" | "markdown";
@@ -530,7 +530,7 @@ export function blankIcon(): Html {
  * itself; images from the site, `data:` and GitHub avatars; `fetch` only to the site; no
  * `<base>`; no form submits. Delivered as a `<meta>`, so the directives a meta policy ignores
  * (`frame-ancestors`, `report-uri`, `sandbox`) are absent. */
-export const CSP =
+const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; " +
   "img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self'; " +
   "connect-src 'self'; base-uri 'none'; form-action 'none'";
@@ -770,29 +770,6 @@ export class Href {
 /** `<caption>`; `class="vh"` (read, not shown) when the section's heading already says it. */
 export function caption(body: Html, shown: boolean): Html {
   return shown ? el("caption", [], body) : el("caption", [["class", "vh"]], body);
-}
-
-/** A table too wide for a phone that keeps its layout: `tableWrap` named `name` around
- * `<table class="<class>">`, then `name` as its (read, not shown) caption, then `rest`. */
-export function wrappedTable(cls: string, name: string, rest: Html): Html {
-  const t = concat([caption(text(name), false), rest]);
-  return tableWrap(name, el("table", [["class", cls]], t));
-}
-
-/** `<div class="table-wrap">` around a table, so it scrolls sideways inside the column. The box
- * takes keyboard focus, and as a `region` it is named from `name`, fixed text from the
- * generator (the table's caption), never submission text. */
-export function tableWrap(name: string, table: Html): Html {
-  return el(
-    "div",
-    [
-      ["class", "table-wrap"],
-      ["tabindex", "0"],
-      ["role", "region"],
-      ["aria-label", `${name}, scrolls sideways`],
-    ],
-    table,
-  );
 }
 
 /** `<table class="<class> stack" role="table">`: `caption`, a head row of `cols` (from

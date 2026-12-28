@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import {
-  COPY_FALLBACK, ENHANCE_JS, LIB_JS, MENU_CLOSE, RESEARCH_JS, SCRIPTS, THEME_SYSTEM, WIN_MOVE,
+  COPY_FALLBACK, ENHANCE_JS, LIB_JS, MENU_CLOSE, SCRIPTS, THEME_SYSTEM, WIN_MOVE,
   R_BACKSLASH, R_BRACKET, R_CHAR, R_CONST, R_DECLARE, R_ESCAPE, R_FETCH, R_GLOBAL, R_GUARD, R_HASH,
   R_HTML_COMMENT, R_LINE, R_LITERAL, R_MEMBER, R_OPEN, R_PIN, R_PINNED_LINE, R_SELECTOR, R_SLASH,
   R_TABLE, R_TEMPLATE, R_TIMER, R_UNTERMINATED, R_WORD,
@@ -13,11 +13,10 @@ import {
 
 const assets = new URL("../assets/", import.meta.url);
 const read = (n: string) => readFileSync(new URL(n, assets), "utf8");
-const RESEARCH = read("research.js");
 const ENHANCE = read("enhance.js");
 const LIB = read("lib.js");
 const THEME = read("theme.js");
-const SRC: Record<string, string> = { "research.js": RESEARCH, "enhance.js": ENHANCE, "lib.js": LIB, "theme.js": THEME };
+const SRC: Record<string, string> = { "enhance.js": ENHANCE, "lib.js": LIB, "theme.js": THEME };
 
 /** Rust's `str::replacen(from, to, 1)`. */
 const replacen = (s: string, from: string, to: string): string => {
@@ -40,10 +39,10 @@ test("every shipped script uses only safe constructs", () => {
 
 // Rust also scans a built site's assets/ (crate::pages::layout::fixture_site): there is no cb here to
 // build one, so this is the source half only.
-test("the shipped scripts are exactly lib.js, enhance.js, research.js, theme.js", () => {
+test("the shipped scripts are exactly lib.js, enhance.js, theme.js", () => {
   const js = readdirSync(assets).filter((n) => n.endsWith(".js")).sort();
   assert.deepEqual(js, SCRIPTS.map((x) => x.name).sort());
-  assert.deepEqual(js, ["enhance.js", "lib.js", "research.js", "theme.js"]);
+  assert.deepEqual(js, ["enhance.js", "lib.js", "theme.js"]);
 });
 
 test("messages name the line and the rule", () => {
@@ -52,14 +51,14 @@ test("messages name the line and the rule", () => {
   const want = `lib.js:${lines + 3}: [${R_WORD}] "innerHTML" is refused as an identifier anywhere`;
   assert.ok(p.some((m) => m.startsWith(want)), JSON.stringify(p));
   // A common word says what it is: refused as an identifier anywhere.
-  const p2 = scan(`${RESEARCH}\nvar t = x.domain;\n`, RESEARCH_JS);
+  const p2 = scan(`${ENHANCE}\nvar t = x.domain;\n`, ENHANCE_JS);
   assert.ok(p2.some((m) => m.includes('"domain" is refused as an identifier anywhere')), JSON.stringify(p2));
   // A problem with the whole file names no line.
   const p3 = scan(replaceAll(ENHANCE, "value = safeUrl(value);", "value = value;"), ENHANCE_JS);
   assert.ok(p3.some((m) => m.startsWith(`enhance.js: [${R_GUARD}]`)), JSON.stringify(p3));
 });
 
-// Each snippet is refused, in research.js and in enhance.js, by the rule named.
+// Each snippet is refused, in enhance.js, by the rule named.
 test("the scan finds each forbidden construct", () => {
   const cases: [string, string][] = [
     // markup and code from strings
@@ -212,13 +211,11 @@ test("the scan finds each forbidden construct", () => {
     ["new XMLHttpRequest();", R_WORD],
     ["new WebSocket(s);", R_WORD],
   ];
-  for (const x of [RESEARCH_JS, ENHANCE_JS]) {
-    for (const [snippet, rule] of cases) refused(x, SRC[x.name]!, snippet, rule);
-  }
+  for (const [snippet, rule] of cases) refused(ENHANCE_JS, ENHANCE, snippet, rule);
 });
 
 // Each allowance enhance.js has is exactly as wide as its pinned text: the neighbours are refused,
-// and by the rule named; research.js has none of them.
+// and by the rule named.
 test("enhance.js allowances admit only their own shape", () => {
   const src = ENHANCE;
   const enhance: [string, string][] = [
@@ -270,18 +267,6 @@ test("enhance.js allowances admit only their own shape", () => {
     ["document.querySelector(sel);", R_SELECTOR],
   ];
   for (const [snippet, rule] of enhance) refused(ENHANCE_JS, src, snippet, rule);
-  const research: [string, string][] = [
-    ["location.hash;", R_PIN],
-    ['localStorage.getItem("cb-theme");', R_PIN],
-    ['document.execCommand("copy");', R_PIN],
-    ["navigator.clipboard.writeText(s);", R_GLOBAL],
-    ['history.replaceState(null, "", s);', R_PIN],
-    ["CB.relTime(s);", R_GLOBAL],
-    ['x.removeAttribute("onclick");', R_PIN],
-    ['x.removeAttribute("open");', R_PIN],
-    ['n.removeAttribute("aria-current");', R_PIN],
-  ];
-  for (const [snippet, rule] of research) refused(RESEARCH_JS, RESEARCH, snippet, rule);
 });
 
 // The one inline style is WIN_MOVE, once, in enhance.js: a second copy, another property, another
@@ -308,7 +293,6 @@ test("WIN_MOVE pin admits only its line", () => {
   }
   refused(ENHANCE_JS, src, "w.style.cssText = s;", R_WORD);
   refused(ENHANCE_JS, src, 'w.attributeStyleMap.set("color", s);', R_WORD);
-  refused(RESEARCH_JS, RESEARCH, WIN_MOVE, R_PIN);
   refused(LIB_JS, LIB, WIN_MOVE, R_PIN);
   // A pinned text matches only where it starts: not inside a longer name or as a member of another
   // object (the shipped copy replaced, so the count alone would pass).
@@ -346,7 +330,7 @@ test("lib.js stays pure", () => {
 });
 
 test("a missing guard or a widened table is refused", () => {
-  for (const x of [RESEARCH_JS, ENHANCE_JS]) {
+  for (const x of [ENHANCE_JS]) {
     const clean = SRC[x.name]!;
     for (const [from, to, rule] of [
       ["var ATTRS = Object.freeze({", "var ATTRS = ({", R_GUARD],
@@ -423,7 +407,7 @@ test("code cannot hide from the lexer", () => {
     // a pinned line's text with more on its line is not that pinned line
     ['var ROOT = /^(\\.\\.\\/)*$/.test(root) ? root : ""; /[/]/; e.innerHTML = s;', R_SLASH],
   ];
-  for (const x of [RESEARCH_JS, ENHANCE_JS]) {
+  for (const x of [ENHANCE_JS]) {
     const clean = SRC[x.name]!;
     assert.equal(count(clean, ANCHOR), 1, x.name);
     for (const [shape, rule] of shapes) {
@@ -512,12 +496,12 @@ test("no pinned line starts with a slash", () => {
 // `<!--` or `-->` or non-ASCII text in a string, or a `/` in a comment, is allowed.
 test("comments, strings and comparisons pass", () => {
   const ok =
-    `${RESEARCH}\n// innerHTML, location, eval( and a.href = s are never used; a / b\n` +
+    `${ENHANCE}\n// innerHTML, location, eval( and a.href = s are never used; a / b\n` +
     `/* document.write(s) */\nvar note = "no innerHTML, location or eval here";\n` +
-    `function retrieval(x) { return x.count == 1 && R[x] === 2 && slots[x] = 3; }\n` +
+    `function retrieval(x) { return x.count == 1 && x[1] === 2; }\n` +
     `var path = "a/b <!-- c --> − #!" + 'd/e'; // #! x\n/* a\n b / c\n*/\n` +
     `var n = 0x1F + 1_000 + 1e-9 + .5 + 2 ** 3, big = 1n, o = n?.toFixed;\n`;
-  assert.deepEqual(scan(ok, RESEARCH_JS), []);
+  assert.deepEqual(scan(ok, ENHANCE_JS), []);
 });
 
 // The Rust test of the same name also needs the Rust sources; nothing here reads them.

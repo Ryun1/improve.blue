@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  isInvisible, stripInvisible, clip, clipWords, plain, redactEmails,
+  isInvisible, stripInvisible, clip,
   rustTrim, rustTrimStart, rustTrimEnd, splitWhitespace, charCount, cmpRust,
 } from "../src/text.ts";
 
@@ -26,26 +26,6 @@ test("clip", () => {
   assert.equal(clip("abc", 3), "abc");
   assert.equal(clip("a😀b😀c", 3), "a😀b…");
   assert.equal(charCount("a😀b"), 3);
-});
-
-test("clipWords", () => {
-  assert.equal(clipWords("one two three", 9), "one two…");
-  assert.equal(clipWords("one (two three", 6), "one…");
-  assert.equal(clipWords("one two", 7), "one two");
-  assert.equal(clipWords("onetwothree", 5), "onetw…");
-  assert.equal(clipWords("a😀 b😀 c", 4), "a😀…");
-});
-
-test("plain and redactEmails", () => {
-  assert.equal(
-    plain("Make [cardano-ledger](https://x.org/a) **fast**, `src/`\n  only"),
-    "Make cardano-ledger fast, src/ only",
-  );
-  assert.equal(plain("a [b] c"), "a [b] c");
-  assert.equal(plain("mail bob@example.com, or @alice"), "mail [email] or @alice");
-  assert.equal(redactEmails("a@b.c x@y.co. @z.com q@é.é"), "[email] [email] @z.com [email]");
-  assert.equal(redactEmails("a@b. a@.com"), "a@b. a@.com");
-  assert.equal(redactEmails("a  b@c.de"), "a  [email]");
 });
 
 test("rustTrim follows Unicode White_Space", () => {

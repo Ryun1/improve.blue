@@ -25,7 +25,7 @@ import { loadClosings, type Closings } from "./closing.ts";
 
 export { isSlug, pageSlugs };
 
-export const SCHEMA = 2;
+const SCHEMA = 2;
 
 export type Page = { path: string; body: string };
 /** `[path under the data dir, text]`, one per file under `diffs/`. */
@@ -38,7 +38,7 @@ export type Renderer = (data: Json, cfg: SiteConfig, base: string, patches: Patc
 /** The cb-rendered paths the generator deletes and rewrites, besides each listed challenge's
  * `<slug>/index.html`, `<slug>/agent.md`, `<slug>/s/` and `<slug>/frontier.json` (see `owned`;
  * the last is web/'s own, cb writes none). A trailing `/` is a directory. */
-export const OWNED: readonly string[] = ["index.html", "404.html", "agent.md", "assets/", "join/", "how/", "people/"];
+const OWNED: readonly string[] = ["index.html", "404.html", "agent.md", "assets/", "join/", "how/", "people/"];
 
 /** Everything the build deletes before it rewrites. */
 export function owned(data: Json): string[] {
@@ -76,10 +76,10 @@ const howPages = innerPage("how/index.html", HOW_TITLE, HOW_DESCRIPTION, howPage
 /** The registry: each page function adds its pages here. */
 export const pages: Renderer[] = [notFoundPage, hubPage, challengePages, submissionPages, joinPages, howPages, peoplePages, briefPages, frontierPages];
 
-const ASSETS = ["style.css", "theme.js", "research.js", "lib.js", "enhance.js", "aero.css", "aero-wall.svg", "instrument-sans.woff2"];
+const ASSETS = ["style.css", "theme.js", "lib.js", "enhance.js", "aero.css", "aero-wall.svg", "instrument-sans.woff2"];
 const ASSET_DIR = new URL("../assets/", import.meta.url);
 
-/** `assets/`: the eight shipped files byte for byte, then the two generated from `site.toml`. */
+/** `assets/`: the seven shipped files byte for byte, then the two generated from `site.toml`. */
 function assetFiles(cfg: SiteConfig): [string, Uint8Array | string][] {
   const [light, dark] = accents(cfg);
   return [

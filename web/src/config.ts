@@ -11,7 +11,7 @@ import { charCount, isInvisible, rustTrim } from "./text.ts";
 export { isRepo, isLink, isExternal };
 export type { Rgb };
 
-export const FILE = "site.toml";
+const FILE = "site.toml";
 /** The page backgrounds the accents are checked against, as `style.css` sets them. */
 export const PAPER_LIGHT = "#F7F7F5";
 export const PAPER_DARK = "#0E1016";
@@ -20,7 +20,7 @@ export const SURFACE_DARK = "#161922";
 /** The same two backgrounds under `theme = "aero"`. */
 export const AERO_PAPER_LIGHT = "#EEF4FA";
 export const AERO_PAPER_DARK = "#08121F";
-export const AERO_SURFACE_LIGHT = "#FFFFFF";
+const AERO_SURFACE_LIGHT = "#FFFFFF";
 export const AERO_SURFACE_DARK = "#0E1D33";
 /** (light, dark) */
 export const DEFAULT_ACCENT: readonly [string, string] = ["#0F6B7A", "#5CC3D1"];
@@ -86,7 +86,7 @@ function isJoin(s: string): boolean {
 const isControl = (c: number): boolean => c <= 0x1f || (c >= 0x7f && c <= 0x9f);
 
 /** context.rs `display_text`: a display string's problem, if any. */
-export function displayText(v: string, max: number, multiline: boolean, required: boolean): string | null {
+function displayText(v: string, max: number, multiline: boolean, required: boolean): string | null {
   for (const ch of v) {
     const c = ch.codePointAt(0)!;
     if (isInvisible(c) && !(multiline && c === 0x0a)) {

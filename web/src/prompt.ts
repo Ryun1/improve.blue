@@ -12,10 +12,10 @@ export const PRIVATE_REPO = "The repository is private: entry is by invitation, 
 export const BRANCH_LINE = "git switch -c yourlogin-short-name";
 
 /** The placeholder `BRANCH_LINE` names. */
-export const BRANCH_PLACEHOLDER = "yourlogin-short-name";
+const BRANCH_PLACEHOLDER = "yourlogin-short-name";
 
 /** Who a "where to run" sentence speaks to: the participant on the page, or their agent in the brief. */
-export type Audience = "page" | "brief";
+type Audience = "page" | "brief";
 
 type Place = { k: "fork"; repo: string; name: string } | { k: "private" } | { k: "unnamed" };
 
