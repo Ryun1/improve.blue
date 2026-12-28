@@ -12,7 +12,7 @@ Report privately anything that could:
 
 - give a pull request a token with write access or a secret, or run its
   code in a job that holds one, or in the Submission, Comment, Accept or
-  Site workflow (mldsa44-verify's submitted code does run in the `score`
+  Site workflow (the C challenges' submitted code does run in the `score`
   jobs of Submission and Accept, in the sandboxes described below: there,
   report anything it can do that they are meant to stop);
 - write to `main` other than through the pipeline described below, or
@@ -22,7 +22,7 @@ Report privately anything that could:
   including an input on which the judge's evaluator accepts what a Cardano
   node would reject;
 - let a program escape an evaluator, in particular in Accept's
-  differential job (below), or let mldsa44-verify's submitted C or
+  differential job (below), or let a C challenge's submitted C or
   assembly get past the build's checks or out of a sandbox, while it is
   compiled or while it runs;
 - make `scripts/get-cb.sh` run a `cb` other than the pinned one.
@@ -53,12 +53,13 @@ submission.
   builds to the submitted program. Aiken has no build scripts or macros; it
   evaluates module constants, pure code with no I/O, under a time and memory
   limit; dependencies are refused.) On Linux the evaluator and that compiler
-  run as `nobody` with no network. mldsa44-verify is the exception:
-- **mldsa44-verify compiles and runs what is submitted.** A submission
-  there is C and assembly. The `score` job of Submission, and both `score`
-  jobs of Accept, compile it and run the result; no other job does. These
-  jobs have a read-only token, no secret and no environment, and cannot
-  push. In them:
+  run as `nobody` with no network. The C challenges are the exception:
+- **The C challenges compile and run what is submitted.** They are
+  mldsa44-verify, slhdsa128s-verify and slhdsa-shake128s-verify; a
+  submission to one is C and assembly. The `score` job of Submission, and
+  both `score` jobs of Accept, compile it and run the result; no other job
+  does. These jobs have a read-only token, no secret and no environment, and
+  cannot push. In them:
   - *The build* first checks the source against a policy (no inline
     assembly, no pragmas, no includes but the allowed ones, and more), then
     compiles it, then checks the machine code against an instruction
@@ -66,7 +67,8 @@ submission.
     `cb`'s build sandbox: no network, no `sudo`, its own process
     namespace, the CI tokens taken out of its environment, and the home
     directory, the checkout and the build's workspace read-only, except
-    the nine files it builds.
+    the files it is there to build (`[build_sandbox]` in the challenge's
+    `challenge.toml` lists them).
   - *Verify and score* run as `nobody`, with no network, no way to gain
     privileges and a cleared environment, in a workspace they cannot write.
     Inside that, native runs call the submitted code only in a fresh child
@@ -88,9 +90,10 @@ submission.
     launcher still apply. Use a virtual machine or a container if that is
     not enough for you.
 
-  The details are in
-  [its threat model](challenges/mldsa44-verify/THREAT_MODEL.md) and
-  [`SAFETY.md`](challenges/mldsa44-verify/SAFETY.md).
+  The three judges share one kit. The details are in
+  [mldsa44-verify's threat model](challenges/mldsa44-verify/THREAT_MODEL.md)
+  and [`SAFETY.md`](challenges/mldsa44-verify/SAFETY.md); the other two's
+  threat models (below) add what is their own.
 - **Only two jobs push to `main`:** the Comment workflow's `comment` job,
   which logs each scored attempt and lands a valid patch, and the Accept
   workflow's `record` job, which logs verdicts and deletes rejected
@@ -121,10 +124,10 @@ submission.
   `cb record`. A differential that ran and disagreed turns every valid
   claim into `infra_failed`; one that could not run logs nothing, and the
   patch waits for the next Accept run. Either way the patch cannot be
-  promoted without a differential that ran and agreed. mldsa44-verify is
-  not a Plutus challenge and has no Haskell differential: Accept records it
-  as not applicable, and its judge compares the submission's own paths with
-  each other inside verify.
+  promoted without a differential that ran and agreed. The C challenges
+  are not Plutus challenges and have no Haskell differential: Accept records
+  it as not applicable, and their judges compare the submission's own paths
+  with each other inside verify.
 - **The differential job is not sandboxed.** Accept's `differential` job
   evaluates the landed program with both evaluators (the judge's and
   Haskell `uplc`) as the runner's own user (which has passwordless sudo on
