@@ -102,8 +102,9 @@ is_cabal "$cabal" || die "missing cabal $CABAL_VERSION (ghcup install cabal $CAB
 echo "build.sh: $ghc, $cabal"
 
 # How many modules compile at once: one for each CPU, and at most one for each
-# 3 GB of memory, since plutus-core's largest modules take that much. It is
-# GHC's -j; cabal builds one package at a time, or the two would multiply.
+# 3 GB of memory, since plutus-core's largest modules take that much. Each stage
+# of the build below gives it to cabal or to GHC, never to both, or the two
+# would multiply.
 jobs=$(nproc)
 by_memory=$(awk '/^MemTotal:/ { print int($2 / 3000000) }' /proc/meminfo)
 [ "$jobs" -le "$by_memory" ] || jobs=$by_memory
@@ -244,7 +245,8 @@ targets=(plutus-executables:exe:uplc admit:exe:admit)
 # not come in at whatever version cabal picks.
 "$cabal" build -v1 --dry-run "${in_project[@]}" "${targets[@]}" ||
     die "cabal cannot satisfy the frozen plan, judge/haskell/cabal.project.freeze (its reason is above)"
-python3 -I - <<'PY' || die "cabal's plan is not the frozen one, judge/haskell/cabal.project.freeze"
+# It also lists what uplc and admit need from outside the project, for stage 1.
+python3 -I - >"$work/external" <<'PY' || die "cabal's plan is not the frozen one, judge/haskell/cabal.project.freeze"
 import json, re, sys
 
 with open("cabal.project.judge.freeze", encoding="utf-8") as f:
@@ -253,9 +255,34 @@ with open("dist-newstyle/cache/plan.json", encoding="utf-8") as f:
     units = json.load(f)["install-plan"]
 planned = {(u["pkg-name"], u["pkg-version"]) for u in units if u.get("style") != "local"}
 for name, version in sorted(planned - frozen):
-    print(f"build.sh: {name} {version} is not in the freeze file")
-sys.exit(not planned or not planned <= frozen)
+    print(f"build.sh: {name} {version} is not in the freeze file", file=sys.stderr)
+if not planned or not planned <= frozen:
+    sys.exit(1)
+
+by_id = {u["id"]: u for u in units}
+todo = [i for i, u in by_id.items() if u.get("style") == "local" and u.get("component-name") in ("exe:uplc", "exe:admit")]
+needed = set()
+while todo:
+    i = todo.pop()
+    if i not in needed:
+        needed.add(i)
+        for part in (by_id[i], *by_id[i].get("components", {}).values()):
+            todo += part.get("depends", []) + part.get("exe-depends", [])
+# cabal takes a package outside the project by name only, and then builds all of
+# its planned components: name none that has one nobody here needs (a test
+# library, say). Where such a package is needed, stage 2 builds what is left.
+outside = {u["pkg-name"] for u in units if u["type"] == "configured" and u["style"] != "local"}
+unneeded = {u["pkg-name"] for i, u in by_id.items() if i not in needed}
+print("\n".join(sorted(outside - unneeded)))
 PY
+mapfile -t external <"$work/external"
+[ "${#external[@]}" -gt 0 ] || die "cabal's plan has no package from outside the project"
+
+# Stage 1: packages from outside the project, $jobs side by side. cabal gives --ghc-options
+# to the project's own packages only, so each GHC here compiles one module at a
+# time. The option stays because both stages must have the same configuration.
+"$cabal" build -v1 -j"$jobs" "${in_project[@]}" "${external[@]}"
+# Stage 2: the project's packages, one at a time, $jobs modules side by side.
 "$cabal" build -v1 -j1 "${in_project[@]}" "${targets[@]}"
 for b in plutus-executables:uplc admit:admit; do
     built=$("$cabal" list-bin -v0 "${in_project[@]}" "${b%:*}:exe:${b#*:}")
