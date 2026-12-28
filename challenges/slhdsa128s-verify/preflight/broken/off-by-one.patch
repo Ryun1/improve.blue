@@ -1,0 +1,17 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: broken: each chain of an even message digit starts one step late
+
+diff --git a/src/slhdsa/verify.h b/src/slhdsa/verify.h
+index 712597d..c77df70 100644
+--- a/src/slhdsa/verify.h
++++ b/src/slhdsa/verify.h
+@@ -20,7 +20,7 @@ static void slh_digits(uint8_t digit[SLH_LEN], const uint8_t m[SLH_N])
+   unsigned i, sum = 0;
+   for (i = 0; i < SLH_N; i++)
+   {
+-    digit[2 * i] = m[i] >> 4;
++    digit[2 * i] = (uint8_t)((m[i] >> 4) + (m[i] < 0xf0));
+     digit[2 * i + 1] = m[i] & 15;
+     sum += 30u - (unsigned)(m[i] >> 4) - (unsigned)(m[i] & 15);
+   }

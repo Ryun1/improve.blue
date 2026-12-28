@@ -9,12 +9,14 @@
 #    from it, so only verified bytes are ever run). A tarball with any other hash is refused and
 #    leaves nothing behind.
 # 2. shellcheck -S warning on every scripts/**/*.sh and scripts/dev/stub-gh/gh.
-# 3. The script tests: workflows.test.sh, get-cb.test.sh, ci-scripts.test.sh and join.test.sh.
+# 3. The script tests: workflows.test.sh, get-cb.test.sh, ci-scripts.test.sh, join.test.sh and
+#    kit-siblings.test.sh.
 # 4. .gitattributes: `git check-attr text -- x.patch` is `unset`.
 # 5. cb.pin parses: scripts/get-cb.sh, pointed at a release URL that does not exist and an
 #    empty directory, so it never downloads; its exit 4 (bad cb.pin) is a failure.
-# 6. web/: `npm ci --prefix web --ignore-scripts`, `tsc -p web` and the web tests, when node is
-#    24 or newer (otherwise a skip line is printed). node_modules is ignored by web/.gitignore.
+# 6. web/: `npm ci --prefix web --ignore-scripts`, `tsc -p web` (scripts/**/*.ts too), the web
+#    tests and scripts/test/*.test.ts, when node is 24 or newer (otherwise a skip line is
+#    printed). node_modules is ignored by web/.gitignore.
 #
 # Every check runs; the script exits 1 if any failed. Needs curl, tar, shasum, git, shellcheck,
 # ruby (workflows.test.sh) and jq.
@@ -30,7 +32,7 @@ ACTIONLINT_VERSION=1.7.12
 SHA_LINUX_AMD64=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
 SHA_DARWIN_ARM64=aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f
 # The files named in the plan: a missing one is a failure, not a skip.
-REQUIRED="scripts/dev/stub-gh/gh scripts/test/workflows.test.sh scripts/test/get-cb.test.sh scripts/test/ci-scripts.test.sh scripts/test/join.test.sh"
+REQUIRED="scripts/dev/stub-gh/gh scripts/test/workflows.test.sh scripts/test/get-cb.test.sh scripts/test/ci-scripts.test.sh scripts/test/join.test.sh scripts/test/kit-siblings.test.sh"
 
 FAILED=''
 pass() { printf 'ok %s\n' "$1"; }
@@ -121,7 +123,7 @@ else
 fi
 
 # 3. The script tests.
-for t in workflows get-cb ci-scripts join; do
+for t in workflows get-cb ci-scripts join kit-siblings; do
   f=scripts/test/$t.test.sh
   if [ ! -f "$f" ]; then continue; fi # reported as missing above
   echo "--- $f"
@@ -186,6 +188,7 @@ web_check() {
   fi
   if npx --prefix web tsc -p web; then pass 'web: tsc'; else failed 'web: tsc'; fi
   if node --test "web/test/*.test.*"; then pass 'web: tests'; else failed 'web: tests'; fi
+  if node --test "scripts/test/*.test.ts"; then pass 'scripts/test/*.test.ts'; else failed 'scripts/test/*.test.ts'; fi
 }
 web_check
 

@@ -10,7 +10,12 @@
 # else would rebuild the site with it (a token's dispatch does start a run). Without SLUG (a landing push, the daily run or a dispatch with no input: the
 # fan-out): dispatches one drain for every patch-mode challenge with a pending patch.
 #
-# Env: REPO (owner/name), GH_TOKEN (actions: write); SLUG ID (what this run decided; may be empty).
+# A dispatch that fails is retried (retry, lib.sh). One that still fails does not stop the others
+# or Site's; the job then exits 1, naming what was not dispatched. A dispatch whose answer was
+# lost is sent twice, which does no harm: a drain plans from main as it is when it starts.
+#
+# Env: REPO (owner/name), GH_TOKEN (actions: write); SLUG ID (what this run decided; may be
+# empty); CB_RETRIES and CB_RETRY_SLEEP (retry; optional).
 # Working directory: a full-history checkout of main.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -30,6 +35,15 @@ git fetch -q origin +refs/heads/main:refs/remotes/origin/main
 git reset -q --hard origin/main
 
 left=0
+missed=''
+# dispatch <what> <gh workflow run arguments...>: true if it was dispatched.
+dispatch() {
+  local what=$1
+  shift
+  if retry "dispatching $what" - gh workflow run "$@"; then return 0; fi
+  missed="$missed${missed:+, }$what"
+  return 1
+}
 for toml in challenges/*/challenge.toml; do
   [ -f "$toml" ] || continue
   slug=${toml#challenges/}
@@ -40,12 +54,15 @@ for toml in challenges/*/challenge.toml; do
   n=$(cb pending "$slug" | jq '.pending | length')
   valid "$n" "$RE_NUM" || die "cb pending $slug: unexpected output"
   [ "$n" != 0 ] || continue
-  gh workflow run accept.yml --ref main -R "$REPO" -f "slug=$slug"
-  note "$slug: $n pending; dispatched its drain"
+  if dispatch "$slug's drain" accept.yml --ref main -R "$REPO" -f "slug=$slug"; then
+    note "$slug: $n pending; dispatched its drain"
+  fi
   left=$((left + n))
 done
 [ "$left" -gt 0 ] || note "nothing pending"
 if [ -n "$only" ]; then
-  gh workflow run site.yml --ref main -R "$REPO"
-  note "dispatched Site for $only's verdict"
+  if dispatch Site site.yml --ref main -R "$REPO"; then
+    note "dispatched Site for $only's verdict"
+  fi
 fi
+[ -z "$missed" ] || die "not dispatched: $missed; the daily run starts every pending drain again, and Site can be dispatched by hand"
