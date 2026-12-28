@@ -29,7 +29,7 @@ SECP_SHA=0cdc758a56360bf58a851fe91085a327ec97685a # v0.6.0
 BLST_URL=https://github.com/supranational/blst.git
 BLST_SHA=8c7db7fe8d2ce6e76dc398ebd4d475c0ec564355 # v0.3.14
 GHC_VERSION=9.6.7
-CABAL_VERSION=3.16.0.0 # what ghcup installs; any 3.16 already there will do
+CABAL_VERSION=3.16.0.0
 PACKAGES="autoconf automake build-essential git libffi-dev libgmp-dev libncurses-dev libsodium-dev libtool pkg-config python3 zlib1g-dev"
 MAX_PACKED=67108864 # 64 MiB: scripts/ci/get-judge.sh downloads no more
 
@@ -53,8 +53,9 @@ work=$(cd "$2" && pwd)
 
 # The caller's environment must not change the build.
 unset CC CFLAGS CPPFLAGS LDFLAGS LIBS CPATH C_INCLUDE_PATH LIBRARY_PATH \
-    LD_LIBRARY_PATH PKG_CONFIG_PATH PKG_CONFIG_LIBDIR GHC_PACKAGE_PATH \
-    GHC_ENVIRONMENT GHCRTS CABAL_CONFIG CABAL_BUILDDIR \
+    AR LD NM RANLIB CONFIG_SITE MAKEFLAGS \
+    LD_LIBRARY_PATH PKG_CONFIG PKG_CONFIG_PATH PKG_CONFIG_LIBDIR \
+    GHC_PACKAGE_PATH GHC_ENVIRONMENT GHCRTS CABAL_CONFIG CABAL_BUILDDIR \
     GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
 export LC_ALL=C.UTF-8
 export CABAL_DIR=$work/cabal
@@ -81,7 +82,7 @@ fi
 [ -z "$need" ] || die "missing packages:$need (Ubuntu 24.04: apt-get install$need)"
 
 is_ghc() { [ "$("$1" --numeric-version 2>/dev/null)" = "$GHC_VERSION" ]; }
-is_cabal() { case "$("$1" --numeric-version 2>/dev/null)" in 3.16.*) ;; *) return 1 ;; esac; }
+is_cabal() { [ "$("$1" --numeric-version 2>/dev/null)" = "$CABAL_VERSION" ]; }
 # from_ghcup <tool> <version>: its path, once ghcup has it. The default
 # versions of the machine stay as they are.
 from_ghcup() {
@@ -97,11 +98,12 @@ is_ghc "$ghc" || ghc=$(from_ghcup ghc "$GHC_VERSION") || ghc=""
 is_ghc "$ghc" || die "missing GHC $GHC_VERSION (ghcup install ghc $GHC_VERSION)"
 cabal=$(command -v cabal || true)
 is_cabal "$cabal" || cabal=$(from_ghcup cabal "$CABAL_VERSION") || cabal=""
-is_cabal "$cabal" || die "missing cabal 3.16 (ghcup install cabal $CABAL_VERSION)"
+is_cabal "$cabal" || die "missing cabal $CABAL_VERSION (ghcup install cabal $CABAL_VERSION)"
 echo "build.sh: $ghc, $cabal"
 
-# One job for each CPU, and for each 3 GB of memory: plutus-core's largest
-# modules take that much.
+# How many modules compile at once: one for each CPU, and at most one for each
+# 3 GB of memory, since plutus-core's largest modules take that much. It is
+# GHC's -j; cabal builds one package at a time, or the two would multiply.
 jobs=$(nproc)
 by_memory=$(awk '/^MemTotal:/ { print int($2 / 3000000) }' /proc/meminfo)
 [ "$jobs" -le "$by_memory" ] || jobs=$by_memory
@@ -168,6 +170,8 @@ export PKG_CONFIG_PATH=$clibs/lib/pkgconfig LD_LIBRARY_PATH=$clibs/lib
 mkdir -p "$work/plutus/admit/app"
 cp "$here/haskell/admit.cabal" "$work/plutus/admit/"
 cp "$here/haskell/app/Admit.hs" "$work/plutus/admit/app/"
+# cabal takes the freeze file from its name: the project file's and .freeze.
+cp "$here/haskell/cabal.project.freeze" "$work/plutus/cabal.project.judge.freeze"
 cd "$work/plutus"
 
 # cabal.project without the workspace's other packages and what only they
@@ -234,7 +238,25 @@ PY
 
 in_project=(--project-file=cabal.project.judge --with-compiler="$ghc" --ghc-options="-j$jobs")
 "$cabal" update "${in_project[@]}"
-"$cabal" build -v1 -j"$jobs" "${in_project[@]}" plutus-executables:exe:uplc admit:exe:admit
+targets=(plutus-executables:exe:uplc admit:exe:admit)
+# The plan before the build. The freeze file binds the packages it names; one
+# that it does not name (a dependency on this architecture alone, say) must
+# not come in at whatever version cabal picks.
+"$cabal" build -v1 --dry-run "${in_project[@]}" "${targets[@]}" ||
+    die "cabal cannot satisfy the frozen plan, judge/haskell/cabal.project.freeze (its reason is above)"
+python3 -I - <<'PY' || die "cabal's plan is not the frozen one, judge/haskell/cabal.project.freeze"
+import json, re, sys
+
+with open("cabal.project.judge.freeze", encoding="utf-8") as f:
+    frozen = set(re.findall(r"\bany\.(\S+) ==([0-9.]+)", f.read()))
+with open("dist-newstyle/cache/plan.json", encoding="utf-8") as f:
+    units = json.load(f)["install-plan"]
+planned = {(u["pkg-name"], u["pkg-version"]) for u in units if u.get("style") != "local"}
+for name, version in sorted(planned - frozen):
+    print(f"build.sh: {name} {version} is not in the freeze file")
+sys.exit(not planned or not planned <= frozen)
+PY
+"$cabal" build -v1 -j1 "${in_project[@]}" "${targets[@]}"
 for b in plutus-executables:uplc admit:admit; do
     built=$("$cabal" list-bin -v0 "${in_project[@]}" "${b%:*}:exe:${b#*:}")
     strip -o "$bin/${b#*:}" "$built"
