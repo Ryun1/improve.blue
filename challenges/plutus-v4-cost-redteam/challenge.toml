@@ -1,0 +1,25 @@
+[challenge]
+slug      = "plutus-v4-cost-redteam"
+family    = "resource"
+direction = "maximise"
+status    = "draft"          # draft | open | closed
+runner    = "ubuntu-24.04"   # pinned image
+
+[submissions]
+mode            = "patch"
+base            = "baseline"
+editable        = ["program.flat.hex", "src/"]   # the scored program; src/ is kept for review, never built
+max_patch_bytes = 65536
+max_tree_bytes  = 131072
+
+[commands]
+setup  = "./setup.sh"        # builds judge/ (trusted); there is no build step: a submission is data
+verify = "./verifier/run"    # exit 0 + JSON {ok, detail}
+score  = "./bench/run"       # JSON {metrics: {...}}
+
+[objective]
+expr                 = "est_cycles"   # estimated cycles to run the program, less those to decode it
+min_improvement_bips = 200
+
+[inputs]
+salted = false   # the program is the whole input: an attacker picks theirs too
