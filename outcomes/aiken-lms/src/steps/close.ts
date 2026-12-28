@@ -17,7 +17,7 @@ export async function close(env: Env): Promise<void> {
   const { utxo: a, counter } = await lockOf(env, ctx, 'spend:3');
   const shape = finalShape(a, env.pq.pk, ctx.operator);
   const fee = await feeFor(env, ctx, a, shape, validToSlot);
-  const signed = signSpend(env, a, shape, fee, counter);
+  const signed = signSpend(env, a, shape, fee, { from: counter });
   const settled = await checkSpend(env, 'close', planOf(env, ctx, a, signed.outputs, signed.sig, fee, validToSlot), signed);
   await submitSpend(env, 'close', settled, 'nothing: the demo is complete', validToSlot);
 }

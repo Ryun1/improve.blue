@@ -1,0 +1,1026 @@
+Challenge: slhdsa128s-verify
+Builds-on: cardanobikes-sha-sched
+Summary: Message schedule one slot ahead of the rounds, folded rounds 4-5, five queue-fed chain lanes, T_l beside last chains
+
+diff --git a/src/slhdsa/sha2.h b/src/slhdsa/sha2.h
+--- a/src/slhdsa/sha2.h
++++ b/src/slhdsa/sha2.h
+@@ -84,13 +84,13 @@
+   slh_store_n(out, st);
+ }
+ 
+-static void slh_f(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
++static inline void slh_f(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
+                   const uint8_t m[SLH_N])
+ {
+   slh_tl(h, out, a, m, SLH_N);
+ }
+ 
+-static void slh_h(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
++static inline void slh_h(const struct slh_hash *h, uint8_t out[SLH_N], const struct slh_adrs *a,
+                   const uint8_t m[2 * SLH_N])
+ {
+   slh_tl(h, out, a, m, 2 * SLH_N);
+@@ -98,7 +98,7 @@
+ 
+ /* Algorithm 5 from step `start` to 15: one block a step, in which only the
+  * hash address and the value change. */
+-static void slh_chain(const struct slh_hash *h, uint8_t out[SLH_N], const uint8_t in[SLH_N],
++static inline void slh_chain(const struct slh_hash *h, uint8_t out[SLH_N], const uint8_t in[SLH_N],
+                       const struct slh_adrs *a, unsigned start)
+ {
+   uint8_t b[64] = {0};
+diff --git a/src/x86_64/sha256x.h b/src/x86_64/sha256x.h
+new file mode 100644
+--- /dev/null
++++ b/src/x86_64/sha256x.h
+@@ -0,0 +1,419 @@
++/*
++ * SHA-256 compressions with the SHA extensions, several independent blocks
++ * at once (cardanobikes). The reference runs one block at a time, so each
++ * sha256rnds2 waits for the one before it; interleaved blocks keep the
++ * unit busy. All lanes start from the same midstate (PK.seed || 0^48),
++ * kept in the instructions' ABEF/CDGH order, and each returns the first 16
++ * bytes of its digest, which is all FIPS 205's F, H and T_l keep.
++ * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
++ */
++#ifndef SLH_SHA256X_H
++#define SLH_SHA256X_H
++
++#include <immintrin.h>
++#include <stdint.h>
++
++#include "../slhdsa/params.h"
++#include "../slhdsa/sha256_k.h"
++
++struct slh_mid
++{
++  __m128i abef, cdgh;   /* the midstate after PK.seed || 0^48 */
++  __m128i sabef, scdgh; /* and after the first four rounds of a block prefix */
++};
++
++static inline void slh_mid_load(struct slh_mid *m, const uint32_t st[8])
++{
++  __m128i t = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)(const void *)st), 0xb1);
++  __m128i s1 = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)(const void *)(st + 4)), 0x1b);
++  m->abef = _mm_alignr_epi8(t, s1, 8);
++  m->cdgh = _mm_blend_epi16(s1, t, 0xf0);
++  m->sabef = m->abef;
++  m->scdgh = m->cdgh;
++}
++
++/* Rounds 0 to 3 depend only on a block's first 16 bytes. Within one layer
++ * every F and H block starts with the same 16 bytes of ADRSc (layer, tree,
++ * type, key pair, and the high half of the chain or height index, which is
++ * zero), so those rounds are run once here and the kernels start at round 4
++ * (cardanobikes). */
++static inline void slh_mid_prefix(struct slh_mid *m, const uint8_t b[16])
++{
++  const __m128i bswap = _mm_set_epi64x(0x0c0d0e0f08090a0bll, 0x0405060700010203ll);
++  __m128i w = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)b), bswap);
++  __m128i c = m->cdgh, a = m->abef;
++  w = _mm_add_epi32(w, _mm_loadu_si128((const __m128i *)(const void *)slh_sha256_k));
++  c = pqv_sha256rnds2(c, a, w);
++  a = pqv_sha256rnds2(a, c, _mm_shuffle_epi32(w, 0x0e));
++  m->sabef = a;
++  m->scdgh = c;
++}
++
++/* The digest's first 16 bytes (A, B, C, D, big-endian) from ABEF and CDGH. */
++static inline void slh_store16(uint8_t out[16], __m128i abef, __m128i cdgh)
++{
++  /* abef = (F, E, B, A) and cdgh = (H, G, D, C) as 32-bit lanes, low first. */
++  const __m128i bswap = _mm_set_epi64x(0x0c0d0e0f08090a0bll, 0x0405060700010203ll);
++  __m128i ab = _mm_shuffle_epi32(abef, 0x0b);  /* A B . . */
++  __m128i cd = _mm_shuffle_epi32(cdgh, 0x0b);  /* C D . . */
++  __m128i abcd = _mm_unpacklo_epi64(ab, cd);
++  _mm_storeu_si128((__m128i *)(void *)out, _mm_shuffle_epi8(abcd, bswap));
++}
++
++#define SLH_BSWAP _mm_set_epi64x(0x0c0d0e0f08090a0bll, 0x0405060700010203ll)
++#define SLH_KW(i) _mm_loadu_si128((const __m128i *)(const void *)(slh_sha256_k + 4 * (i)))
++
++/* WOTS+ values are held in B,A,D,C word order. This is one unpack of
++ * the two high halves returned by SHA-NI after feed-forward. Reversing
++ * each 64-bit half converts between this form and signature bytes. */
++static inline __m128i slh_wots_swap(__m128i x)
++{
++  return _mm_shuffle_epi8(x, _mm_setr_epi8(7,6,5,4,3,2,1,0,15,14,13,12,11,10,9,8));
++}
++
++/* A chain in a lane of the kernels that run a fixed set of chains. */
++struct slh_wots_lane
++{
++  __m128i value;
++  __m128i sched;    /* words 16 to 19 without what the value adds */
++  __m128i fold;     /* the state after round 5 without what word 5 adds */
++  uint64_t address; /* words 4 and 5 without the value */
++  unsigned chain, left;
++};
++
++/* The T_l of a layer, hashed block by block beside the chains. */
++struct slh_tl
++{
++  __m128i abef, cdgh;
++  const uint8_t *next;
++};
++
++static inline uint32_t slh_ror32(uint32_t x, unsigned n)
++{
++  return (x >> n) | (x << (32 - n));
++}
++
++/* In a chain block words 0 to 3 and 10 to 15 are fixed and word 4 is the
++ * chain's, so of words 16 to 19 only W16 (through W9) and W18 (through
++ * W16) change from step to step (cardanobikes). */
++static inline __m128i slh_wots_sched(__m128i prefix, uint32_t w4)
++{
++  uint32_t w[4], w15 = 8 * (64 + 38), w16, w17, w18, w19;
++  _mm_storeu_si128((__m128i *)(void *)w, prefix);
++#define SLH_S0(x) (slh_ror32(x, 7) ^ slh_ror32(x, 18) ^ ((x) >> 3))
++#define SLH_S1(x) (slh_ror32(x, 17) ^ slh_ror32(x, 19) ^ ((x) >> 10))
++  w16 = SLH_S0(w[1]) + w[0];
++  w17 = SLH_S1(w15) + SLH_S0(w[2]) + w[1];
++  w18 = SLH_S0(w[3]) + w[2];
++  w19 = SLH_S1(w17) + SLH_S0(w4) + w[3];
++  return _mm_set_epi32((int)w19, (int)w18, (int)w17, (int)w16);
++}
++
++/* Rounds 4 and 5 of a chain block start from the layer's state after round
++ * 3 and take word 4, the chain's, and word 5, whose low half is the first
++ * two bytes of the value. Word 5 enters round 5 only, where it is added
++ * into the new A and E. So each chain keeps what the two rounds leave when
++ * word 5 is zero, a step adds its word 5 to that and starts at round 6:
++ * 29 sha256rnds2 instead of 30. The shuffle that puts word 5 in the two
++ * places carries word 4 into the other two, which is taken off here. */
++static inline __m128i slh_wots_fold(const struct slh_mid *m, uint32_t w4)
++{
++  __m128i wk = _mm_set_epi32(0, 0, (int)slh_sha256_k[5], (int)(slh_sha256_k[4] + w4));
++  __m128i x = pqv_sha256rnds2(m->scdgh, m->sabef, wk);
++  return _mm_sub_epi32(x, _mm_set_epi32(0, (int)w4, 0, (int)w4));
++}
++
++/* The kernels below are written once, for any number of lanes. A block is
++ * cut into slots of four rounds; SLH_C1 to SLH_C5 name the lanes a kernel
++ * runs, and SLH_ON or SLH_OFF says whether it also hashes T_l blocks. In a
++ * slot every lane in turn adds K to the words of its group, makes the
++ * words of the next group and runs its four rounds. The words are made one
++ * slot before the rounds that take them, so that no sha256rnds2 waits for
++ * a sha256msg2 of its own slot: only the rounds of a lane wait for one
++ * another, and the lanes fill the gaps between them. */
++#define SLH_ON(x) x
++#define SLH_OFF(x)
++#define SLH_C1(F, i) F(0, i)
++#define SLH_C2(F, i) SLH_C1(F, i) F(1, i)
++#define SLH_C3(F, i) SLH_C2(F, i) F(2, i)
++#define SLH_C4(F, i) SLH_C3(F, i) F(3, i)
++#define SLH_C5(F, i) SLH_C4(F, i) F(4, i)
++
++/* Words 4i to 4i + 3 from the sixteen before, into the lane's ring. */
++#define SLH_MSG(L, i)                                                                  \
++  {                                                                                    \
++    __m128i m3_ = m##L[((i) + 3) & 3];                                                 \
++    __m128i w_ = pqv_sha256msg1(m##L[(i) & 3], m##L[((i) + 1) & 3]);                   \
++    w_ = _mm_add_epi32(w_, _mm_alignr_epi8(m3_, m##L[((i) + 2) & 3], 4));              \
++    m##L[(i) & 3] = pqv_sha256msg2(w_, m3_);                                           \
++  }
++
++/* Four rounds with W + K in q. */
++#define SLH_RR(L)                                                                      \
++  c##L = pqv_sha256rnds2(c##L, a##L, q##L);                                            \
++  a##L = pqv_sha256rnds2(a##L, c##L, _mm_shuffle_epi32(q##L, 0x0e));
++
++/* The rounds of group i, whose words are in the ring. */
++#define SLH_WP(L, i)                                                                   \
++  q##L = _mm_add_epi32(m##L[(i) & 3], SLH_KW(i));                                      \
++  SLH_RR(L)
++
++/* The same, and the words of group i + 1 for the next slot. */
++#define SLH_WS(L, i)                                                                   \
++  q##L = _mm_add_epi32(m##L[(i) & 3], SLH_KW(i));                                      \
++  SLH_MSG(L, (i) + 1)                                                                  \
++  SLH_RR(L)
++
++/* Rounds 4 to 7 of a block whose word 4 is fixed: 4 and 5 from the fold X
++ * (slh_wots_fold) and word 5, then 6 and 7. */
++#define SLH_FOLDED(L, X)                                                               \
++  c##L = _mm_add_epi32(X, _mm_shuffle_epi32(m##L[1], 0x44));                           \
++  q##L = _mm_shuffle_epi32(_mm_add_epi32(m##L[1], SLH_KW(1)), 0x0e);                   \
++  a##L = pqv_sha256rnds2(sabef, c##L, q##L);
++
++/* All sixteen groups of a whole block. */
++#define SLH_BLOCK(L)                                                                   \
++  SLH_WP(L, 0) SLH_WP(L, 1) SLH_WP(L, 2) SLH_WS(L, 3) SLH_WS(L, 4) SLH_WS(L, 5)        \
++  SLH_WS(L, 6) SLH_WS(L, 7) SLH_WS(L, 8) SLH_WS(L, 9) SLH_WS(L, 10) SLH_WS(L, 11)      \
++  SLH_WS(L, 12) SLH_WS(L, 13) SLH_WS(L, 14) SLH_WP(L, 15)
++
++/* A chain lane: p is its chain, d the value, k the address. The 22-byte
++ * address ends in the middle of word 5. Two shuffles put all 16 bytes of
++ * the previous digest in words 5..9, leaving zeroes for the address and
++ * padding. Words 0..3 and 12..15 are shared. */
++#define SLH_WLOAD(L, i)                                                                \
++  m##L[1] = _mm_or_si128(_mm_cvtsi64_si128((long long)k##L),                           \
++                         _mm_shuffle_epi8(d##L, first));                               \
++  m##L[2] = _mm_or_si128(pad, _mm_shuffle_epi8(d##L, last));                           \
++  m##L[3] = tail;                                                                      \
++  k##L += (uint64_t)1 << 48;
++
++#define SLH_WF(L, i) SLH_FOLDED(L, p##L->fold)
++
++/* Group 3 is all padding: its W + K is one constant. Words 16 to 19 are
++ * made here from the chain's fixed part, without sha256msg1 or
++ * sha256msg2. */
++#define SLH_WT(L, i)                                                                   \
++  {                                                                                    \
++    __m128i t_ = _mm_add_epi32(_mm_srli_epi64(m##L[2], 32), p##L->sched);              \
++    __m128i u_ = _mm_shuffle_epi32(t_, 0);                                             \
++    __m128i w_ = _mm_xor_si128(_mm_xor_si128(_mm_srli_epi64(u_, 17),                   \
++                                             _mm_srli_epi64(u_, 19)),                  \
++                               _mm_srli_epi32(u_, 10));                                \
++    m##L[0] = _mm_add_epi32(t_, _mm_and_si128(w_, lane2_));                            \
++  }                                                                                    \
++  c##L = pqv_sha256rnds2(c##L, a##L, kt_);                                             \
++  a##L = pqv_sha256rnds2(a##L, c##L, kh_);
++
++/* The lane of T_l blocks: whole blocks from memory, each from the state
++ * the one before it left. */
++#define SLH_TDECL                                                                      \
++  const __m128i bs_ = SLH_BSWAP;                                                       \
++  const uint8_t *pt = tl->next;                                                        \
++  __m128i at = tl->abef, ct = tl->cdgh, ft, ht, qt, mt[4];
++
++#define SLH_TLOAD                                                                      \
++  mt[0] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)pt), bs_);   \
++  mt[1] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(pt + 16)), bs_); \
++  mt[2] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(pt + 32)), bs_); \
++  mt[3] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(pt + 48)), bs_); \
++  pt += 64;                                                                            \
++  ft = at;                                                                             \
++  ht = ct;
++
++#define SLH_TEND                                                                       \
++  at = _mm_add_epi32(at, ft);                                                          \
++  ct = _mm_add_epi32(ct, ht);
++
++#define SLH_TSAVE                                                                      \
++  tl->next = pt;                                                                       \
++  tl->abef = at;                                                                       \
++  tl->cdgh = ct;
++
++/* Slots 1 to 15 of the chain lanes C, and of a T_l block where T is
++ * SLH_ON. */
++#define SLH_WSLOTS(C, T)                                                               \
++  C(SLH_WF, 1) T(SLH_WP(t, 1))                                                         \
++  C(SLH_WP, 2) T(SLH_WP(t, 2))                                                         \
++  C(SLH_WT, 3) T(SLH_WS(t, 3))                                                         \
++  C(SLH_WS, 4) T(SLH_WS(t, 4))                                                         \
++  C(SLH_WS, 5) T(SLH_WS(t, 5))                                                         \
++  C(SLH_WS, 6) T(SLH_WS(t, 6))                                                         \
++  C(SLH_WS, 7) T(SLH_WS(t, 7))                                                         \
++  C(SLH_WS, 8) T(SLH_WS(t, 8))                                                         \
++  C(SLH_WS, 9) T(SLH_WS(t, 9))                                                         \
++  C(SLH_WS, 10) T(SLH_WS(t, 10))                                                       \
++  C(SLH_WS, 11) T(SLH_WS(t, 11))                                                       \
++  C(SLH_WS, 12) T(SLH_WS(t, 12))                                                       \
++  C(SLH_WS, 13) T(SLH_WS(t, 13))                                                       \
++  C(SLH_WS, 14) T(SLH_WS(t, 14))                                                       \
++  C(SLH_WP, 15) T(SLH_WP(t, 15))
++
++#define SLH_WCONSTS                                                                    \
++  const __m128i first = _mm_setr_epi8(-1,-1,-1,-1,6,7,-1,-1,2,3,4,5,14,15,0,1);        \
++  const __m128i last = _mm_setr_epi8(10,11,12,13,-1,-1,8,9,-1,-1,-1,-1,-1,-1,-1,-1);   \
++  const __m128i pad = _mm_set_epi32(0, 0, 0x8000, 0);                                  \
++  const __m128i tail = _mm_set_epi32(8 * (64 + 38), 0, 0, 0);                          \
++  const __m128i lane2_ = _mm_set_epi32(0, -1, 0, 0);                                   \
++  const __m128i kt_ = _mm_add_epi32(tail, SLH_KW(3)), kh_ = _mm_shuffle_epi32(kt_, 0x0e); \
++  const __m128i sabef = mid->sabef;
++
++#define SLH_WDECL(L, i)                                                                \
++  const struct slh_wots_lane *const p##L = &lane[L];                                   \
++  uint64_t k##L = p##L->address;                                                       \
++  __m128i d##L = p##L->value, m##L[4], a##L, c##L, q##L;
++
++#define SLH_WEND(L, i)                                                                 \
++  d##L = _mm_unpackhi_epi64(_mm_add_epi32(a##L, mid->abef),                            \
++                            _mm_add_epi32(c##L, mid->cdgh));
++
++#define SLH_WSAVE(L, i)                                                                \
++  lane[L].value = d##L;                                                                \
++  lane[L].address = k##L;
++
++/* Advance the chains of the lanes C by the same number of steps, with as
++ * many T_l blocks where T is SLH_ON. */
++#define SLH_WKERNEL(C, T)                                                              \
++  SLH_WCONSTS                                                                          \
++  C(SLH_WDECL, 0) T(SLH_TDECL)                                                         \
++  (void)tl;                                                                            \
++  _mm256_zeroupper();                                                                  \
++  do                                                                                   \
++  {                                                                                    \
++    C(SLH_WLOAD, 0) T(SLH_TLOAD SLH_WP(t, 0))                                          \
++    SLH_WSLOTS(C, T)                                                                   \
++    C(SLH_WEND, 0) T(SLH_TEND)                                                         \
++  } while (--steps);                                                                   \
++  C(SLH_WSAVE, 0) T(SLH_TSAVE)
++
++static __attribute__((noinline)) void slh_w4(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                             struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C4, SLH_OFF)
++}
++
++static __attribute__((noinline)) void slh_w3(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                             struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C3, SLH_OFF)
++}
++
++static __attribute__((noinline)) void slh_w2(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                             struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C2, SLH_OFF)
++}
++
++static __attribute__((noinline)) void slh_w1(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                             struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C1, SLH_OFF)
++}
++
++static __attribute__((noinline)) void slh_w4t(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                              struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C4, SLH_ON)
++}
++
++static __attribute__((noinline)) void slh_w3t(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                              struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C3, SLH_ON)
++}
++
++static __attribute__((noinline)) void slh_w2t(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                              struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C2, SLH_ON)
++}
++
++static __attribute__((noinline)) void slh_w1t(const struct slh_mid *mid, struct slh_wots_lane *lane,
++                                              struct slh_tl *tl, unsigned steps)
++{
++  SLH_WKERNEL(SLH_C1, SLH_ON)
++}
++
++/* A layer's chains for the kernel that takes its chains itself: what each
++ * needs to run in a lane, and the queue of the chains that have steps to
++ * make. One more chain stands for "none": the queue ends in six of it. */
++struct slh_chain
++{
++  __m128i val;    /* the value so far, in the lanes' order: halves byte-reversed */
++  __m128i sched;  /* slh_wots_sched */
++  __m128i fold;   /* slh_wots_fold */
++  uint64_t start; /* the address the chain starts at */
++  uint64_t unused;
++};
++
++struct slh_wots_run
++{
++  struct slh_chain chain[SLH_LEN + 1];
++  struct slh_chain *queue[SLH_LEN + 6];
++  struct slh_chain *lane[5]; /* out: each lane's chain */
++  uint64_t k[5];             /* out: and its address */
++  size_t n;                  /* chains in the queue */
++};
++
++#define SLH_CDECL(L, i)                                                                \
++  struct slh_chain *p##L = run->queue[L];                                              \
++  uint64_t k##L = p##L->start;                                                         \
++  __m128i d##L, m##L[4], a##L, c##L, q##L;
++
++#define SLH_CLOAD(L, i)                                                                \
++  d##L = p##L->val;                                                                    \
++  SLH_WLOAD(L, i)
++
++/* A chain is complete when its hash address reaches 15. The lane then
++ * takes the next chain of the queue, by selection, not by a branch. */
++#define SLH_CEND(L, i)                                                                 \
++  p##L->val = _mm_unpackhi_epi64(_mm_add_epi32(a##L, mid->abef),                       \
++                                 _mm_add_epi32(c##L, mid->cdgh));                      \
++  {                                                                                    \
++    struct slh_chain *next_ = run->queue[q];                                           \
++    const uint64_t start_ = next_->start;                                              \
++    const size_t over_ = k##L >= limit;                                                \
++    p##L = over_ ? next_ : p##L;                                                       \
++    k##L = over_ ? start_ : k##L;                                                      \
++    q += over_;                                                                        \
++  }
++
++#define SLH_CSAVE(L, i)                                                                \
++  run->lane[L] = p##L;                                                                 \
++  run->k[L] = k##L;
++
++/* Five lanes that take their chains from the queue themselves, until a
++ * lane completes a chain and the queue has none left. Needs five chains in
++ * the queue. */
++static __attribute__((noinline)) void slh_w5c(const struct slh_mid *mid, struct slh_wots_run *run)
++{
++  SLH_WCONSTS
++  const uint64_t limit = (uint64_t)15 << 48;
++  const size_t n = run->n;
++  size_t q = 5;
++  SLH_C5(SLH_CDECL, 0)
++  _mm256_zeroupper();
++  do
++  {
++    SLH_C5(SLH_CLOAD, 0)
++    SLH_WSLOTS(SLH_C5, SLH_OFF)
++    SLH_C5(SLH_CEND, 0)
++  } while (q <= n);
++  SLH_C5(SLH_CSAVE, 0)
++}
++
++/* T_l blocks alone: the ones that wait for the last chains. */
++static void slh_tl_run(struct slh_tl *tl, unsigned steps)
++{
++  SLH_TDECL
++  _mm256_zeroupper();
++  do
++  {
++    SLH_TLOAD
++    SLH_BLOCK(t)
++    SLH_TEND
++  } while (--steps);
++  SLH_TSAVE
++}
++
++#endif
+diff --git a/src/x86_64/verify.c b/src/x86_64/verify.c
+--- a/src/x86_64/verify.c
++++ b/src/x86_64/verify.c
+@@ -1,5 +1,30 @@
+ /*
+- * The x86_64 entry: the portable verify over the SHA extensions.
++ * The x86_64 entry: SLH-DSA-SHA2-128s verify over the SHA extensions, with
++ * independent hashes run five at a time (after cardanobikes, ramosn and the
++ * reference).
++ *
++ * - WOTS+ chains: the 35 chains of a layer go through five lanes in the
++ *   order of their index; a lane that finishes its chain takes the next
++ *   one. The last chains finish in kernels of fewer lanes, with T_l's
++ *   blocks beside them.
++ * - FORS: the 14 trees climb in groups of five, five and four, level by
++ *   level.
++ * - T_k, T_l and the authentication paths: blocks hashed one after
++ *   another, carrying ABEF and CDGH. Beside T_k and the authentication
++ *   paths the next layer's chains are prepared. H_msg keeps the reference
++ *   implementation.
++ *
++ * Builds on cardanobikes-sha-sched (cardanobikes: the fixed words of a
++ * chain block's schedule computed once per chain, FORS trees climbed in
++ * registers, narrower chain kernels once the chains run out), itself on
++ * ramosn-sha2-fourlane (ramosn: four WOTS chains held in SHA registers,
++ * in-place T_l, direct pair packing) and cardanobikes-sha-words. Added
++ * here: the message schedule made one slot ahead of the rounds; rounds 4
++ * and 5 of chain, FORS and authentication path blocks folded into one
++ * sha256rnds2 per chain or height; five lanes that take their chains from
++ * a queue inside the kernel; T_l blocks hashed beside the last chains; the
++ * next layer's chains prepared beside hashes that wait for one another.
++ *
+  * Derived from pq-code-package/slhdsa-c @ 4d41884 (Copyright (c) The slhdsa-c
+  * project authors), reduced to the verify of one parameter set. See NOTICE.
+  * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
+@@ -7,13 +32,531 @@
+ #include "pqverify.h"
+ 
+ #include "sha256_ni.h"
++#include "sha256x.h"
+ 
+ #include "../slhdsa/sha2.h"
+-#include "../slhdsa/serial.h"
+-#include "../slhdsa/verify.h"
++
++/* What a layer's WOTS+ signature and authentication path need that its
++ * message, the root of the layer below, does not decide: the prefixes of
++ * their blocks with the first rounds, every chain's start value and
++ * constants, the frame of the T_l input. Nothing here waits for a hash of
++ * the layer below, so it is computed beside hashes that do nothing but
++ * wait for one another: the blocks of the authentication path below, or
++ * for the bottom layer those of the FORS roots' T_k. */
++struct slh_layer
++{
++  struct slh_mid mid;    /* the chain blocks' prefix */
++  struct slh_mid tree;   /* the authentication path's */
++  __m128i prefix;        /* the first 16 bytes of a chain block, as words */
++  __m128i w0;            /* and of an authentication path block */
++  struct slh_wots_run run;
++  uint8_t ends[10 * 64]; /* T_l's input: address, chain ends, padding */
++};
++
++static inline void slh_layer_begin(struct slh_layer *y, const struct slh_mid *mid0,
++                                   struct slh_adrs *a, uint32_t leaf)
++{
++  uint8_t adr[22];
++  y->mid = *mid0;
++  y->tree = *mid0;
++  slh_adrs_type(a, SLH_WOTS_HASH, leaf, 0, 0);
++  slh_adrsc(adr, a);
++  _mm256_zeroupper();
++  slh_mid_prefix(&y->mid, adr);
++  y->prefix = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)adr), SLH_BSWAP);
++  slh_adrs_type(a, SLH_TREE, 0, 0, 0);
++  slh_adrsc(adr, a);
++  slh_mid_prefix(&y->tree, adr);
++  y->w0 = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)adr), SLH_BSWAP);
++  y->run.chain[SLH_LEN].val = _mm_setzero_si128();
++  y->run.chain[SLH_LEN].sched = _mm_setzero_si128();
++  y->run.chain[SLH_LEN].fold = _mm_setzero_si128();
++  y->run.chain[SLH_LEN].start = 0;
++  slh_adrs_type(a, SLH_WOTS_PK, leaf, 0, 0);
++  slh_adrsc(y->ends, a);
++  y->ends[22 + SLH_LEN * SLH_N] = 0x80;
++  memset(y->ends + 22 + SLH_LEN * SLH_N + 1, 0, sizeof y->ends - (22 + SLH_LEN * SLH_N + 1) - 4);
++  slh_store32(y->ends + sizeof y->ends - 4, 8 * (64 + 22 + SLH_LEN * SLH_N));
++  _mm256_zeroupper();
++}
++
++/* Chain i of the layer: its value in the signature and its constants. */
++static inline void slh_layer_chain(struct slh_layer *y, const uint8_t *sig, unsigned i)
++{
++  const uint32_t w4 = (uint32_t)i << 16;
++  struct slh_chain *p = &y->run.chain[i];
++  p->val = slh_wots_swap(_mm_loadu_si128((const __m128i *)(const void *)(sig + i * SLH_N)));
++  p->sched = slh_wots_sched(y->prefix, w4);
++  p->fold = slh_wots_fold(&y->mid, w4);
++}
++
++/* The next chain of a layer in the making, if it has one left. */
++#define SLH_LAYER_NEXT                                                                 \
++  if (made < make)                                                                     \
++  {                                                                                    \
++    slh_layer_chain(next, next_sig, made);                                             \
++    made++;                                                                            \
++  }
++
++/* T_k receives the FORS roots at byte 22 of a buffer with space for the
++ * address and final SHA-256 padding: four blocks, each from the state the
++ * one before it left. The chains of the bottom layer are made beside
++ * them. */
++static void slh_tk_blocks(const struct slh_mid *mid, uint8_t out[SLH_N],
++                          const struct slh_adrs *adrs, uint8_t *b, size_t len,
++                          struct slh_layer *next, const uint8_t *next_sig)
++{
++  const __m128i bs_ = SLH_BSWAP;
++  const size_t padded = (len + 9 + 63) & ~(size_t)63;
++  const unsigned make = SLH_LEN;
++  unsigned made = 0;
++  __m128i a0 = mid->abef, c0 = mid->cdgh;
++  size_t i;
++
++  slh_adrsc(b, adrs);
++  b[len] = 0x80;
++  memset(b + len + 1, 0, padded - len - 5);
++  slh_store32(b + padded - 4, (uint32_t)(8 * (64 + len)));
++  _mm256_zeroupper();
++  for (i = 0; i < padded; i += 64)
++  {
++    const __m128i a = a0, c = c0;
++    __m128i m0[4], q0;
++    m0[0] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i)), bs_);
++    m0[1] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i + 16)), bs_);
++    m0[2] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i + 32)), bs_);
++    m0[3] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(b + i + 48)), bs_);
++    SLH_WP(0, 0)
++    SLH_WP(0, 1)
++    SLH_LAYER_NEXT
++    SLH_WP(0, 2)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 3)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 4)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 5)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 6)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 7)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 8)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 9)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 10)
++    SLH_WS(0, 11)
++    SLH_WS(0, 12)
++    SLH_WS(0, 13)
++    SLH_WS(0, 14)
++    SLH_WP(0, 15)
++    a0 = _mm_add_epi32(a0, a);
++    c0 = _mm_add_epi32(c0, c);
++  }
++  slh_store16(out, a0, c0);
++}
++
++static void slh_digits(uint8_t digit[SLH_LEN], const uint8_t m[SLH_N])
++{
++  unsigned i, sum = 0;
++  for (i = 0; i < SLH_N; i++)
++  {
++    digit[2 * i] = m[i] >> 4;
++    digit[2 * i + 1] = m[i] & 15;
++    sum += 30u - (unsigned)(m[i] >> 4) - (unsigned)(m[i] & 15);
++  }
++  digit[32] = (uint8_t)(sum >> 8);
++  digit[33] = (uint8_t)((sum >> 4) & 15);
++  digit[34] = (uint8_t)(sum & 15);
++}
++
++/* The WOTS+ public key that signs node, written over it.
++ *
++ * The 35 chains go through five lanes in the order of their index: a lane
++ * that completes its chain takes the next one, inside the kernel, until
++ * none is left. The chains still in a lane then finish in kernels of fewer
++ * lanes, longest chain in the first lane, and T_l runs beside them: its
++ * block k holds the ends of chains up to 4k + 2 and so can be hashed as
++ * soon as those are complete, well before the last chain is. The blocks
++ * are placed in the last steps of the chains, where the fewest lanes are
++ * busy. Blocks 8 and 9 hold the last chain ends and follow alone. */
++static void slh_wots_pk(struct slh_layer *y, uint8_t node[SLH_N])
++{
++  const struct slh_mid *mid = &y->mid;
++  struct slh_wots_run *run = &y->run;
++  struct slh_wots_lane lane[5];
++  struct slh_tl tl;
++  uint8_t d[SLH_LEN];
++  unsigned key[5], m = 0, blocks, longest, lo = 0, w, i;
++  size_t n = 0;
++
++  slh_digits(d, node);
++  tl.abef = mid->abef;
++  tl.cdgh = mid->cdgh;
++  tl.next = y->ends;
++  /* Exemption (3): the WOTS+ digits specify FIPS 205's chain lengths.
++   * They determine which lane runs each chain and for how many
++   * iterations, and so the step at which each chain completes; a T_l
++   * block is hashed once the chains it holds are complete, so when it is
++   * hashed depends on the lengths too, and on nothing else. */
++  PQV_DECLASSIFY(d, sizeof d);
++  for (i = 0; i < SLH_LEN; i++)
++  {
++    struct slh_chain *p = &run->chain[i];
++    p->start = ((uint64_t)i << 16) | ((uint64_t)d[i] << 48);
++    run->queue[n] = p;
++    n += d[i] < 15;
++  }
++  for (i = 0; i < 6; i++)
++  {
++    run->queue[n + i] = &run->chain[SLH_LEN];
++  }
++  run->n = n;
++  if (n >= 5)
++  {
++    slh_w5c(mid, run);
++  }
++  else
++  {
++    for (i = 0; i < 5; i++)
++    {
++      run->lane[i] = run->queue[i];
++      run->k[i] = run->queue[i]->start;
++    }
++  }
++  /* What is left: at most four lanes in the middle of a chain. Put them
++   * in the order of the steps they have left, most first, so that the
++   * lanes that end are always the last ones: five keys, steps left above
++   * the lane's number, through a sorting network. */
++  for (i = 0; i < 5; i++)
++  {
++    const unsigned live = (unsigned)(run->lane[i] - run->chain) < SLH_LEN;
++    key[i] = (((15u - (unsigned)(run->k[i] >> 48)) & (0u - live)) << 3) | i;
++  }
++#define SLH_SORT2(a, b)                                                                \
++  {                                                                                    \
++    const unsigned x_ = key[a], y_ = key[b];                                           \
++    key[a] = x_ > y_ ? x_ : y_;                                                        \
++    key[b] = x_ > y_ ? y_ : x_;                                                        \
++  }
++  SLH_SORT2(0, 1) SLH_SORT2(3, 4) SLH_SORT2(2, 4) SLH_SORT2(2, 3) SLH_SORT2(0, 3)
++  SLH_SORT2(0, 2) SLH_SORT2(1, 4) SLH_SORT2(1, 3) SLH_SORT2(1, 2)
++#undef SLH_SORT2
++  /* T_l block k holds the ends of chains up to 4k + 2: chain c is first
++   * held by block (c + 1) / 4. The blocks are hashed one a step up to the
++   * last step of these lanes, as many as can be without one coming before
++   * a chain it holds is complete: with `blocks` of them, block k is hashed
++   * at step longest - blocks + k, and a lane with `left` steps to make
++   * allows that when longest - blocks + k >= left for its first block. */
++  longest = key[0] >> 3;
++  blocks = longest < 8 ? longest : 8;
++  for (i = 0; i < 5; i++)
++  {
++    const unsigned from = key[i] & 7, steps = key[i] >> 3;
++    const struct slh_chain *p = run->lane[from];
++    const unsigned c = (unsigned)(p - run->chain);
++    const unsigned room = longest - steps + ((c + 1) >> 2);
++    lane[i].value = p->val;
++    lane[i].sched = p->sched;
++    lane[i].fold = p->fold;
++    lane[i].address = run->k[from];
++    lane[i].chain = c;
++    lane[i].left = steps;
++    m += steps != 0;
++    blocks = room < blocks ? room : blocks;
++  }
++  for (i = 0; i < SLH_LEN; i++)
++  {
++    _mm_storeu_si128((__m128i *)(void *)(y->ends + 22 + i * SLH_N),
++                     slh_wots_swap(run->chain[i].val));
++  }
++  for (w = m; w; w--)
++  {
++    const unsigned hi = lane[w - 1].left, first = longest - blocks;
++    const unsigned mark = first < lo ? lo : first > hi ? hi : first;
++    const unsigned plain = mark - lo, beside = hi - mark;
++    if (plain)
++    {
++      switch (w)
++      {
++        case 4: slh_w4(mid, lane, &tl, plain); break;
++        case 3: slh_w3(mid, lane, &tl, plain); break;
++        case 2: slh_w2(mid, lane, &tl, plain); break;
++        default: slh_w1(mid, lane, &tl, plain); break;
++      }
++    }
++    if (beside)
++    {
++      switch (w)
++      {
++        case 4: slh_w4t(mid, lane, &tl, beside); break;
++        case 3: slh_w3t(mid, lane, &tl, beside); break;
++        case 2: slh_w2t(mid, lane, &tl, beside); break;
++        default: slh_w1t(mid, lane, &tl, beside); break;
++      }
++    }
++    _mm_storeu_si128((__m128i *)(void *)(y->ends + 22 + lane[w - 1].chain * SLH_N),
++                     slh_wots_swap(lane[w - 1].value));
++    lo = hi;
++  }
++  slh_tl_run(&tl, 10 - blocks);
++  slh_store16(node, tl.abef, tl.cdgh);
++}
++
++/* Byte 22 begins the ordered node pair. Pack its first 10, middle
++ * 16 and final 6 bytes straight into the three SHA word groups. Every
++ * FORS and XMSS tree index fits in 16 bits, as does every height. */
++static inline __m128i slh_pair_head(unsigned height, uint32_t index, __m128i left)
++{
++  const __m128i sh = _mm_setr_epi8(-1,-1,-1,-1, 1,0,-1,-1, 5,4,3,2, 9,8,7,6);
++  __m128i k = _mm_set_epi32(0, 0, (int)(index << 16), (int)(height << 16));
++  return _mm_or_si128(k, _mm_shuffle_epi8(left, sh));
++}
++
++static inline __m128i slh_pair_tail(__m128i v)
++{
++  const __m128i sh = _mm_setr_epi8(13,12,11,10, -1,-1,15,14, -1,-1,-1,-1, -1,-1,-1,-1);
++  return _mm_shuffle_epi8(v, sh);
++}
++
++static inline void slh_pair_words(__m128i *w1, __m128i *w2, __m128i *w3,
++                                   unsigned height, uint32_t index, __m128i node,
++                                   const uint8_t *sibling)
++{
++  const __m128i pad = _mm_set_epi32(8 * (64 + 54), 0, 0x8000, 0);
++  __m128i other = _mm_loadu_si128((const __m128i *)(const void *)sibling);
++  __m128i mask = _mm_set1_epi32(-(int)(index & 1));
++  __m128i left = _mm_blendv_epi8(node, other, mask);
++  __m128i right = _mm_blendv_epi8(other, node, mask);
++  *w1 = slh_pair_head(height, index >> 1, left);
++  *w2 = _mm_shuffle_epi8(_mm_alignr_epi8(right, left, 10), SLH_BSWAP);
++  *w3 = _mm_or_si128(pad, slh_pair_tail(right));
++}
++
++/* FORS trees climbed with their nodes in registers: each level's block
++ * is packed from the digest and the path node without a store
++ * (cardanobikes). Written once for any number of trees, in the slots of
++ * the chain kernels, and with rounds 4 and 5 folded as in a chain block:
++ * word 4 holds only the level's height, so one sha256rnds2 a level, made
++ * before the climb, serves every tree. */
++#define SLH_FDECL(L, i)                                                                \
++  __m128i m##L[4], a##L, c##L, q##L, n##L;                                             \
++  __m128i v##L = _mm_loadu_si128((const __m128i *)(const void *)s[L]);                 \
++  uint32_t x##L = idx[L];
++
++#define SLH_FLEAF(L, i)                                                                \
++  m##L[0] = g0;                                                                        \
++  m##L[1] = slh_pair_head(0, x##L, v##L);                                              \
++  m##L[2] = _mm_or_si128(fpad, slh_pair_tail(v##L));                                   \
++  m##L[3] = ftail;
++
++#define SLH_FF(L, i) SLH_FOLDED(L, fold[j])
++
++#define SLH_FEND(L, i)                                                                 \
++  n##L = _mm_shuffle_epi8(                                                             \
++      _mm_unpacklo_epi64(_mm_shuffle_epi32(_mm_add_epi32(a##L, mid->abef), 0x0b),      \
++                         _mm_shuffle_epi32(_mm_add_epi32(c##L, mid->cdgh), 0x0b)),     \
++      SLH_BSWAP);
++
++#define SLH_FNEXT(L, i)                                                                \
++  slh_pair_words(&m##L[1], &m##L[2], &m##L[3], j + 1, x##L, n##L,                      \
++                 s[L] + (j + 1) * SLH_N);                                              \
++  m##L[0] = g0;                                                                        \
++  x##L >>= 1;
++
++#define SLH_FSAVE(L, i) _mm_storeu_si128((__m128i *)(void *)out[L], n##L);
++
++#define SLH_FKERNEL(C)                                                                 \
++  const __m128i ftail = _mm_set_epi32(8 * (64 + 38), 0, 0, 0);                         \
++  const __m128i fpad = _mm_set_epi32(0, 0, 0x8000, 0);                                 \
++  const __m128i sabef = mid->sabef;                                                    \
++  unsigned j;                                                                          \
++  C(SLH_FDECL, 0)                                                                      \
++  C(SLH_FLEAF, 0)                                                                      \
++  _mm256_zeroupper();                                                                  \
++  for (j = 0;; j++)                                                                    \
++  {                                                                                    \
++    C(SLH_FF, 1) C(SLH_WP, 2) C(SLH_WS, 3) C(SLH_WS, 4) C(SLH_WS, 5)                   \
++    C(SLH_WS, 6) C(SLH_WS, 7) C(SLH_WS, 8) C(SLH_WS, 9) C(SLH_WS, 10)                  \
++    C(SLH_WS, 11) C(SLH_WS, 12) C(SLH_WS, 13) C(SLH_WS, 14) C(SLH_WP, 15)              \
++    C(SLH_FEND, 0)                                                                     \
++    if (j == SLH_A)                                                                    \
++    {                                                                                  \
++      break;                                                                           \
++    }                                                                                  \
++    C(SLH_FNEXT, 0)                                                                    \
++  }                                                                                    \
++  C(SLH_FSAVE, 0)
++
++static __attribute__((noinline)) void slh_fors5(const struct slh_mid *mid, __m128i g0,
++                                                const __m128i *fold, const uint8_t *const s[5],
++                                                const uint32_t idx[5], uint8_t *const out[5])
++{
++  SLH_FKERNEL(SLH_C5)
++}
++
++static __attribute__((noinline)) void slh_fors4(const struct slh_mid *mid, __m128i g0,
++                                                const __m128i *fold, const uint8_t *const s[4],
++                                                const uint32_t idx[4], uint8_t *const out[4])
++{
++  SLH_FKERNEL(SLH_C4)
++}
++
++/* The 14 FORS roots: two groups of five trees and one of four. */
++static void slh_fors_roots(const struct slh_mid *mid0, uint8_t out[SLH_K * SLH_N],
++                           const uint8_t *sig, const uint32_t index[SLH_K],
++                           const struct slh_adrs *fors)
++{
++  __m128i g0, fold[SLH_A + 1];
++  uint8_t prefix[22];
++  unsigned t0, l;
++  struct slh_mid mid1 = *mid0;
++
++  slh_adrsc(prefix, fors);
++  _mm256_zeroupper();
++  slh_mid_prefix(&mid1, prefix);
++  g0 = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)prefix), SLH_BSWAP);
++  for (l = 0; l <= SLH_A; l++)
++  {
++    fold[l] = slh_wots_fold(&mid1, (uint32_t)l << 16);
++  }
++  for (t0 = 0; t0 < SLH_K; t0 += 5)
++  {
++    unsigned g = SLH_K - t0 < 5 ? SLH_K - t0 : 5;
++    const uint8_t *s[5];
++    uint32_t idx[5];
++    uint8_t *o[5];
++    for (l = 0; l < g; l++)
++    {
++      s[l] = sig + (t0 + l) * SLH_FORS_TREE_BYTES;
++      idx[l] = ((uint32_t)(t0 + l) << SLH_A) + index[t0 + l];
++      o[l] = out + (t0 + l) * SLH_N;
++    }
++    if (g == 5)
++    {
++      slh_fors5(&mid1, g0, fold, s, idx, o);
++    }
++    else
++    {
++      slh_fors4(&mid1, g0, fold, s, idx, o);
++    }
++  }
++}
++
++/* The root of the layer's tree from the WOTS+ public key in node and the
++ * authentication path, written over node: nine compressions on message
++ * words held in registers, from the layer's prefix state, each on the
++ * digest of the one before (cardanobikes). Rounds 4 and 5 are folded as
++ * in a chain block: their sha256rnds2 are made first and wait for nothing.
++ * Beside the blocks, where there is a layer above, its chains are made:
++ * four between the rounds of each block. */
++static void slh_auth_path(const struct slh_layer *y, uint8_t node[SLH_N], const uint8_t *sig,
++                          uint32_t leaf, struct slh_layer *next, const uint8_t *next_sig)
++{
++  const struct slh_mid *mid = &y->tree;
++  const __m128i sabef = mid->sabef;
++  const unsigned make = next ? SLH_LEN : 0;
++  unsigned made = 0, j;
++  __m128i fold[SLH_HP], d;
++
++  _mm256_zeroupper();
++  for (j = 0; j < SLH_HP; j++)
++  {
++    fold[j] = slh_wots_fold(mid, (uint32_t)(j + 1) << 16);
++  }
++  d = _mm_loadu_si128((const __m128i *)(const void *)node);
++  for (j = 0; j < SLH_HP; j++)
++  {
++    __m128i m0[4], a0, c0, q0;
++    m0[0] = y->w0;
++    slh_pair_words(&m0[1], &m0[2], &m0[3], j + 1, leaf, d, sig);
++    SLH_FOLDED(0, fold[j])
++    SLH_WP(0, 2)
++    SLH_WS(0, 3)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 4)
++    SLH_WS(0, 5)
++    SLH_WS(0, 6)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 7)
++    SLH_WS(0, 8)
++    SLH_WS(0, 9)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 10)
++    SLH_WS(0, 11)
++    SLH_WS(0, 12)
++    SLH_LAYER_NEXT
++    SLH_WS(0, 13)
++    SLH_WS(0, 14)
++    SLH_WP(0, 15)
++    a0 = _mm_shuffle_epi32(_mm_add_epi32(a0, mid->abef), 0x0b);
++    c0 = _mm_shuffle_epi32(_mm_add_epi32(c0, mid->cdgh), 0x0b);
++    d = _mm_shuffle_epi8(_mm_unpacklo_epi64(a0, c0), SLH_BSWAP);
++    leaf >>= 1;
++    sig += SLH_N;
++  }
++  _mm_storeu_si128((__m128i *)(void *)node, d);
++}
+ 
+ int slhdsa_sha2_128s_verify_x86_64(const uint8_t pk[32], const uint8_t msg[32],
+                                    const uint8_t sig[7856])
+ {
+-  return slh_verify_msg32(pk, msg, sig);
++  struct slh_hash h;
++  struct slh_mid mid;
++  struct slh_adrs a;
++  struct slh_layer layer[2];
++  uint8_t digest[SLH_M], roots[4 * 64], node[SLH_N], bad = 0;
++  uint32_t index[SLH_K], leaf;
++  uint64_t tree = 0;
++  unsigned i, r;
++
++  slh_init(&h, pk);
++  slh_mid_load(&mid, h.seed);
++  slh_h_msg(digest, sig, pk, msg);
++  /* 14 indices of 12 bits, then 54 bits of tree, then 9 bits of leaf. */
++  for (i = 0; i < SLH_K; i += 2)
++  {
++    const uint8_t *p = digest + 3 * (i / 2);
++    index[i] = ((uint32_t)p[0] << 4) | (p[1] >> 4);
++    index[i + 1] = ((uint32_t)(p[1] & 15) << 8) | p[2];
++  }
++  for (i = 21; i < 28; i++)
++  {
++    tree = (tree << 8) | digest[i];
++  }
++  tree &= ((uint64_t)1 << 54) - 1;
++  leaf = (((uint32_t)digest[28] << 8) | digest[29]) & 511;
++
++  slh_adrs_tree(&a, 0, tree);
++  slh_adrs_type(&a, SLH_FORS_TREE, leaf, 0, 0);
++  slh_fors_roots(&mid, roots + 22, sig + SLH_SIG_FORS, index, &a);
++  slh_layer_begin(&layer[0], &mid, &a, leaf);
++  slh_adrs_type(&a, SLH_FORS_ROOTS, leaf, 0, 0);
++  slh_tk_blocks(&mid, node, &a, roots, 22 + SLH_K * SLH_N, &layer[0], sig + SLH_SIG_HT);
++
++  for (i = 0; i < SLH_D; i++)
++  {
++    const uint8_t *s = sig + SLH_SIG_HT + i * SLH_XMSS_BYTES;
++    struct slh_layer *y = &layer[i & 1], *next = 0;
++    const uint32_t up = (uint32_t)tree & 511;
++    tree >>= SLH_HP;
++    if (i + 1 < SLH_D)
++    {
++      next = &layer[(i + 1) & 1];
++      slh_adrs_tree(&a, i + 1, tree);
++      slh_layer_begin(next, &mid, &a, up);
++    }
++    slh_wots_pk(y, node);
++    slh_auth_path(y, node, s + SLH_LEN * SLH_N, leaf, next, s + SLH_XMSS_BYTES);
++    leaf = up;
++  }
++  for (i = 0; i < SLH_N; i++)
++  {
++    bad |= (uint8_t)(node[i] ^ pk[SLH_N + i]);
++  }
++  r = bad == 0;
++  /* Exemption (1): the final accept or reject. */
++  PQV_DECLASSIFY(&r, sizeof r);
++  return (int)r;
+ }

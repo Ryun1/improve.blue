@@ -56,12 +56,12 @@ export async function spend(env: Env): Promise<void> {
         await refuseAt(env, 'replay', planOf(env, ctx, lock, shape(rec.leaf, fee), sig, fee, validToSlot), rec.leaf);
       }
       if (!isRefused('vault', 'wrong-counter')) {
-        const w = signSpend(env, lock, wrongCounterShape(lock, env.pq.pk, ctx.operator), fee, counter);
+        const w = signSpend(env, lock, wrongCounterShape(lock, env.pq.pk, ctx.operator), fee, { from: counter });
         await refuseAt(env, 'wrong-counter', planOf(env, ctx, lock, w.outputs, w.sig, fee, validToSlot), w.q);
       }
     }
 
-    const signed = signSpend(env, lock, shape, fee, counter);
+    const signed = signSpend(env, lock, shape, fee, { from: counter });
     const plan = planOf(env, ctx, lock, signed.outputs, signed.sig, fee, validToSlot);
     if (!isRefused('vault', 'flipped-bit')) {
       const flipped = signed.sig.slice();

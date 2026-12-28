@@ -38,7 +38,7 @@ export async function vault(env: Env): Promise<void> {
   );
 
   const lockTx = load().steps.find((s) => s.step === 'vault:lock')!.txHash;
-  const locked = (await env.chain.utxosAt(address)).filter((u) => toHex(u.ref.txId) === lockTx && u.out.datum !== undefined && dataEquals(u.out.datum, pkDatum(env)));
+  const locked = (await env.chain.utxosAt(address, lockTx)).filter((u) => toHex(u.ref.txId) === lockTx && u.out.datum !== undefined && dataEquals(u.out.datum, pkDatum(env)));
   const [first, second] = [0, 1].map((i) => locked.find((u) => u.ref.index === i));
 
   /** A spend of one locked output to the operator (or to `outputs`), with the redeemer B (redeemerFor(outputs)). */

@@ -22,6 +22,8 @@ export const MAX_TX_BYTES = 16_384;
 export const KEY_WITNESS_BYTES = 110;
 /** The fee of the first draft, before the units are known. */
 const FIRST_FEE = 2_000_000n;
+/** How often the final fee may be raised; once is enough where the size changes with the fee by one CBOR step of the change. */
+const MAX_FEE_RAISES = 5;
 /** Scripts that contain the record verifier: their units vary with the signature, so they get a margin. */
 const VERIFIER_SCRIPTS = new Set(['vault', 'account-verify']);
 
@@ -155,9 +157,13 @@ export async function settle(draft: Draft, opts: { marginBips?: number; maxResig
   const total = declared.reduce((a, u) => ({ mem: a.mem + u.mem, cpu: a.cpu + u.cpu }), { mem: 0, cpu: 0 });
   if (!within(total, TX_LIMITS))
     throw new Error(`the declared units total ${fmt(total)}, over the transaction limits of ${fmt(TX_LIMITS)}: ${firstRuns.map((r, i) => `${r.name} ${fmt(declared[i])}`).join('; ')}`);
-  const fee = await deps.minFee(withUnits(first, declared));
+  let fee = await deps.minFee(withUnits(first, declared));
 
   // 3. The final draft: its signature changes with the fee, and so may its units.
+  // So may its size: the change is what the fee leaves, and from 2^32 lovelace on
+  // it takes 4 bytes more. A draft whose own minimum is over its fee is made
+  // again at that minimum. The fee only rises, so the loop ends.
+  let raises = 0;
   let resigns = 0;
   let plan: Plan;
   let built: Awaited<ReturnType<Deps['build']>>;
@@ -165,6 +171,13 @@ export async function settle(draft: Draft, opts: { marginBips?: number; maxResig
   for (;;) {
     plan = await draft(fee, declared);
     if (plan.fee !== fee) throw new Error(`the draft was asked for fee ${fee} but has fee ${plan.fee}`);
+    const min = await deps.minFee(plan);
+    if (min > fee) {
+      if (raises === MAX_FEE_RAISES) throw new Error(`the minimum fee is still over the fee after ${MAX_FEE_RAISES} raises: ${min} > ${fee}`);
+      raises++;
+      fee = min;
+      continue;
+    }
     built = await deps.build(plan);
     runs = deps.localUnits(plan, built.txId);
     requireSuccess(runs, 'with the final fee');

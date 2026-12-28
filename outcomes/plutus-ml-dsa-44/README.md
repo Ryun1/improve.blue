@@ -3,7 +3,7 @@
 On 14 December 2026, [this transaction](https://preview.cardanoscan.io/transaction/76a5d86b4273744856a5215b85be2187d869b8fc9854e20d260a14a86429f303)
 spent three outputs on Cardano's preview testnet with one ML-DSA-44
 signature. A Plutus V3 script checked the signature on chain, using the
-cheapest ML-DSA-44 verifier written for the
+cheapest ML-DSA-44 verifier then written for the
 [plutus-ml-dsa-44 challenge](https://improve.blue/plutus-ml-dsa-44/index.html)
 on improve.blue, byte for byte as it won.
 
@@ -57,13 +57,18 @@ lovelace on the judge's seed-1000 workload, in
 [`SCORING.md`](../../challenges/plutus-ml-dsa-44/SCORING.md)).
 
 Between 10 and 13 December 2026, 11 people sent 29 submissions
-([`results.jsonl`](../../challenges/plutus-ml-dsa-44/results.jsonl)). The
-record is [`maxalexweber1-try13-20261213`](https://github.com/Ryun1/improve.blue/pull/122)
+([`results.jsonl`](../../challenges/plutus-ml-dsa-44/results.jsonl)). As of
+13 December 2026, the record was
+[`maxalexweber1-try13-20261213`](https://github.com/Ryun1/improve.blue/pull/122)
 by maxalexweber1, which builds on
 [`colll78-v7-20261212`](https://github.com/Ryun1/improve.blue/pull/116) by
-colll78. It holds the record with a `fee_ratio` (the baseline's fee divided
+colll78. It took the record with a `fee_ratio` (the baseline's fee divided
 by the entry's) of 63.86; its two scoring runs measured 64.22 and 63.49.
 At that ratio a verification costs about 1.79 ₳.
+
+The challenge went on, and later entries took the record:
+`results.jsonl` lists them. This demo has not been run with them. "The
+record" below is `maxalexweber1-try13-20261213`.
 
 The record's rows in `results.jsonl` say `fits_tx: false`. That flag is
 about the scoring workload, whose messages run up to 1,024 bytes; the
@@ -393,7 +398,8 @@ The demo is a dry run unless told otherwise: `node demo.ts <step>` builds
 the next transaction of the step, signs its ML-DSA message, evaluates it
 locally and through Ogmios, prints it and stops, without signing with the
 operator's key, submitting or recording anything. The only file it writes
-is the ML-DSA key's seed, made on first use (see below). `node demo.ts
+is the ML-DSA key's seed, made on first use by any step, `status` included
+(see below). `node demo.ts
 <step> --submit` signs, submits and records it.
 
 You need:

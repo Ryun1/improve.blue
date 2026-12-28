@@ -7,8 +7,9 @@
 // Nothing is signed with the operator's key, submitted or recorded. A dry
 // run does sign LMS messages, and the signer records each leaf it binds in
 // lms.state.json: asking again for the same spend gives the same leaf back,
-// but a dry run whose spend differs from the last one signed uses a leaf.
-// On first use the LMS seed and state are made in the keys directory.
+// but a dry run whose spend differs from every one signed before uses a leaf.
+// On first use, by any step, status included, the LMS seed and state are
+// made in the keys directory.
 // With --submit, each transaction is signed with the operator's key,
 // recorded as pending in results/preview.json, submitted and awaited.
 

@@ -77,16 +77,22 @@ export async function tip(): Promise<{ slot: number; epoch: number; height: numb
 }
 
 /**
- * The unspent outputs at a preview address. Outputs whose datum is given
- * only by its hash are left out: the transaction model cannot describe them.
+ * The unspent outputs at a preview address, or with `txHash` only those of
+ * that transaction. Outputs whose datum is given only by its hash, or does
+ * not decode, are left out: the transaction model cannot describe them, and
+ * anyone can put one at a script's address.
  */
-export async function utxosAt(address: string): Promise<Utxo[]> {
+export async function utxosAt(address: string, txHash?: string): Promise<Utxo[]> {
   addressFromBech32(address);
   const rows: any[] = await request('/address_utxos', { body: { _addresses: [address], _extended: true } });
-  return rows.filter((r) => !r.is_spent && (r.datum_hash === null || r.inline_datum !== null)).map(toUtxo);
+  return rows
+    .filter((r) => !r.is_spent && (r.datum_hash === null || r.inline_datum !== null) && (txHash === undefined || r.tx_hash === txHash))
+    .map(toUtxo)
+    .filter((u) => u !== undefined);
 }
 
-function toUtxo(r: any): Utxo {
+/** The output of one row, or undefined if its inline datum does not decode. */
+function toUtxo(r: any): Utxo | undefined {
   const out: TxOut = {
     address: addressFromBech32(r.address),
     value: {
@@ -94,7 +100,12 @@ function toUtxo(r: any): Utxo {
       assets: (r.asset_list ?? []).map((a: any) => ({ policy: fromHex(a.policy_id), name: fromHex(a.asset_name ?? ''), qty: BigInt(a.quantity) })),
     },
   };
-  if (r.inline_datum) out.datum = decodeData(fromHex(r.inline_datum.bytes));
+  if (r.inline_datum)
+    try {
+      out.datum = decodeData(fromHex(r.inline_datum.bytes));
+    } catch {
+      return undefined;
+    }
   if (r.reference_script) out.refScript = fromHex(r.reference_script.hash);
   return { ref: { txId: fromHex(r.tx_hash), index: r.tx_index }, out, address: r.address };
 }
@@ -201,7 +212,7 @@ export function awaitTx(hash: string, timeoutMs = 300_000): Promise<OnChain> {
 export function awaitUtxo(address: string, ref: OutRef, timeoutMs = 300_000): Promise<Utxo> {
   const id = toHex(ref.txId);
   return poll(`output ${id}#${ref.index} at ${address}`, timeoutMs, async () =>
-    (await utxosAt(address)).find((u) => toHex(u.ref.txId) === id && u.ref.index === ref.index),
+    (await utxosAt(address, id)).find((u) => toHex(u.ref.txId) === id && u.ref.index === ref.index),
   );
 }
 

@@ -5,7 +5,8 @@
 // transaction, signs its SLH-DSA message, evaluates it locally and through
 // Ogmios, prints what it would submit, and stops at the first transaction
 // it could not submit. Nothing is signed with the operator's key, submitted
-// or recorded; the only file it writes is the SLH-DSA seed, on first use.
+// or recorded; the only file it writes is the SLH-DSA seed, on first use (by any
+// step, status included).
 // With --submit, each transaction is signed with the operator's key,
 // recorded as pending in results/preview.json, submitted and awaited.
 

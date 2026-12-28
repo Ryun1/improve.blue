@@ -1,13 +1,15 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { B, I } from '../src/data.ts';
 import { fromHex } from '../src/hex.ts';
 import type { Units } from '../src/judge.ts';
 import './entry.ts';
-import type { Utxo } from '../src/koios.ts';
+import { useFetch, type Utxo } from '../src/koios.ts';
 import { built } from '../src/script.ts';
 import { localUnits, planScripts, settle, withUnits, type Deps, type LocalRun } from '../src/settle.ts';
-import type { Plan } from '../src/tx.ts';
+import { buildUnsigned, minFee, type Plan } from '../src/tx.ts';
 import { addressFromBech32 } from '../src/wallet.ts';
 
 const OPERATOR = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
@@ -159,6 +161,58 @@ test('Ogmios refusing what succeeds locally throws with its error', async () => 
   const { deps, draft } = fakes([VAULT_LOCAL]);
   deps.evaluate = async () => ({ ok: false, error: 'Ogmios 3010: boom' });
   await assert.rejects(settle(draft, { deps }), /3010: boom/);
+});
+
+/** A payment of 10 tADA from one output, the change to the operator. */
+const payment = (funds: bigint) => async (fee: bigint): Promise<Plan> => ({
+  inputs: [{ utxo: utxo(1, OPERATOR, funds) }],
+  outputs: [10_000_000n, funds - 10_000_000n - fee].map((lovelace) => ({ address: addressFromBech32(OPERATOR), value: { lovelace, assets: [] } })),
+  fee,
+});
+const STEP = 1n << 32n; // from here on the change takes 9 bytes in CBOR, not 5: 4 bytes at 44 lovelace
+const sizedFee = async (p: Plan): Promise<bigint> => (p.outputs[1].value.lovelace >= STEP ? 169_021n : 168_845n);
+const noScripts = (fee: Deps['minFee']): Deps => ({ ...fakes([VAULT_LOCAL]).deps, localUnits: () => [], minFee: fee });
+
+test('a final draft larger than the first one gets the fee of its own size', async () => {
+  // At the first draft's fee of 2 tADA the change is under 2^32 lovelace; at the fee that draft needs it is over.
+  const s = await settle(payment(STEP + 11_000_000n), { deps: noScripts(sizedFee) });
+  assert.equal(s.fee, 169_021n);
+  assert.equal(s.plan.fee, 169_021n);
+  assert.ok(s.plan.outputs[1].value.lovelace >= STEP);
+  assert.equal(s.resigns, 0);
+});
+
+test('a fee whose raise makes the change smaller again is kept: it is above the minimum, by the few bytes of the step', async () => {
+  const s = await settle(payment(STEP + 10_000_000n + 168_845n + 100n), { deps: noScripts(sizedFee) });
+  assert.equal(s.fee, 169_021n);
+  assert.ok(s.plan.outputs[1].value.lovelace < STEP);
+});
+
+test('a minimum fee that rises with every fee it is given ends settle with an error', async () => {
+  let asked = 0;
+  await assert.rejects(
+    settle(payment(50_000_000n), {
+      deps: noScripts(async (p) => {
+        asked++;
+        return p.fee + 1n;
+      }),
+    }),
+    /the minimum fee is still over the fee after 5 raises: 2000007 > 2000006/,
+  );
+  assert.equal(asked, 7);
+});
+
+test('with cardano-cli: 4305.967296 tADA of funds settle at no less than the minimum fee of the transaction built', async () => {
+  const params = readFileSync(join(import.meta.dirname, 'fixtures/preview-protocol-params.json'), 'utf8');
+  after(() => useFetch(undefined));
+  useFetch(async (input) => {
+    if (new URL(String(input)).pathname.endsWith('/cli_protocol_params')) return new Response(params);
+    throw new Error(`settle tests are offline, but asked for ${input}`);
+  });
+  const s = await settle(payment(4_305_967_296n), { deps: { ...noScripts(minFee), build: buildUnsigned } });
+  assert.ok(s.fee >= (await minFee(s.plan)), `fee ${s.fee}, minimum ${await minFee(s.plan)}`);
+  // One Ed25519 key witness with its headers is 102 bytes or so; the ledger charges 44 lovelace a byte and 155,381.
+  assert.ok(s.fee >= 155_381n + 44n * BigInt(s.bytes + 100), `fee ${s.fee}, ${s.bytes} bytes unsigned`);
 });
 
 test('localUnits evaluates each script on the context the model gives it', () => {

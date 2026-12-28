@@ -1,11 +1,12 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { baseEnv, runDemo } from '../src/demo.ts';
 import { Stop, type Env } from '../src/steps/common.ts';
-import './entry.ts';
+import { pqSeed } from '../src/wallet.ts';
+import { ENTRY } from './entry.ts';
 import { throwawayKeys } from './keys.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'demo-test-'));
@@ -41,6 +42,23 @@ test('runDemo runs status, one step or all in order, and ends on a Stop with its
     throw new Stop('cannot go on', 1);
   };
   assert.equal(await run(['b', '--submit']), 1);
+});
+
+test('status, like every step, says when it made the post-quantum key, and the usage says that it can', async (t) => {
+  const seed = join(scratch, ENTRY.keyFile);
+  assert.equal(existsSync(seed), false);
+  const env = baseEnv(false, PQ);
+  const makeEnv = (): Env => (pqSeed(), env);
+  const said: string[] = [];
+  t.mock.method(console, 'log', (line: string) => void said.push(line));
+  t.mock.method(console, 'error', (line: string) => void said.push(line));
+  const run = (argv: string[]) => runDemo(argv, {}, async () => {}, makeEnv);
+  assert.equal(await run(['status']), 0);
+  assert.deepEqual(said.splice(0), [`made a new ML-DSA key: its seed is ${seed}`]);
+  assert.equal(await run(['status']), 0);
+  assert.deepEqual(said.splice(0), []);
+  assert.equal(await run([]), 2);
+  assert.match(said.join('\n'), /^usage: .*\nEvery step, status included, first makes the entry's ML-DSA key if the keys directory has none\.$/s);
 });
 
 test('a dry-run Env refuses to sign with the operator key or to submit', async () => {
