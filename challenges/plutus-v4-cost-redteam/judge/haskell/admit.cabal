@@ -1,0 +1,22 @@
+cabal-version: 3.0
+name:          admit
+version:       1.0.0.0
+synopsis:      Asks the ledger's own decoder whether it admits a script
+license:       Apache-2.0
+build-type:    Simple
+
+-- build.sh builds this inside the pinned plutus checkout, next to its packages.
+executable admit
+  main-is:            Admit.hs
+  hs-source-dirs:     app
+  default-language:   Haskell2010
+  default-extensions: ImportQualifiedPost
+  build-depends:
+    , base               >=4.9 && <5
+    , bytestring
+    , plutus-ledger-api  ==1.73.0.0
+    , prettyprinter
+    , serialise
+
+  -- ignoreAll: neither +RTS arguments nor GHCRTS change what it does.
+  ghc-options:        -Wall -Wunused-packages -rtsopts=ignoreAll
