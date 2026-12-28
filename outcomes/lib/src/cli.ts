@@ -1,6 +1,7 @@
 // Runs cardano-cli, and checks that every tool the demo needs is installed.
 
 import { spawnSync } from 'node:child_process';
+import type { Entry } from './entry.ts';
 import { judgeBin } from './judge.ts';
 
 /** Runs cardano-cli with args and returns its stdout; a failure throws with its stderr. */
@@ -19,7 +20,7 @@ function versionOf(cmd: string): string | null {
 }
 
 /** Throws naming each missing tool and how to get it: cardano-cli 11.x, aiken and the judge binaries. */
-export function requireTools(): void {
+export function requireTools(entry: Entry): void {
   const missing: string[] = [];
   const cardano = versionOf('cardano-cli');
   if (cardano === null) missing.push('cardano-cli is not on PATH: install cardano-cli 11.0.0.0');
@@ -27,7 +28,7 @@ export function requireTools(): void {
   if (versionOf('aiken') === null) missing.push('aiken is not on PATH: install aiken 1.1.21');
   for (const name of ['uplc-judge', 'wrapper-cases'] as const) {
     try {
-      judgeBin(name);
+      judgeBin(entry, name);
     } catch (e) {
       missing.push((e as Error).message);
     }

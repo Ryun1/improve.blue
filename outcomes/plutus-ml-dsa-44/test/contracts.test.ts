@@ -16,7 +16,7 @@ import { CONTRACTS_DIR, applyToVerifier, buildContracts, buildDir, buildMint, wi
 import { entryScripts } from '../src/steps/common.ts';
 
 const VERIFIER_HEX = ENTRY.verifierHex;
-const BUILD_DIR = buildDir();
+const BUILD_DIR = buildDir(ENTRY);
 
 const scratch = mkdtempSync(join(tmpdir(), 'contracts-test-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -34,7 +34,7 @@ const fileOf = (b: Built): string => {
 
 /** Evaluates each named context under one script and returns the outcomes by name. */
 function run(b: Built, cases: Record<string, Data>): Record<string, CaseResult> {
-  const results = evalCases(fileOf(b), Object.entries(cases).map(([id, ctx]) => ({ id, args: [ctx] })));
+  const results = evalCases(ENTRY, fileOf(b), Object.entries(cases).map(([id, ctx]) => ({ id, args: [ctx] })));
   return Object.fromEntries(results.map((r) => [r.id, r]));
 }
 function outcomes(results: Record<string, CaseResult>): Record<string, string> {
@@ -53,10 +53,10 @@ test('withConstants puts each constant in its placeholder as hex, and refuses a 
 
 test('the vault passes check and matches the judge wrapper around the record, case for case', () => {
   const vault = join(BUILD_DIR, 'vault.flat.hex');
-  assert.equal(check(vault).ok, true, check(vault).detail);
-  const cases = wrapperCases(1);
-  const ours = evalCases(vault, cases);
-  const judges = evalCases(VERIFIER_HEX, cases, { wrapperHexFile: WRAPPER_HEX });
+  assert.equal(check(ENTRY, vault).ok, true, check(ENTRY, vault).detail);
+  const cases = wrapperCases(ENTRY, 1);
+  const ours = evalCases(ENTRY, vault, cases);
+  const judges = evalCases(ENTRY, VERIFIER_HEX, cases, { wrapperHexFile: WRAPPER_HEX });
   assert.deepEqual(
     ours.map((r) => [r.id, r.outcome, r.units]),
     judges.map((r) => [r.id, r.outcome, r.units]),
@@ -69,15 +69,15 @@ test('applyToVerifier throws when the verifier differs from the record by one di
   const hex = readFileSync(VERIFIER_HEX, 'utf8');
   const i = hex.length - 10;
   writeFileSync(altered, hex.slice(0, i) + (hex[i] === '0' ? '1' : '0') + hex.slice(i + 1));
-  assert.throws(() => applyToVerifier(WRAPPER_UPLC, join(scratch, 'out.flat.hex'), altered), /record/);
+  assert.throws(() => applyToVerifier(ENTRY, WRAPPER_UPLC, join(scratch, 'out.flat.hex'), altered), /record/);
 });
 
 test('every built contract passes check, and the committed build equals a fresh one', () => {
   const fresh = join(scratch, 'fresh');
-  buildContracts(fresh, { alwaysTrue: true });
+  buildContracts(ENTRY, fresh, { alwaysTrue: true });
   for (const name of ['vault', 'account-verify', 'account-spend', 'always-true']) {
     const file = join(BUILD_DIR, `${name}.flat.hex`);
-    assert.equal(check(file).ok, true, `${name}: ${check(file).detail}`);
+    assert.equal(check(ENTRY, file).ok, true, `${name}: ${check(ENTRY, file).detail}`);
     assert.equal(readFileSync(join(fresh, `${name}.flat.hex`), 'utf8'), readFileSync(file, 'utf8'), name);
   }
   assert.equal(readFileSync(join(fresh, 'scripts.json'), 'utf8'), readFileSync(join(BUILD_DIR, 'scripts.json'), 'utf8'));
@@ -105,7 +105,7 @@ const AV = scripts.accountVerify.hash;
 const AS = scripts.accountSpend.hash;
 const avCred = { kind: 'script' as const, hash: AV };
 const rewardPurpose: Purpose = { kind: 'reward', cred: avCred };
-const mint = buildMint(ownerHash);
+const mint = buildMint(ownerHash, ENTRY);
 const TOKEN = new TextEncoder().encode('pq');
 
 const accountInput = (index: number, datum: Data | undefined): TxIn => ({
@@ -252,11 +252,11 @@ test('pq-mint mints for its key alongside the withdrawal, and not for another ke
   const noReward = accountTx({ withMint: true, reward: 'none' });
   const mintPurpose: Purpose = { kind: 'mint', policy: mint.hash };
   assert.equal(mint.name, 'pq-mint');
-  assert.equal(check(fileOf(mint)).ok, true, check(fileOf(mint)).detail);
-  assert.throws(() => buildMint(filled(28, 1)), /32/);
+  assert.equal(check(ENTRY, fileOf(mint)).ok, true, check(ENTRY, fileOf(mint)).detail);
+  assert.throws(() => buildMint(filled(28, 1), ENTRY), /32/);
   const ok = scriptContext(tx, mintPurpose);
   assert.deepEqual(outcomes(run(mint, { ok, noRewardingRedeemer: scriptContext(noReward, mintPurpose) })), { ok: 'unit', noRewardingRedeemer: 'error' });
-  assert.deepEqual(outcomes(run(buildMint(strangerHash), { otherKey: ok })), { otherKey: 'error' });
+  assert.deepEqual(outcomes(run(buildMint(strangerHash, ENTRY), { otherKey: ok })), { otherKey: 'error' });
 });
 
 test('budget: account-verify, three account-spend and pq-mint fit one transaction', () => {

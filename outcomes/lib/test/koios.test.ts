@@ -2,7 +2,7 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { awaitTx, awaitUtxo, evaluate, isRegistered, paramsFile, submit, tip, txOnChain, useFetch, utxosAt } from '../src/koios.ts';
+import { KoiosError, awaitTx, awaitUtxo, evaluate, isRegistered, paramsFile, submit, tip, txOnChain, useFetch, utxosAt } from '../src/koios.ts';
 import { C, I } from '../src/data.ts';
 import { fromHex } from '../src/hex.ts';
 
@@ -87,6 +87,21 @@ test('utxosAt leaves out spent outputs and outputs with only a datum hash, and r
   await assert.rejects(utxosAt('addr1vyaxvaz5g79dmshaz8wrycr5jcl42aw8jxxlns9u90s9laqxkpq2z'), /preview/);
 });
 
+test('utxosAt with a transaction reads only its outputs, and one whose datum does not decode is left out', async () => {
+  const TX_B = 'cd'.repeat(32);
+  // Anyone can pay to a script address with any datum: this one is a tag the model does not know.
+  const strange = { inline_datum: { bytes: 'd9ffff80', value: null } };
+  fake({ '/address_utxos': () => [utxoRow(0, { tx_hash: TX_B, value: 'not read' }), utxoRow(1, strange), utxoRow(2, { inline_datum: { bytes: '05', value: { int: 5 } } })] });
+  const ours = await utxosAt(OPERATOR, TX_A);
+  assert.deepEqual(ours.map((u) => [u.ref.index, u.out.datum]), [[2, I(5)]]);
+  fake({ '/address_utxos': () => [utxoRow(0, { tx_hash: TX_B, ...strange }), utxoRow(1)] });
+  assert.deepEqual((await utxosAt(OPERATOR)).map((u) => u.ref.index), [1]);
+  assert.equal((await awaitUtxo(OPERATOR, { txId: fromHex(TX_A), index: 1 }, 50)).ref.index, 1);
+  // Only the datum may be unreadable: a row that is wrong in another way is an error, not a missing output.
+  fake({ '/address_utxos': () => [utxoRow(0, { value: 'ten' })] });
+  await assert.rejects(utxosAt(OPERATOR), /ten/);
+});
+
 test('awaitUtxo polls until the output appears', async () => {
   fake({ '/address_utxos': (_b, n) => (n < 3 ? [utxoRow(0)] : [utxoRow(0), utxoRow(4)]) });
   const u = await awaitUtxo(OPERATOR, { txId: fromHex(TX_A), index: 4 }, 1000);
@@ -153,7 +168,10 @@ test('submit posts the raw bytes as application/cbor and returns the hash', asyn
   assert.deepEqual(new Uint8Array(calls[0].body as Uint8Array), fromHex('84a0f5f6'));
 
   fake({ '/submittx': () => new Response('{"error":"BadInputsUTxO"}', { status: 400 }) });
-  await assert.rejects(submit('84a0f5f6'), /400.*BadInputsUTxO/);
+  await assert.rejects(
+    submit('84a0f5f6'),
+    (e: Error) => e instanceof KoiosError && e.path === '/submittx' && e.status === 400 && e.message === 'Koios /submittx answered 400: {"error":"BadInputsUTxO"}',
+  );
 });
 
 const txCbor = JSON.parse(readFileSync(join(FIXTURES, 'koios-tx-cbor.json'), 'utf8')) as { tx_hash: string }[];

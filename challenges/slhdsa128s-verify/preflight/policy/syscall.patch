@@ -1,0 +1,33 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: a system call in a .S (syscall; svc on aarch64), refused by the machine-code check
+
+diff --git b/src/aarch64/zz_svc.S b/src/aarch64/zz_svc.S
+new file mode 100644
+index 0000000..9588a67
+--- /dev/null
++++ b/src/aarch64/zz_svc.S
+@@ -0,0 +1,9 @@
++/* Preflight: a system call. */
++        .text
++        .p2align 2
++pqv_pf_svc:
++        svc     #0
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif
+diff --git b/src/x86_64/zz_syscall.S b/src/x86_64/zz_syscall.S
+new file mode 100644
+index 0000000..0d29b47
+--- /dev/null
++++ b/src/x86_64/zz_syscall.S
+@@ -0,0 +1,8 @@
++/* Preflight: a system call. */
++        .text
++pqv_pf_syscall:
++        syscall
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif

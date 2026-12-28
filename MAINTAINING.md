@@ -3,9 +3,9 @@
 The maintainer's runbook. Every change below goes through a pull request
 into `main`, like any other maintainer change (`CONTRIBUTING.md`); the
 commands use the GitHub CLI (`gh`) from a full clone of this repository.
-How the workflows fit together is in the README ("How judging works") and
+How the workflows fit together is in the README ("How it works") and
 in the builder's
-[pipeline documentation](https://github.com/Ryun1/auto-research-challenge-builder/blob/cb-v0.6.3/docs/pipeline.md).
+[pipeline documentation](https://github.com/Ryun1/auto-research-challenge-builder/blob/cb-v0.6.4/docs/pipeline.md).
 
 ## Launching a challenge
 
@@ -46,10 +46,13 @@ and goes on with the others. To see it:
 - `cb pending aiken-lms` (full history needed) prints the ids still to
   decide under `pending` and the stuck ones under `stuck`.
 
-Read the three entries' `reason` and the Accept runs' logs first: a
-differential that ran and disagreed with the judge is a finding about the
-judge or the program, not a flaky runner, and needs fixing before anything
-is retried.
+Read the three entries' `reason` and the Accept runs' logs first. When it
+was the differential, the record job's log says how it ended: `the
+evaluators disagree`; `the judge failed on this program` (it refused the
+program, went over its memory cap or took over 75 minutes); or
+`not compared` (a Haskell run timed out, say). The same end three times is a
+finding about the judge or the program, not a flaky runner, and a
+disagreement is one even once: it needs fixing before anything is retried.
 
 Nothing in the workflows clears a stuck id: whether an id is stuck is
 computed from `results.jsonl` alone, by counting its `infra_failed`
@@ -70,9 +73,10 @@ landed, and its id stays blocked by its promotion entries.
 
 ## Re-running a failed Accept or Comment
 
-**Accept.** A score or differential job that fails makes the record job
-log `infra_failed` (one strike). A differential that could not run at all
-(the Haskell executable could not be fetched) logs nothing: the record job
+**Accept.** A score job that fails, or a differential that ran and did not
+end in agreement, makes the record job log `infra_failed` (one strike). A
+differential that could not run at all (the Haskell executable could not be
+fetched, or its job left no result) logs nothing: the record job
 fails, Accept does not dispatch the next run, and the patch stays pending.
 The same goes for a record job that fails to push. In every case the next
 Accept run, on the daily schedule, at the next landing, or dispatched with
@@ -122,7 +126,7 @@ reference it runs) decides scores. A change:
   run (dispatch it) judges it with the new judge.
 
 Run `scripts/ci/check-challenges.sh` before the pull request (CI's
-challenges job runs it in five legs, `--shard 1/5` to `--shard 5/5`), and
+challenges job runs it in seven legs, `--shard 1/7` to `--shard 7/7`), and
 dispatch Preflight after the merge. A challenge's `ci.toml` says when its
 `cb preflight` runs elsewhere, and why: `preflight = "rehearsal"`
 (aiken-lms: the rehearsal's R01 runs it in the same CI run) or `"manual"`
@@ -185,9 +189,10 @@ has the same key, so its release's name is taken: once no pin names it,
 delete the old release and its tag first, with
 `gh release delete judge-<slug>-<key> --cleanup-tag`.
 
-mldsa44-verify's key also covers the versions of gcc, clang, the linker and
-libsodium, so it moves when GitHub updates the runner image, with no change
-here: when its score jobs' logs show `cargo` again, publish a new one.
+The keys of the C challenges (`mldsa44-verify`, `slhdsa128s-verify`,
+`slhdsa-shake128s-verify`) also cover the versions of gcc, clang, the linker
+and libsodium, so they move when GitHub updates the runner image, with no
+change here: when their score jobs' logs show `cargo` again, publish new ones.
 
 Never put a judge in `actions/cache`: any job that can write that cache
 could replace the judge.
@@ -235,6 +240,32 @@ People page counts its entries and records. `web/` reads `history/` itself
 with a `web: warning:` line in the Site run's log, and the rest of the site
 is built. Run `node --test "web/test/*.test.*"`, which loads the real rounds.
 
+## Closing a challenge
+
+A closed challenge takes no submissions; its judge, results and record
+downloads stay. In one pull request:
+
+1. Check nothing is waiting: `cb pending <slug>` prints no `pending` and no
+   `stuck` ids, and no submission for it is open.
+2. Set `status = "closed"` in its `challenge.toml`.
+3. Write `challenges/<slug>/closing.toml`: the date, the result, why it
+   closed, the demo and what is left to try
+   (`challenges/aiken-lms/closing.toml` is an example;
+   `web/src/closing.ts` checks it). It needs the challenge's demo in
+   `outcomes/<slug>/`: each `[[tx]]` names a confirmed step of its
+   `results/preview.json`, and the page takes the numbers from there. When
+   the demo ran an earlier record (`ran`), the page says so.
+4. Say so in the challenge's `README.md`, `PROMPT.md`, `SUBMITTING.md` and
+   `context.toml` (`plain`), and in the root README's table. If the README's
+   entry steps are for it, move them to an open challenge, with
+   `README_SLUG` in `scripts/test/docs.test.sh`.
+
+The page then opens with "Results" and "Pick up the work", and the home page
+lists the challenge after the open ones. A `closing.toml` that does not check
+is left out with a `web: warning:` line in the Site run's log, and the page
+is the plain closed one. To reopen a challenge, set `status = "open"`: the
+file is not read until it closes again.
+
 ## The site
 
 The pages of improve.blue are built by `web/`, not by cb. `scripts/ci/site.sh`
@@ -250,8 +281,9 @@ cb changed.
 
 ## More than one challenge
 
-The repository has five open challenges: aiken-lms, plutus-falcon-512,
-plutus-ml-dsa-44, plutus-slh-dsa and mldsa44-verify (C with x86_64 and
+The repository has seven challenges: aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21, and the open plutus-falcon-512, plutus-ml-dsa-44,
+slhdsa128s-verify, slhdsa-shake128s-verify and mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
 needs Linux x86_64 with seccomp, Valgrind and a CPU with AVX2, POPCNT,
@@ -267,6 +299,14 @@ x86_64, `gcc-13-aarch64-linux-gnu`, `libc6-dev-arm64-cross` and
 ends `unstable`, an infrastructure failure, on some CPU models more than
 others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12).
 plutus-falcon-512 is Falcon-512 in raw UPLC, with plutus-ml-dsa-44's kit.
+slhdsa128s-verify (SLH-DSA-SHA2-128s in C) and slhdsa-shake128s-verify
+(SLH-DSA-SHAKE-128s) have one judge between them: mldsa44-verify's kit at version 2, which adds the x86 SHA-256
+instructions and a tenth output, `.bin/gcc-soft` (the scored build with
+those instructions in plain C, which Valgrind runs), so its judge needs the
+SHA extensions too. `scripts/test/kit-siblings.test.sh` (in the lint job)
+keeps the two copies of `judge/` the same, so change both or neither. The
+SHAKE one's bench ended `unstable` in 5 of 24 A/A runs, 4 of them on the AMD
+EPYC 9V45 (2026-12-22).
 Every workflow takes the slug from the pull request or the dispatch. What
 is shared, or still written for one challenge:
 
@@ -279,11 +319,11 @@ is shared, or still written for one challenge:
   touches only its own `results.jsonl` and is rebuilt on the `main` it
   fetched, so neither is lost. A baseline record (`-f baseline=<slug>`)
   shares that challenge's group.
-- CI's challenges job checks every challenge's judge in five legs side by
-  side (`scripts/ci/check-challenges.sh --shard I/5`, I = 1 to 5). Leg I
+- CI's challenges job checks every challenge's judge in seven legs side by
+  side (`scripts/ci/check-challenges.sh --shard I/7`, I = 1 to 7). Leg I
   takes the challenges at positions
-  I-1, I+4, ... of `challenges/*/`, so a new challenge always lands in some
-  leg; with five challenges each leg has one, and the job takes as long as
+  I-1, I+6, ... of `challenges/*/`, so a new challenge always lands in some
+  leg; with seven challenges each leg has one, and the job takes as long as
   the slowest judge (about 17 minutes on 2026-12-11; plutus-falcon-512's leg
   is estimated at about 20), not all of them in a
   row. With three legs, mldsa44-verify's arrival put aiken-lms and
@@ -356,7 +396,7 @@ is shared, or still written for one challenge:
   `SUBMITTING.md` and `PROMPT.md`, and `RULES.md`, `SCORING.md` and
   `SAFETY.md` where a challenge has them (aiken-lms must). The README's
   entry lines (`scripts/join.sh`, `cb score`, `cb submit`) are compared
-  with aiken-lms's only. plutus-slh-dsa's docs still give the older
+  with plutus-ml-dsa-44's only. plutus-slh-dsa's docs still give the older
   paste-an-id blocks (`cb work`, `cb patch`), which the test checks
   instead of the `join.sh` lines; aiken-lms's agent-first docs
   (`join.sh`, `cb submit`, `RULES.md`, `SCORING.md`, `SAFETY.md`, the

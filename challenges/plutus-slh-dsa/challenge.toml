@@ -2,7 +2,7 @@
 slug      = "plutus-slh-dsa"
 family    = "resource"
 direction = "maximise"
-status    = "open"           # draft | open | closed
+status    = "closed"         # draft | open | closed
 kit       = "uplc"
 runner    = "ubuntu-24.04"   # pinned image
 

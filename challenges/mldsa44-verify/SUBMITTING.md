@@ -10,8 +10,10 @@ by `speedup` in CPU time. It is the C a future Plutus
 [README.md](README.md) describes the judge. A coding agent follows the same
 steps: hand it [PROMPT.md](PROMPT.md) and [AGENT.md](../../AGENT.md).
 
-You need git (with your name and e-mail set), the GitHub CLI (`gh`, logged
-in) and Rust installed with rustup. The judge also needs Linux, below.
+The steps below are this challenge's, with its commands. What each command
+does, how ids work, how to try again and what happens after the pull request
+are the same for every open challenge, and are in the common guide,
+[SUBMITTING.md](../../SUBMITTING.md): read it too.
 
 ## The judge needs Linux on x86_64
 
@@ -81,18 +83,9 @@ scripts/join.sh mldsa44-verify
 source .cb/env
 ```
 
-`join.sh` checks your tools, downloads the `cb` pinned in `cb.pin` (it
-checks its sha256 before running it), makes your branch and runs
-`cb work mldsa44-verify`, which copies the baseline to
-`work/mldsa44-verify/` and records where it started in
-`work/mldsa44-verify.from`. `source .cb/env` puts that `cb` on your PATH;
-run it again in each new shell.
-
-Your branch is your submission id: your GitHub login in lower case, `-` and
-a short name, `<login>-try-<date>` unless you give one
-(`scripts/join.sh mldsa44-verify my-idea` makes `<login>-my-idea`).
-Running `join.sh` again is safe: it keeps an existing
-`work/mldsa44-verify/`.
+`join.sh` gets the pinned `cb`, makes your branch, `<login>-try-<date>`,
+which is your submission id, and copies the baseline to
+`work/mldsa44-verify/`. Run `source .cb/env` again in each new shell.
 
 ## 2. Edit the code
 
@@ -196,12 +189,10 @@ Score your work exactly as the judging workflows will:
 cb score mldsa44-verify
 ```
 
-It builds the patch your work makes, applies it to the baseline in a
-scratch copy, then runs the challenge's setup (the first time: it builds
-the judge with Rust and the reference's runners), the build, verify and
-score, and writes `score.json`. `cb score` exits 0 even when the
-submission fails: read `status` and `reason` in `score.json`. A
-submission it does not find `valid` will not be valid in CI.
+It runs the challenge's setup (the first time: it builds the judge with Rust
+and the reference's runners), the build, verify and score, and writes
+`score.json`: read `status` and `reason` there, since it exits 0 even when
+the submission fails.
 
 Verify runs your code on both paths in four builds, the scored build's
 three other layout phases and the portable-only build, and twice under
@@ -218,100 +209,64 @@ runner's counts.
 
 ## 4. Submit
 
-Submit when `cb score` says `valid` and the program beats the live record
-by the bar. The record often changes while you work, and `--against-record`
-reads it from your clone, so update the clone first. `upstream` is this
-repository (`gh repo fork --clone` adds it; in a clone of this repository
-itself, use `origin`); if the pull changes `cb.pin`, run
-`scripts/join.sh mldsa44-verify` again for the new `cb`:
+Submit when `cb score` says `valid` and the program beats the live record by
+the bar: `paired.ratio` in `score.json` must be at least 1.01 (1%). The
+record often changes while you work, so update the clone, then compare:
 
 ```sh
 git pull --ff-only upstream main
 cb score mldsa44-verify --against-record
 ```
 
-The bar is relative: `paired.ratio` in `score.json` must be at least 1.01
-(1%). Below that, the patch would be valid but not promoted, and it would
-still use one of your 10 judged runs of the day. Then give one line, up to
-120 characters, saying what you changed:
+If the pull changes `cb.pin`, run `scripts/join.sh mldsa44-verify` again for
+the new `cb`. Then say in one line what you changed:
 
 ```sh
 cb submit mldsa44-verify --summary "what you changed"
 ```
 
-`cb submit` refuses on `main` and when tracked files have uncommitted
-changes (it lists them). It writes
-`challenges/mldsa44-verify/submissions/<id>.patch` from your work, scores
-it again, and only if it is valid commits that one file, pushes your branch
-and opens the pull request. It does not compare with the record. It prints
-`✓` for each step. If it stops before the commit, nothing is committed or
-pushed; if it stops after, its message names what is left to run. `--model`
-and `--harness` are optional and published with your result: give them only
-with true values. Write them as their makers name them in public:
-`--model "Claude Opus 5.5"` (not the API id `claude-opus-5-5`),
-`--harness "Claude Code"` (not `claude-code`). `--no-pr` stops after
-scoring.
-
-For another attempt, run
-`cb submit mldsa44-verify --id <login>-<new-name> --summary "…"`: a new id
-starts a new branch from upstream `main`, and your edits in
-`work/mldsa44-verify/` carry over. To compare with the record before you
-submit, start the new branch with
-`scripts/join.sh mldsa44-verify <new-name>` instead: it starts from the
-latest upstream `main` and keeps `work/mldsa44-verify/`. Then run
-`cb score mldsa44-verify --against-record` and
-`cb submit mldsa44-verify --summary "…"`. An id that has landed can never
-be used again.
+It scores your work again and, only if it is valid, commits
+`challenges/mldsa44-verify/submissions/<id>.patch`, pushes your branch and
+opens the pull request. For another attempt, start a new branch with
+`scripts/join.sh mldsa44-verify <new-name>`; your work is kept.
 
 ## 5. After the pull request
 
-The judging workflows gate and score your pull request once and comment the
-result: that score is a claim. It compares one run with the record's stored
-value: a valid claim says `valid claim better` or `valid not promoted`, and
-neither decides the record (entries told `valid not promoted` there have
-then been promoted). If the claim is `valid`, the patch lands on `main`
-with you as its author, whether or not it beats the record, and the pull
-request is closed (not merged). If not, the pull request stays open. If the
-claim is `infra_failed` (the runner failed, or the timing was too noisy to
-rank: guard `unstable`), close and reopen the pull request to run it again;
-otherwise close it and submit your fix under a new id. Two kinds of refusal
-can be the judge's fault and still count as yours: a build that failed
-because of the judge's tools or limits (cb records any build failure as a
-refusal), and a failure of Valgrind, the emulator or the sanitizer runtime
-after the driver printed `ready`. If a refusal names something your code
-cannot have done, run `cb score` again, and report it
-([SECURITY.md](../../SECURITY.md)) before you resubmit. After it lands,
-Accept scores it twice more with fresh seeds, and those decide the record
-([SCORING.md](SCORING.md)). Each run is paired with the record on the same
-cases. Accept posts the verdict as a comment on the pull request, and it is
-in `results.jsonl` and on the site. Only an account's first 10 Submission
-runs in any 24 hours are judged ([RULES.md](RULES.md)).
+The judging workflows score your pull request once and comment the result,
+which is a claim. If it is `valid`, the patch lands on `main`. Then Accept
+scores it twice more with fresh seeds, and those runs decide the record
+([SCORING.md](SCORING.md)). It posts the verdict as a comment on the pull
+request.
+
+What each claim means and what to do next is in the
+[common guide](../../SUBMITTING.md); the daily limit is in
+[RULES.md](RULES.md). Two things are particular to this challenge:
+
+- `infra_failed` can also mean that the timing was too noisy to rank (guard
+  `unstable`). Close and reopen the pull request to run it again.
+- Two kinds of refusal can be the judge's fault and still count as yours: a
+  build that failed because of the judge's tools or limits (cb records any
+  build failure as a refusal), and a failure of Valgrind, the emulator or
+  the sanitizer runtime after the driver printed `ready`. If a refusal names
+  something your code cannot have done, run `cb score` again, and report it
+  ([SECURITY.md](../../SECURITY.md)) before you resubmit.
 
 ## What you must beat, and what you can build on
 
-The bar is the current record, not the baseline. The record and who holds
-it are on the challenge's page of the site and in
-`challenges/mldsa44-verify/results.jsonl`: the last line whose `status` is
-`promoted` (or the `baseline` line if there is none), with its
-`submission` id, `by` and `value` (`speedup` against the reference, in
-CPU time on the runner that measured it).
-`jq -c 'select(.status == "promoted" or .status == "baseline") | {submission, by, value}' challenges/mldsa44-verify/results.jsonl | tail -n 1`
-prints it. A submission becomes the record only if Accept measures it at
-least 1.01 times the record on the same cases on the same machine, in both
-of its runs. `cb score` reports `speedup` against the reference;
-`cb score mldsa44-verify --against-record` also writes `paired.ratio` to
-`score.json`, your verify against the record's on the same cases, which
-must be at least 1.01 (this needs the clone's history, which an ordinary
-clone has). A valid patch below the bar still lands, as
-`valid_not_promoted`.
+The bar is the current record, not the baseline: the last line of
+`challenges/mldsa44-verify/results.jsonl` whose `status` is `promoted` (or
+the `baseline` line if there is none). Its `value` is `speedup` against the
+reference, in CPU time on the runner that measured it. A submission becomes
+the record only if Accept measures it at least 1.01 times the record on the
+same cases on the same machine, in both of its runs.
 
 Every landed patch is in `challenges/mldsa44-verify/submissions/`, with its
 notes: read them before you start. To start from one instead of the
-baseline, run `cb work mldsa44-verify --from record` for the current
-record, or `cb work mldsa44-verify --from` followed by its id (`--force`
-replaces a `work/mldsa44-verify/` you already have). Your patch still
-applies to the baseline, and carries that submission's changes as well as
-yours.
+baseline, run
+`cb work mldsa44-verify --from record` for the current record, or
+`cb work mldsa44-verify --from` followed by its id. It stops if you already
+have a `work/mldsa44-verify/`, as you do after `join.sh`: adding `--force`
+replaces that directory, your edits included.
 
 ## What the judge refuses
 

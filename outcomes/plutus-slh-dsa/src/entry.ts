@@ -1,12 +1,12 @@
-// This entry, as outcomes/lib sees it. Every program and test of the entry
-// imports this module before it calls the library.
+// This entry, as outcomes/lib sees it: its programs and tests pass it to the
+// library.
 
 import { join, resolve } from 'node:path';
-import { useEntry } from '../../lib/src/entry.ts';
+import type { Entry } from '../../lib/src/entry.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
-export const ENTRY = useEntry({
+export const ENTRY: Entry = {
   slug: 'plutus-slh-dsa',
   root,
   challenge: 'challenges/plutus-slh-dsa',
@@ -16,4 +16,4 @@ export const ENTRY = useEntry({
   keyFile: 'slhdsa.seed',
   keyField: 'slhdsa',
   scheme: 'SLH-DSA',
-});
+};

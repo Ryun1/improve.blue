@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LIB_ROOT, challengePath, entry } from './entry.ts';
+import { LIB_ROOT, challengePath, type Entry } from './entry.ts';
 import { toHex } from './hex.ts';
 import { importUplc } from './judge.ts';
 import { built, type Built } from './script.ts';
@@ -19,9 +19,9 @@ import { built, type Built } from './script.ts';
 /** The shared UPLC sources: account-verify, account-spend, pq-mint, always-true. */
 export const CONTRACTS_DIR: string = join(LIB_ROOT, 'contracts');
 /** The entry's build directory, <entry>/contracts/build. */
-export const buildDir = (): string => join(entry().root, 'contracts/build');
+export const buildDir = (entry: Entry): string => join(entry.root, 'contracts/build');
 /** The challenge's wrapper in UPLC text: the vault, once applied to the record. */
-export const wrapperUplc = (): string => challengePath('judge/wrapper/wrapper.uplc');
+export const wrapperUplc = (entry: Entry): string => challengePath(entry, 'judge/wrapper/wrapper.uplc');
 
 export const hexDigits = (file: string): string => readFileSync(file, 'utf8').replace(/\s/g, '').toLowerCase();
 
@@ -44,16 +44,16 @@ export function inTempDir<T>(fn: (dir: string) => T): T {
 }
 
 /** The verifier's term, decoded by aiken; it must be the record (Entry.verifierSha256), and must re-encode to the same bytes. */
-function verifierTerm(verifierHexFile: string): string {
+function verifierTerm(entry: Entry, verifierHexFile: string): string {
   const digits = hexDigits(verifierHexFile);
-  if (createHash('sha256').update(digits).digest('hex') !== entry().verifierSha256) {
+  if (createHash('sha256').update(digits).digest('hex') !== entry.verifierSha256) {
     throw new Error(`${verifierHexFile} is not the record verifier (sha256 of its hex digits differs)`);
   }
   const r = spawnSync('aiken', ['uplc', 'decode', '--hex', verifierHexFile], { encoding: 'utf8', maxBuffer: 1 << 28 });
   if (r.error) throw new Error(`aiken uplc decode: ${r.error.message} (is aiken 1.1.21 on PATH?)`);
   if (r.status !== 0) throw new Error(`aiken uplc decode --hex ${verifierHexFile} exited ${r.status}: ${r.stderr}`);
   return inTempDir((dir) => {
-    importUplc(writeText(join(dir, 'verifier.uplc'), r.stdout), join(dir, 'verifier.hex'));
+    importUplc(entry, writeText(join(dir, 'verifier.uplc'), r.stdout), join(dir, 'verifier.hex'));
     if (hexDigits(join(dir, 'verifier.hex')) !== digits) throw new Error('the decoded verifier does not re-encode to the record');
     return programTerm(r.stdout, 'the decoded verifier');
   });
@@ -65,10 +65,10 @@ export function writeText(file: string, text: string): string {
 }
 
 /** Writes (program 1.1.0 [ <wrapper term> <verifier term> ]) as flat hex. */
-export function applyToVerifier(wrapperUplcFile: string, outHexFile: string, verifierHexFile: string = entry().verifierHex): void {
+export function applyToVerifier(entry: Entry, wrapperUplcFile: string, outHexFile: string, verifierHexFile: string = entry.verifierHex): void {
   const wrapper = programTerm(readFileSync(wrapperUplcFile, 'utf8'), wrapperUplcFile);
-  const verifier = verifierTerm(verifierHexFile);
-  inTempDir((dir) => importUplc(writeText(join(dir, 'applied.uplc'), `(program 1.1.0 [ ${wrapper} ${verifier} ])`), outHexFile));
+  const verifier = verifierTerm(entry, verifierHexFile);
+  inTempDir((dir) => importUplc(entry, writeText(join(dir, 'applied.uplc'), `(program 1.1.0 [ ${wrapper} ${verifier} ])`), outHexFile));
 }
 
 /** The template's text with each #{{NAME}} replaced by #<hex>; every placeholder and every constant must be used. */
@@ -87,8 +87,8 @@ export function withConstants(uplcTemplateFile: string, consts: Record<string, U
 }
 
 /** Encodes UPLC program text to a flat hex file. */
-export function importText(text: string, outHexFile: string): void {
-  inTempDir((dir) => importUplc(writeText(join(dir, 'program.uplc'), text), outHexFile));
+export function importText(entry: Entry, text: string, outHexFile: string): void {
+  inTempDir((dir) => importUplc(entry, writeText(join(dir, 'program.uplc'), text), outHexFile));
 }
 
 /** A shared UPLC source in lib/contracts/. */
@@ -107,16 +107,16 @@ export function writeScriptsJson(dir: string, scripts: Built[]): void {
  * challenge's wrapper applied to the record), account-verify, account-spend
  * and, if asked, always-true (a smoke test of the tooling).
  */
-export function buildContracts(outDir: string, opts: { alwaysTrue?: boolean } = {}): Built[] {
+export function buildContracts(entry: Entry, outDir: string, opts: { alwaysTrue?: boolean } = {}): Built[] {
   mkdirSync(outDir, { recursive: true });
   const out = (name: string): string => join(outDir, `${name}.flat.hex`);
-  applyToVerifier(wrapperUplc(), out('vault'));
-  applyToVerifier(contract('account-verify'), out('account-verify'));
+  applyToVerifier(entry, wrapperUplc(entry), out('vault'));
+  applyToVerifier(entry, contract('account-verify'), out('account-verify'));
   const verifyHash = readBuilt(outDir, 'account-verify').hash;
-  importText(withConstants(contract('account-spend'), { VERIFY_HASH: verifyHash }), out('account-spend'));
+  importText(entry, withConstants(contract('account-spend'), { VERIFY_HASH: verifyHash }), out('account-spend'));
   const names = ['vault', 'account-verify', 'account-spend'];
   if (opts.alwaysTrue) {
-    importText(readFileSync(contract('always-true'), 'utf8'), out('always-true'));
+    importText(entry, readFileSync(contract('always-true'), 'utf8'), out('always-true'));
     names.push('always-true');
   }
   const all = names.map((n) => readBuilt(outDir, n));
@@ -125,34 +125,34 @@ export function buildContracts(outDir: string, opts: { alwaysTrue?: boolean } = 
 }
 
 /** One script of the entry's committed build, checked against its scripts.json. */
-export function builtScript(name: string): Built {
-  const dir = buildDir();
+export function builtScript(entry: Entry, name: string): Built {
+  const dir = buildDir(entry);
   const listed: { name: string; hash: string; bytes: number }[] = JSON.parse(readFileSync(join(dir, 'scripts.json'), 'utf8'));
   const b = readBuilt(dir, name);
   const found = listed.find((e) => e.name === name);
   if (found === undefined || found.hash !== toHex(b.hash) || found.bytes !== b.bytes) {
-    throw new Error(`contracts/build/${name}.flat.hex does not match scripts.json: run node ${entry().slug}/contracts/build.ts`);
+    throw new Error(`contracts/build/${name}.flat.hex does not match scripts.json: run node ${entry.slug}/contracts/build.ts`);
   }
   return b;
 }
 
 /** The committed bool-verifier set (see buildContracts), checked against scripts.json; alwaysTrue only if it was built. */
-export function builtScripts(): { vault: Built; accountVerify: Built; accountSpend: Built; alwaysTrue?: Built } {
-  const listed: { name: string }[] = JSON.parse(readFileSync(join(buildDir(), 'scripts.json'), 'utf8'));
+export function builtScripts(entry: Entry): { vault: Built; accountVerify: Built; accountSpend: Built; alwaysTrue?: Built } {
+  const listed: { name: string }[] = JSON.parse(readFileSync(join(buildDir(entry), 'scripts.json'), 'utf8'));
   return {
-    vault: builtScript('vault'),
-    accountVerify: builtScript('account-verify'),
-    accountSpend: builtScript('account-spend'),
-    ...(listed.some((e) => e.name === 'always-true') ? { alwaysTrue: builtScript('always-true') } : {}),
+    vault: builtScript(entry, 'vault'),
+    accountVerify: builtScript(entry, 'account-verify'),
+    accountSpend: builtScript(entry, 'account-spend'),
+    ...(listed.some((e) => e.name === 'always-true') ? { alwaysTrue: builtScript(entry, 'always-true') } : {}),
   };
 }
 
 /** pq-mint for one 32-byte key hash (blake2b-256 of a public key), tied to the committed account-verify. */
-export function buildMint(keyHash: Uint8Array): Built {
+export function buildMint(keyHash: Uint8Array, entry: Entry): Built {
   if (keyHash.length !== 32) throw new Error(`pq-mint needs a 32-byte key hash, got ${keyHash.length} bytes`);
-  const text = withConstants(contract('pq-mint'), { VERIFY_HASH: builtScript('account-verify').hash, KEY_HASH: keyHash });
+  const text = withConstants(contract('pq-mint'), { VERIFY_HASH: builtScript(entry, 'account-verify').hash, KEY_HASH: keyHash });
   return inTempDir((dir) => {
-    importText(text, join(dir, 'pq-mint.flat.hex'));
+    importText(entry, text, join(dir, 'pq-mint.flat.hex'));
     return readBuilt(dir, 'pq-mint');
   });
 }

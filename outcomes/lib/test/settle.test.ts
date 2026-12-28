@@ -1,13 +1,15 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { B, I } from '../src/data.ts';
 import { fromHex } from '../src/hex.ts';
 import type { Units } from '../src/judge.ts';
-import './entry.ts';
-import type { Utxo } from '../src/koios.ts';
+import { ENTRY } from './entry.ts';
+import { useFetch, type Utxo } from '../src/koios.ts';
 import { built } from '../src/script.ts';
 import { localUnits, planScripts, settle, withUnits, type Deps, type LocalRun } from '../src/settle.ts';
-import type { Plan } from '../src/tx.ts';
+import { buildUnsigned, minFee, type Plan } from '../src/tx.ts';
 import { addressFromBech32 } from '../src/wallet.ts';
 
 const OPERATOR = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
@@ -93,7 +95,7 @@ test('withUnits sets units in planScripts order, and splits the limits evenly wh
 
 test('a draft under its declared units settles with no re-sign: the verifier script gets 50 bips, a tiny one its local units', async () => {
   const { deps, draft, calls } = fakes([VAULT_LOCAL]);
-  const s = await settle(draft, { deps });
+  const s = await settle(ENTRY, draft, { deps });
   assert.equal(s.resigns, 0);
   assert.equal(s.fee, 2_100_000n);
   assert.equal(s.marginBips, 50);
@@ -112,14 +114,14 @@ test('a draft under its declared units settles with no re-sign: the verifier scr
 test('the margin rounds up', async () => {
   // 1001 × 1.005 = 1006.005 and 1 × 1.005 = 1.005.
   const { deps, draft, calls } = fakes([{ mem: 1001, cpu: 1 }]);
-  await settle(draft, { deps });
+  await settle(ENTRY, draft, { deps });
   assert.deepEqual(calls.draft[1].units[0], { mem: 1007, cpu: 2 });
 });
 
 test('a draft over its declared units on two tries and under on the third settles with two re-signs', async () => {
   const over = { mem: 16_000_000, cpu: 9_010_000_000 };
   const { deps, draft, calls } = fakes([VAULT_LOCAL, over, over, VAULT_LOCAL]);
-  const s = await settle(draft, { deps });
+  const s = await settle(ENTRY, draft, { deps });
   assert.equal(s.resigns, 2);
   assert.equal(calls.draft.length, 4);
   assert.deepEqual(s.scripts[0].local, VAULT_LOCAL);
@@ -127,14 +129,14 @@ test('a draft over its declared units on two tries and under on the third settle
 
 test('a draft that is always over throws after 20 re-signs, saying so', async () => {
   const { deps, draft, calls } = fakes([VAULT_LOCAL, { mem: 16_000_000, cpu: 1 }]);
-  await assert.rejects(settle(draft, { deps }), /after 20 re-signs/);
+  await assert.rejects(settle(ENTRY, draft, { deps }), /after 20 re-signs/);
   assert.equal(calls.draft.length, 22);
   assert.equal(calls.evaluate, 0);
 });
 
 test('Ogmios units one off the local ones throw with both numbers and the script', async () => {
   const { deps, draft } = fakes([VAULT_LOCAL], { ogmiosDelta: 1 });
-  await assert.rejects(settle(draft, { deps }), (e: Error) => {
+  await assert.rejects(settle(ENTRY, draft, { deps }), (e: Error) => {
     assert.match(e.message, /vault \(spend#1\)/);
     assert.match(e.message, /15,900,000/);
     assert.match(e.message, /15,900,001/);
@@ -144,7 +146,7 @@ test('Ogmios units one off the local ones throw with both numbers and the script
 
 test('declared units over 16,500,000 memory in total throw before any evaluation', async () => {
   const { deps, draft, calls } = fakes([{ mem: 16_499_900, cpu: 1 }]);
-  await assert.rejects(settle(draft, { deps }), /16,5\d\d,\d{3}.*over the transaction limits/);
+  await assert.rejects(settle(ENTRY, draft, { deps }), /16,5\d\d,\d{3}.*over the transaction limits/);
   assert.equal(calls.evaluate, 0);
   assert.equal(calls.minFee.length, 0);
 });
@@ -152,19 +154,71 @@ test('declared units over 16,500,000 memory in total throw before any evaluation
 test('a script that fails in the first draft stops settle', async () => {
   const { deps, draft } = fakes([VAULT_LOCAL]);
   deps.localUnits = () => [{ name: 'vault', purpose: 'spend#1', outcome: 'error', units: VAULT_LOCAL }];
-  await assert.rejects(settle(draft, { deps }), /vault \(spend#1\) gives error/);
+  await assert.rejects(settle(ENTRY, draft, { deps }), /vault \(spend#1\) gives error/);
 });
 
 test('Ogmios refusing what succeeds locally throws with its error', async () => {
   const { deps, draft } = fakes([VAULT_LOCAL]);
   deps.evaluate = async () => ({ ok: false, error: 'Ogmios 3010: boom' });
-  await assert.rejects(settle(draft, { deps }), /3010: boom/);
+  await assert.rejects(settle(ENTRY, draft, { deps }), /3010: boom/);
+});
+
+/** A payment of 10 tADA from one output, the change to the operator. */
+const payment = (funds: bigint) => async (fee: bigint): Promise<Plan> => ({
+  inputs: [{ utxo: utxo(1, OPERATOR, funds) }],
+  outputs: [10_000_000n, funds - 10_000_000n - fee].map((lovelace) => ({ address: addressFromBech32(OPERATOR), value: { lovelace, assets: [] } })),
+  fee,
+});
+const STEP = 1n << 32n; // from here on the change takes 9 bytes in CBOR, not 5: 4 bytes at 44 lovelace
+const sizedFee = async (p: Plan): Promise<bigint> => (p.outputs[1].value.lovelace >= STEP ? 169_021n : 168_845n);
+const noScripts = (fee: Deps['minFee']): Deps => ({ ...fakes([VAULT_LOCAL]).deps, localUnits: () => [], minFee: fee });
+
+test('a final draft larger than the first one gets the fee of its own size', async () => {
+  // At the first draft's fee of 2 tADA the change is under 2^32 lovelace; at the fee that draft needs it is over.
+  const s = await settle(ENTRY, payment(STEP + 11_000_000n), { deps: noScripts(sizedFee) });
+  assert.equal(s.fee, 169_021n);
+  assert.equal(s.plan.fee, 169_021n);
+  assert.ok(s.plan.outputs[1].value.lovelace >= STEP);
+  assert.equal(s.resigns, 0);
+});
+
+test('a fee whose raise makes the change smaller again is kept: it is above the minimum, by the few bytes of the step', async () => {
+  const s = await settle(ENTRY, payment(STEP + 10_000_000n + 168_845n + 100n), { deps: noScripts(sizedFee) });
+  assert.equal(s.fee, 169_021n);
+  assert.ok(s.plan.outputs[1].value.lovelace < STEP);
+});
+
+test('a minimum fee that rises with every fee it is given ends settle with an error', async () => {
+  let asked = 0;
+  await assert.rejects(
+    settle(ENTRY, payment(50_000_000n), {
+      deps: noScripts(async (p) => {
+        asked++;
+        return p.fee + 1n;
+      }),
+    }),
+    /the minimum fee is still over the fee after 5 raises: 2000007 > 2000006/,
+  );
+  assert.equal(asked, 7);
+});
+
+test('with cardano-cli: 4305.967296 tADA of funds settle at no less than the minimum fee of the transaction built', async () => {
+  const params = readFileSync(join(import.meta.dirname, 'fixtures/preview-protocol-params.json'), 'utf8');
+  after(() => useFetch(undefined));
+  useFetch(async (input) => {
+    if (new URL(String(input)).pathname.endsWith('/cli_protocol_params')) return new Response(params);
+    throw new Error(`settle tests are offline, but asked for ${input}`);
+  });
+  const s = await settle(ENTRY, payment(4_305_967_296n), { deps: { ...noScripts(minFee), build: buildUnsigned } });
+  assert.ok(s.fee >= (await minFee(s.plan)), `fee ${s.fee}, minimum ${await minFee(s.plan)}`);
+  // One Ed25519 key witness with its headers is 102 bytes or so; the ledger charges 44 lovelace a byte and 155,381.
+  assert.ok(s.fee >= 155_381n + 44n * BigInt(s.bytes + 100), `fee ${s.fee}, ${s.bytes} bytes unsigned`);
 });
 
 test('localUnits evaluates each script on the context the model gives it', () => {
   const p = withUnits({ ...plan(200_000n), inputs: [plan(0n).inputs[0]] }, []);
   p.inputs[0] = { ...p.inputs[0], script: { ...p.inputs[0].script!, use: { script: ALWAYS_TRUE } } };
-  const runs = localUnits(p);
+  const runs = localUnits(ENTRY, p);
   assert.deepEqual(
     runs.map((r) => [r.name, r.purpose, r.outcome]),
     [
