@@ -8,7 +8,7 @@
 
 import { withUnits } from '../../../lib/src/settle.ts';
 import { scriptAddress } from '../../../lib/src/wallet.ts';
-import { finalShape, lockDatum } from '../vault.ts';
+import { finalShape, lockDatum, spendMessage } from '../vault.ts';
 import {
   Stop,
   begin,
@@ -48,8 +48,8 @@ export async function ahead(env: Env): Promise<void> {
     'the leaf-behind-counter refusal and ahead:spend, which need lock B on chain',
     validToSlot,
   );
-  if (isConfirmed('ahead:spend')) {
-    env.log(`ahead:spend: confirmed earlier (${leafRecord('ahead:spend').txHash}, leaf ${leafRecord('ahead:spend').leaf}), skipped`);
+  if (isConfirmed(env, 'ahead:spend')) {
+    env.log(`ahead:spend: confirmed earlier (${leafRecord(env, 'ahead:spend').txHash}, leaf ${leafRecord(env, 'ahead:spend').leaf}), skipped`);
     return;
   }
   const ctx = await vaultCtx(env, 'ahead');
@@ -57,11 +57,12 @@ export async function ahead(env: Env): Promise<void> {
   const shape = finalShape(b, env.pq.pk, ctx.operator);
   const fee = await feeFor(env, ctx, b, shape, validToSlot);
 
-  if (!isRefused('vault', 'leaf-behind-counter')) {
-    if (env.signer.next() >= counter)
+  if (!isRefused(env, 'vault', 'leaf-behind-counter')) {
+    // A run that signed the refusal and did not record it left it bound to its leaf: that leaf serves again.
+    const range = { below: counter };
+    if (env.signer.next() >= counter && env.signer.bound((q) => spendMessage(b, shape(q, fee)), range) === undefined)
       throw new Stop(`ahead: the signer's next leaf is not behind lock B's counter ${counter}, so the refusal of a leaf behind it cannot be made with a fresh leaf`, 1);
-    const behind = signSpend(env, b, shape, fee, 0);
-    if (behind.q >= counter) throw new Error(`ahead: the leaf-behind-counter case was signed at leaf ${behind.q}, not behind ${counter}`);
+    const behind = signSpend(env, b, shape, fee, range);
     await refuseAt(env, 'leaf-behind-counter', planOf(env, ctx, b, behind.outputs, behind.sig, fee, validToSlot), behind.q);
     if (!env.submit)
       throw new Stop(`dry run: the refusal leaf-behind-counter evaluated, not recorded; the signer skips to lock B's counter ${counter} only once it is recorded (with --submit). Next: ahead:spend`, 0);
@@ -70,7 +71,7 @@ export async function ahead(env: Env): Promise<void> {
     env.signer.skipTo(counter);
     env.log(`ahead: the signer skips to leaf ${counter}, lock B's counter; the leaves between are never used`);
   }
-  const signed = signSpend(env, b, shape, fee, counter);
+  const signed = signSpend(env, b, shape, fee, { from: counter });
   const settled = await checkSpend(env, 'ahead:spend', planOf(env, ctx, b, signed.outputs, signed.sig, fee, validToSlot), signed);
   await submitSpend(env, 'ahead:spend', settled, 'close', validToSlot);
 }

@@ -69,8 +69,8 @@ export function unitsOf(results: CaseResult[]): Units[] {
   return results.map((r) => r.units);
 }
 
-const vault = builtScript('vault');
-const fileOf = (name: string): string => join(buildDir(), `${name}.flat.hex`);
+const vault = builtScript(ENTRY, 'vault');
+const fileOf = (name: string): string => join(buildDir(ENTRY), `${name}.flat.hex`);
 const operatorAddress: Address = { payment: { kind: 'key', hash: filled(28, 7) } };
 const utxo = (txId: Uint8Array, index: number, address: Address, lovelace: bigint, extra: Partial<Utxo['out']> = {}): Utxo => ({
   ref: { txId, index },
@@ -106,7 +106,7 @@ export function measure(start: number, count: number, leaves: number): Measured 
     }
   }
   const pair = (u: Units): [number, number] => [u.mem, u.cpu];
-  return { chain: unitsOf(evalCases(fileOf('vault'), chain)).map(pair), final: unitsOf(evalCases(fileOf('vault'), final)).map(pair) };
+  return { chain: unitsOf(evalCases(ENTRY, fileOf('vault'), chain)).map(pair), final: unitsOf(evalCases(ENTRY, fileOf('vault'), final)).map(pair) };
 }
 
 function shapeStats(samples: [number, number][]): ShapeStats {

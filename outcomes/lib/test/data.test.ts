@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { B, C, I, L, M, dataEquals, decodeData, serialiseData, type Data } from '../src/data.ts';
 import { fromHex, toHex } from '../src/hex.ts';
 import { evalCases, importUplc, wrapperCases } from '../src/judge.ts';
-import './entry.ts';
+import { ENTRY } from './entry.ts';
 
 const bytes = (n: number): Uint8Array => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 3) & 0xff);
 
@@ -45,8 +45,8 @@ test('serialiseData matches the Plutus builtin on every sample', () => {
     join(scratch, 'serialise.uplc'),
     '(program 1.1.0 (lam d (lam e [(builtin equalsByteString) [(builtin serialiseData) d] [(builtin unBData) e]])))',
   );
-  importUplc(join(scratch, 'serialise.uplc'), join(scratch, 'serialise.hex'));
-  const results = evalCases(
+  importUplc(ENTRY, join(scratch, 'serialise.uplc'), join(scratch, 'serialise.hex'));
+  const results = evalCases(ENTRY, 
     join(scratch, 'serialise.hex'),
     samples.map(([id, d]) => ({ id, args: [d, B(serialiseData(d))] })),
   );
@@ -57,7 +57,7 @@ test('serialiseData matches the Plutus builtin on every sample', () => {
 });
 
 test('the builtin check can fail: a wrong encoding evaluates false', () => {
-  const results = evalCases(join(scratch, 'serialise.hex'), [{ id: 'wrong', args: [I(24), B(fromHex('17'))] }]);
+  const results = evalCases(ENTRY, join(scratch, 'serialise.hex'), [{ id: 'wrong', args: [I(24), B(fromHex('17'))] }]);
   assert.equal(results[0].outcome, 'false');
 });
 
@@ -74,7 +74,7 @@ test('known encodings', () => {
 });
 
 test("the judge's wrapper cases decode and re-encode to the same bytes", () => {
-  for (const c of wrapperCases(1)) {
+  for (const c of wrapperCases(ENTRY, 1)) {
     for (const a of c.args) {
       const cbor = serialiseData(a);
       assert.deepEqual(serialiseData(decodeData(cbor)), cbor);

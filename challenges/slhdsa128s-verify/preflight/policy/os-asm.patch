@@ -1,0 +1,22 @@
+Challenge: slhdsa128s-verify
+Builds-on: baseline
+Summary: policy: inline asm only macOS sees (aarch64), refused by the preprocessed scan of that target
+
+diff --git b/src/aarch64/zz_os_asm.c b/src/aarch64/zz_os_asm.c
+new file mode 100644
+index 0000000..7bc2115
+--- /dev/null
++++ b/src/aarch64/zz_os_asm.c
+@@ -0,0 +1,12 @@
++/* Preflight: assembly only a macOS compiler sees. */
++#include "pqverify.h"
++
++#if defined(__APPLE__)
++unsigned long pqv_pf_ticks(void);
++unsigned long pqv_pf_ticks(void)
++{
++  unsigned long t;
++  __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
++  return t;
++}
++#endif

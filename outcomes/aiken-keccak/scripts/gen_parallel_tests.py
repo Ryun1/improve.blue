@@ -8,6 +8,7 @@ import pathlib
 import random
 
 from model import permute_state, sponge
+from nist import VECTORS
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "lib" / "keccak" / "parallel_test.ak"
 WIDTHS = [2, 4, 8, 16, 32]
@@ -58,17 +59,62 @@ def gen():
               "  }",
               "}", ""]
         L += [f"test x{w}_unequal_lengths() fail {{",
-              f"  p.shake128_x{w}({lst([rnd(3), rnd(4)])}, 16) == []",
+              f"  p.shake128_x{w}({lst([rnd(3), rnd(4)])}, 16) != []",
               "}", "",
               f"test x{w}_too_many() fail {{",
-              f"  p.shake128_x{w}({lst([rnd(3) for _ in range(w + 1)])}, 16) == []",
+              f"  p.shake128_x{w}({lst([rnd(3) for _ in range(w + 1)])}, 16) != []",
               "}", "",
               f"test x{w}_none() fail {{",
-              f"  p.shake128_x{w}([], 16) == []",
+              f"  p.shake128_x{w}([], 16) != []",
               "}", "",
               f"test x{w}_bad_state() fail {{",
-              f"  p.keccak_f1600_x{w}({lst([rnd(200), rnd(199)])}) == []",
+              f"  p.keccak_f1600_x{w}({lst([rnd(200), rnd(199)])}) != []",
               "}", ""]
+        # NIST's vectors, one message a call
+        for i, (alg, file, bits, m, out) in enumerate(VECTORS):
+            if not alg.startswith("shake"):
+                continue
+            L += [f"/// {file}, message of {bits} bits.",
+                  f"test x{w}_nist_{i}_{alg}() {{",
+                  f"  p.{alg}_x{w}({lst([bytes.fromhex(m)])}, {len(out) // 2}) == {lst([bytes.fromhex(out)])}",
+                  "}", ""]
+        # the parameters: the outermost good values, and each bad one refused. (A `fail` test
+        # also passes on False, so each of these is True if the call returns.)
+        two = [bytes(range(k, k + 135)) for k in (1, 2)]
+        short = [m[:3] for m in two]
+        for name, msgs, rate, domain, n in [
+            ("rate_1", [m[:2] for m in two], 1, 0x1F, 3),
+            ("rate_199", two, 199, 0x1F, 200),
+            ("domain_1", two, 136, 0x01, 32),
+            ("domain_127", two, 136, 0x7F, 32),
+            ("length_0", short, 136, 0x1F, 0),
+        ]:
+            L += [f"test x{w}_sponge_{name}() {{",
+                  f"  p.sponge_x{w}({lst(msgs)}, {rate}, {domain}, {n}) == "
+                  f"{lst([sponge(m, rate, domain, n) for m in msgs])}",
+                  "}", ""]
+        for name, msgs, rate, domain, n in [
+            ("rate_negative", short, -1, 0x1F, 32),
+            ("rate_0", short, 0, 0x1F, 32),
+            ("rate_200", short, 200, 0x1F, 32),
+            ("rate_201", short, 201, 0x1F, 32),
+            ("rate_256", short, 256, 0x1F, 32),
+            ("rate_257", short, 257, 0x1F, 32),
+            ("domain_negative", short, 136, -1, 32),
+            ("domain_negative_one_byte_left", two, 136, -1, 32),
+            ("domain_0", short, 136, 0, 32),
+            ("domain_0_one_byte_left", two, 136, 0, 32),
+            ("domain_128", short, 136, 128, 32),
+            ("domain_128_one_byte_left", two, 136, 128, 32),
+            ("length_negative", short, 136, 0x1F, -1),
+        ]:
+            L += [f"test x{w}_sponge_{name}() fail {{",
+                  f"  p.sponge_x{w}({lst(msgs)}, {rate}, {domain}, {n}) != []",
+                  "}", ""]
+        for alg in ("shake128", "shake256"):
+            L += [f"test x{w}_{alg}_length_negative() fail {{",
+                  f"  p.{alg}_x{w}({lst(short)}, -1) != []",
+                  "}", ""]
     return "\n".join(L)
 
 

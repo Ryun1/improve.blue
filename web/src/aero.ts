@@ -7,7 +7,7 @@
 import { person } from "./challenge.ts";
 import { ada, adaCost, displayName } from "./data.ts";
 import { a, aAttrs, concat, EMPTY, el, Href, text, untrustedPlain, type Html } from "./html.ts";
-import { get, strOf, type Json } from "./json.ts";
+import { get, type Json } from "./json.ts";
 import { hasRecord, holder, NO_ONE_YET, people, standing, times } from "./hub.ts";
 import { minus, valueText } from "./num.ts";
 import { rustTrim } from "./text.ts";
@@ -172,16 +172,18 @@ function proposeCard(form: Href): Html {
   );
 }
 
-/** The Challenges window's body: a card per challenge, in `challenges.json` order with those in
- * `closed` (slugs with results to show) after the others, then one per
+/** The Challenges window's body: a card per challenge, in `challenges.json` order, then one per
  * upcoming challenge (a line says when there is none), then under them (with a public
  * repository) one to propose a challenge. */
-export function cards(challenges: Json[], upcoming: Json[], propose: Href | null, closed: ReadonlySet<string> = new Set()): Html {
-  const done = (c: Json): boolean => closed.has(strOf(get(c, "slug")));
-  const ordered = [...challenges.filter((c) => !done(c)), ...challenges.filter(done)];
+export function cards(challenges: Json[], upcoming: Json[], propose: Href | null): Html {
   const list =
     challenges.length === 0 && upcoming.length === 0
       ? el("p", [["class", "empty"]], text("No challenges are open yet."))
-      : el("ul", [["class", "ccards"]], concat([...ordered.map((c) => challengeCard(c, done(c))), ...upcoming.map(upcomingCard)]));
+      : el("ul", [["class", "ccards"]], concat([...challenges.map((c) => challengeCard(c, false)), ...upcoming.map(upcomingCard)]));
   return propose !== null ? concat([list, proposeCard(propose)]) : list;
+}
+
+/** The Closed challenges window's body: a card per closed challenge with results to show. */
+export function closedCards(challenges: Json[]): Html {
+  return el("ul", [["class", "ccards"]], concat(challenges.map((c) => challengeCard(c, true))));
 }
