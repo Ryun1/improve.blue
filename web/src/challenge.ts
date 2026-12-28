@@ -16,7 +16,7 @@ import { mesh, seed, term } from "./art.ts";
 import { limitRows, login } from "./brief.ts";
 import { recordChart, summary } from "./chart.ts";
 import { isId, type SiteConfig } from "./config.ts";
-import { ada, adaCost, displayName } from "./data.ts";
+import { ada, adaCost, displayName, displayTitle as title } from "./data.ts";
 import {
   a, aAttrs, avatar, caption, concat, EMPTY, el, Href, ident, isEmpty, Repo, stackCell, stackCol, stackRow, stackRowHead,
   stackTable, text, untrusted, untrustedPlain, type Html,
@@ -80,11 +80,6 @@ function recordEntry(c: Json): Json | null {
 /** `value_text` with U+2212 for minus, as the page prints numbers. */
 function vt(c: Json, v: number | null): string {
   return num.minus(num.valueText(c, v));
-}
-
-/** The challenge's display title: `display.title`, else its title, else its slug. */
-function title(c: Json): string {
-  return set(get(c, "display", "title")) ?? set(get(c, "title")) ?? strOf(get(c, "slug"));
 }
 
 /** What one unit of the cost is, `[cost].per` ("signature check"), else "check". */
@@ -827,12 +822,6 @@ export function challengePage(
   return concat(main);
 }
 
-/** pages.rs `title_of`: the challenge's title when not blank, else its slug. */
-function titleOf(c: Json): string {
-  const t = get(c, "title");
-  return typeof t === "string" && set(t) !== null ? t : strOf(get(c, "slug"));
-}
-
 /** `<slug>/index.html` for each listed challenge with a `page`. Only the pages `pageSlugs` names
  * (a valid, unreserved slug whose `page` is `<slug>/index.html`): the build deletes and rewrites
  * exactly those, and a `page` anywhere else would write outside what it owns. */
@@ -860,7 +849,7 @@ export function challengePages(
         cfg,
         menu: menuItems(data, cfg, 1),
         depth: 1,
-        title: titleOf(c),
+        title: title(c),
         description: set(get(c, "summary")),
         scripts: [],
         alternates,

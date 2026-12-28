@@ -192,7 +192,7 @@ export function parseToml(src: string): Record<string, unknown> {
       i += 2;
       eol();
       if (tables.has(k) || (Object.hasOwn(root, k) && !arrays.has(k))) fail(`duplicate table \`${k}\``, at);
-      let list = root[k] as Record<string, unknown>[] | undefined;
+      let list = Object.hasOwn(root, k) ? (root[k] as Record<string, unknown>[]) : undefined;
       if (!list) {
         list = [];
         arrays.add(k);

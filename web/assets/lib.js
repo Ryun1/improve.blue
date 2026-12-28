@@ -57,15 +57,17 @@
     });
   }
 
-  // A hub window's whole class after `action` (min, max, close, restore, unmax): "win",
-  // "win min" (minimised or closed) or "win max". A class it does not know reads as "win";
-  // an action it does not know leaves the class as it was.
+  // A hub window's whole class after `action` (min, max, hide, restore, unmax): "win",
+  // "win max", "win min" (minimised, or hidden), or "win max min" (minimised while maximised:
+  // restored, it is maximised again). A class it does not know reads as "win"; an action it does
+  // not know leaves the class as it was.
   function winNext(cls, action) {
-    var c = cls === "win min" || cls === "win max" ? cls : "win";
-    if (action === "min" || action === "close") return "win min";
-    if (action === "max" && c !== "win max") return "win max";
-    if (action === "max") return "win";
-    if (action === "restore" || (action === "unmax" && c === "win max")) return "win";
+    var c = cls === "win min" || cls === "win max" || cls === "win max min" ? cls : "win";
+    if (action === "min") return c === "win max" || c === "win max min" ? "win max min" : "win min";
+    if (action === "hide") return "win min";
+    if (action === "max") return c === "win max" ? "win" : "win max";
+    if (action === "restore") return c === "win max min" ? "win max" : c === "win min" ? "win" : c;
+    if (action === "unmax" && c === "win max") return "win";
     return c;
   }
 

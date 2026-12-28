@@ -15,6 +15,7 @@ import { arr, get, strOf } from "./json.ts";
 import { check } from "./site.ts";
 import { pageSlugs } from "./slugs.ts";
 import { tarGz, type TarEntry } from "./tar.ts";
+import { escapeLine } from "./text.ts";
 
 export type ExportOpts = { data: string; root: string; cb: string; base: string; commit: string };
 
@@ -36,7 +37,7 @@ function cbExport(o: ExportOpts, slug: string, out: string): { id: string; patch
   if (r.error) throw new Error(`cb export: ${r.error.message}`);
   if (r.signal) throw new Error(`cb export killed by ${r.signal}`);
   if (r.status !== 0) {
-    const why = r.stderr.trim().slice(0, 300);
+    const why = escapeLine(r.stderr.trim().slice(0, 300));
     throw new Error(`cb export exited ${r.status ?? r.signal}${why ? `: ${why}` : ""}`);
   }
   const lines = r.stdout.split("\n").filter((l) => l !== "");
@@ -124,7 +125,10 @@ function exportOne(o: ExportOpts, c: Json, slug: string): [string, Uint8Array][]
 
   const promo = arr(get(c, "attempts"))
     .filter((a) => get(a, "stage") === "promotion" && get(a, "status") === "promoted" && get(a, "submission") === id)
-    .sort((a, b) => (strOf(get(a, "at")) < strOf(get(b, "at")) ? -1 : 1))
+    .sort((a, b) => {
+      const [x, y] = [strOf(get(a, "at")), strOf(get(b, "at"))];
+      return x < y ? -1 : x > y ? 1 : 0;
+    })
     .at(-1);
   const fromPromo = (k: string): Json => (promo === undefined ? null : get(promo, k));
   const provenance = {

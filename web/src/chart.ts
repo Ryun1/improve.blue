@@ -315,6 +315,20 @@ function coord(v: number, max: number): string {
   return rustFixed(roundAway(c * 10) / 10, 1);
 }
 
+/** A rectangle: left, top, right, bottom. */
+type Box = [number, number, number, number];
+
+const meets = (a: Box, b: Box): boolean => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/** The room `words` take with their baseline at `yy`: 0.6 em a character (wider than the site's
+ * fonts set these digits and words), at the size style.css sets each chart's text in. */
+function textBox(xx: number, yy: number, anchor: string, words: string, size: ChartSize): Box {
+  const em = size === "wide" ? 10 : 12;
+  const wide = [...words].length * 0.6 * em;
+  const left = anchor === "end" ? xx - wide : anchor === "middle" ? xx - wide / 2 : xx;
+  return [left, yy - 0.98 * em, left + wide, yy + 0.27 * em];
+}
+
 /** The `[[targets]]` the chart draws as lines: comparable ones (scored as a program is) with a
  * label and a value above 0, within ten times the baseline either way so that one far target
  * does not flatten the records. Each as [label, value], at most three. */
@@ -414,11 +428,73 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     if (cls !== "") attrs.unshift(["class", cls]);
     return el("line", attrs, body);
   };
+  // What the labels must keep clear of: the text placed so far; the dots, the faces and the
+  // dashed lines.
+  const taken: Box[] = [];
+  const drawn: Box[] = [];
   const labelAt = (cls: string, xx: number, yy: number, anchor: string, words: string): Html => {
+    taken.push(textBox(xx, yy, anchor, words, size));
     const attrs: [string, string][] = [["x", cx(xx)], ["y", cy(yy)], ["text-anchor", anchor]];
     if (cls !== "") attrs.unshift(["class", cls]);
     return el("text", attrs, text(words));
   };
+
+  /** A label at the first of `spots` where it is inside the picture and clear of all the text,
+   * the dots, the faces and the dashed lines; else at the first clear of the text; else at the first. */
+  const place = (cls: string, anchor: string, words: string, spots: readonly [number, number][]): Html => {
+    const fits = ([xx, yy]: readonly [number, number], clear: readonly Box[]): boolean => {
+      const b = textBox(xx, yy, anchor, words, size);
+      return b[0] >= 0 && b[1] >= 0 && b[2] <= w && b[3] <= bottom + 4 && !clear.some((o) => meets(b, o));
+    };
+    const all = [...taken, ...drawn];
+    const [xx, yy] = spots.find((q) => fits(q, all)) ?? spots.find((q) => fits(q, taken)) ?? spots[0]!;
+    return labelAt(cls, xx, yy, anchor, words);
+  };
+  /** Every height for a label at `xx`, those nearest to `yy` first. */
+  const heights = (xx: number, yy: number): [number, number][] =>
+    Array.from({ length: h }, (_, k): [number, number][] => [[xx, yy - k], [xx, yy + k]]).flat();
+  /** Along a line: from its start to its end, first at the preferred height, then on its
+   * other side; then any height at its start. */
+  const along = (prefer: number, other: number): [number, number][] => {
+    const xs = Array.from({ length: Math.ceil((w - r - l) / 6) }, (_, k) => l + 6 + 6 * k);
+    return [...xs.map((xx): [number, number] => [xx, prefer]), ...xs.map((xx): [number, number] => [xx, other]), ...heights(l + 6, prefer)];
+  };
+
+  // Who: each person's GitHub avatar, in a ring, under each record (clear of the step down into
+  // it) and on each other scored attempt's dot. A login that fails `Href.user`'s rule gets none.
+  // The `<title>` is the point's own.
+  const faces: Html[] = [];
+  const face = (p: Pt, sz: number, lift: number, ring: string): Html | null => {
+    const src = Href.avatar(p.by, 64);
+    if (src === null) return null;
+    // Under the point, unless that would reach below the plot onto the dates: then above it. A
+    // face on its dot (lift 0) stays there.
+    const yv = y(p.v);
+    const rr = sz / 2 + 2;
+    const py0 = yv + lift + rr <= bottom ? yv + lift : yv - lift;
+    const px = x(p.t);
+    const py = clamp(py0, rr, h - rr);
+    drawn.push([px - rr, py - rr, px + rr, py + rr]);
+    return el(
+      "g",
+      [],
+      concat([
+        el("circle", [["class", ring], ["cx", cx(px)], ["cy", cy(py)], ["r", rustFixed(sz / 2 + 1.5, 1)]], EMPTY),
+        svgAvatar(src, "av-img", px - sz / 2, py - sz / 2, sz),
+        el("title", [], untrustedPlain(p.title)),
+      ]),
+    );
+  };
+  for (const p of s.tries) {
+    const f = face(p, 14, 0, "av-ring av-try");
+    if (f !== null) faces.push(f);
+  }
+  for (const p of s.records.slice(1)) {
+    const f = face(p, 22, 20, "av-ring");
+    if (f !== null) faces.push(f);
+  }
+  for (const q of [...s.tries, ...s.records]) drawn.push([x(q.t) - 4, y(q.v) - 4, x(q.t) + 4, y(q.v) + 4]);
+  for (const v of [...gs.map((g) => g[1]), ...(s.toBeat !== null && !closed ? [s.toBeat] : [])]) drawn.push([l, y(v) - 1, w - r, y(v) + 1]);
 
   const body: Html[] = [el("title", [], text(label))];
   // Better is down for both directions (a maximised metric's axis is inverted), so the records
@@ -497,6 +573,24 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   );
 
   // the bar to beat
+  // labels: the standing record at the end of its line and the baseline at the start, both above
+  // it (the line steps down from the baseline; the bar's label is under the bar). Placed before the
+  // bar's and the reference points', which can move along their lines.
+  const [endX, endY] = [x(t1), y(last)];
+  const onlyBase = s.records.length === 1;
+  const firstPt = s.records[0]!;
+  const lineLabels: Html[] = [];
+  const endWord = onlyBase ? "Baseline" : closed ? "Final record" : "Record";
+  lineLabels.push(place("rec-label rec-now", "end", `${endWord} ${vt(c, last)}`, heights(endX, endY - 18 >= top ? endY - 8 : endY + 16)));
+  if (!onlyBase) {
+    const [bx, by] = [x(firstPt.t), y(firstPt.v)];
+    // Above (the line steps down from it), unless that would cut its text off at the picture's
+    // top edge (a baseline at the axis's start): then under the line. A face on the line moves it
+    // along.
+    const beside = (yy: number): [number, number][] => [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [bx + 6 * k, yy]);
+    lineLabels.unshift(place("rec-label", "start", `Baseline ${vt(c, firstPt.v)}`, [...beside(by - 8), ...beside(by + 16), ...heights(bx, by + 16)]));
+  }
+
   if (s.toBeat !== null && !closed) {
     const ty = y(s.toBeat);
     const parts: Html[] = [line("", l, w - r, ty, ty, EMPTY)];
@@ -504,7 +598,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     if (tt !== null) {
       // Under the line (the bar is always better than the record, so below it) and at its start,
       // where the line is still up at the baseline and the newest faces are not.
-      parts.push(labelAt("", l + 6, ty + 14, "start", `bar ${minus(tt)}`));
+      parts.push(place("", "start", `bar ${minus(tt)}`, along(ty + 14, ty - 5)));
     }
     body.push(el("g", [["class", "bar-line"]], concat(parts)));
   }
@@ -517,26 +611,10 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     // With an ada axis, what one check would cost at that score.
     let value = minus(vt(c, v));
     if (was !== null) value += ` · ${ada(was / v)}`;
-    gl.push(labelAt("", l + 6, gy - 6, "start", size === "wide" ? `${lbl} ${value}` : value));
+    gl.push(place("", "start", size === "wide" ? `${lbl} ${value}` : value, along(gy - 6, gy + 14)));
   }
   if (gl.length > 0) body.push(el("g", [["class", "goal-line"]], concat(gl)));
-
-  // labels: the baseline and the standing record at the end of the line, both above it (the
-  // line steps down from the baseline; the bar's label is under the bar)
-  const [endX, endY] = [x(t1), y(last)];
-  const onlyBase = s.records.length === 1;
-  const firstPt = s.records[0]!;
-  const above = (yy: number): number => (yy - 18 >= top ? yy - 8 : yy + 16);
-  if (!onlyBase) {
-    const words = `Baseline ${vt(c, firstPt.v)}`;
-    const [bx, by] = [x(firstPt.t), y(firstPt.v)];
-    // Above (the line steps down from it), unless that would cut its text off at the picture's
-    // top edge (a baseline at the axis's start): then under the line.
-    const ly = by - 8 >= 13 ? by - 8 : by + 16;
-    body.push(labelAt("rec-label", bx, ly, "start", words));
-  }
-  const endWord = onlyBase ? "Baseline" : closed ? "Final record" : "Record";
-  body.push(labelAt("rec-label rec-now", endX, above(endY), "end", `${endWord} ${vt(c, last)}`));
+  body.push(...lineLabels);
 
   // points
   const pts: Html[] = [];
@@ -550,38 +628,6 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   s.records.forEach((p, i) => pts.push(dot(i === 0 ? "pt pt-base" : "pt pt-rec", p, "4")));
   body.push(el("g", [["class", "pts"]], concat(pts)));
 
-  // Who: each person's GitHub avatar, in a ring, under each record (clear of the step down into
-  // it) and on each other scored attempt's dot. A login that fails `Href.user`'s rule gets none.
-  // The `<title>` is the point's own.
-  const faces: Html[] = [];
-  const face = (p: Pt, sz: number, lift: number, ring: string): Html | null => {
-    const src = Href.avatar(p.by, 64);
-    if (src === null) return null;
-    // Under the point, unless that would reach below the plot onto the dates: then above it. A
-    // face on its dot (lift 0) stays there.
-    const yv = y(p.v);
-    const rr = sz / 2 + 2;
-    const py0 = yv + lift + rr <= bottom ? yv + lift : yv - lift;
-    const px = x(p.t);
-    const py = clamp(py0, rr, h - rr);
-    return el(
-      "g",
-      [],
-      concat([
-        el("circle", [["class", ring], ["cx", cx(px)], ["cy", cy(py)], ["r", rustFixed(sz / 2 + 1.5, 1)]], EMPTY),
-        svgAvatar(src, "av-img", px - sz / 2, py - sz / 2, sz),
-        el("title", [], untrustedPlain(p.title)),
-      ]),
-    );
-  };
-  for (const p of s.tries) {
-    const f = face(p, 14, 0, "av-ring av-try");
-    if (f !== null) faces.push(f);
-  }
-  for (const p of s.records.slice(1)) {
-    const f = face(p, 22, 20, "av-ring");
-    if (f !== null) faces.push(f);
-  }
   if (faces.length > 0) body.push(el("g", [], concat(faces)));
 
   // failed checks: ticks in a band under the x axis

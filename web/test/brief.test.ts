@@ -47,6 +47,12 @@ test("a hostile record holder puts no text in a brief", () => {
   }
 });
 
+test("a brief is titled with the challenge's display title", () => {
+  const c = { ...(lms(null) as object), title: null, display: { name: "LMS", title: "LMS signatures in Plutus V3" } } as Json;
+  assert.ok(challengeBrief(c, cfg(), "https://x").startsWith("# LMS signatures in Plutus V3\n"));
+  assert.ok(siteBrief({ challenges: [{ ...(c as object), agent: "aiken-lms/agent.md" }] } as Json, cfg(), "https://x").includes("- LMS signatures in Plutus V3 (`aiken-lms`)"));
+});
+
 test("a private repository is never named", () => {
   const priv = cfg("public_repo = false\n");
   const c = { slug: "s", submission_mode: "patch" } as Json;

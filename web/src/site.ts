@@ -76,10 +76,10 @@ const howPages = innerPage("how/index.html", HOW_TITLE, HOW_DESCRIPTION, howPage
 /** The registry: each page function adds its pages here. */
 export const pages: Renderer[] = [notFoundPage, hubPage, challengePages, submissionPages, joinPages, howPages, peoplePages, briefPages, frontierPages];
 
-const ASSETS = ["style.css", "research.js", "lib.js", "enhance.js", "aero.css", "aero-wall.svg", "instrument-sans.woff2"];
+const ASSETS = ["style.css", "theme.js", "research.js", "lib.js", "enhance.js", "aero.css", "aero-wall.svg", "instrument-sans.woff2"];
 const ASSET_DIR = new URL("../assets/", import.meta.url);
 
-/** `assets/`: the seven shipped files byte for byte, then the two generated from `site.toml`. */
+/** `assets/`: the eight shipped files byte for byte, then the two generated from `site.toml`. */
 function assetFiles(cfg: SiteConfig): [string, Uint8Array | string][] {
   const [light, dark] = accents(cfg);
   return [

@@ -90,9 +90,10 @@ export function split(patch: string): [string, PatchFile[]] {
   return [rustTrim(desc.join("\n")), files];
 }
 
-/** A line's class: added, removed, a hunk header or a file header. */
-export function lineClass(line: string): string {
-  if (line.startsWith("+++ ") || line.startsWith("--- ")) return "dl dl-meta";
+/** A line's class: added, removed, a hunk header or a file header. Only before a file's first
+ * `@@` (`inHunk` false) is `--- x` or `+++ x` a header: in a hunk it is the line `-- x` or `++ x`. */
+export function lineClass(line: string, inHunk: boolean): string {
+  if (!inHunk && (line.startsWith("+++ ") || line.startsWith("--- "))) return "dl dl-meta";
   if (line.startsWith("@")) return "dl dl-hunk";
   if (line.startsWith("+")) return "dl dl-add";
   if (line.startsWith("-")) return "dl dl-del";
@@ -101,14 +102,15 @@ export function lineClass(line: string): string {
 }
 
 export function fileHtml(i: number, f: PatchFile): Html {
-  const count = (p: string): number => f.lines.filter((l) => l.startsWith(p) && !l.startsWith(`${p}${p}${p} `)).length;
-  const adds = count("+");
-  const dels = count("-");
+  const first = f.lines.findIndex((l) => l.startsWith("@@"));
+  const classes = f.lines.map((l, k) => lineClass(l, first >= 0 && k >= first));
+  const adds = classes.filter((k) => k === "dl dl-add").length;
+  const dels = classes.filter((k) => k === "dl dl-del").length;
   const compiled = isCompiled(f);
   const summary = [el("span", [["class", "diff-name"]], untrustedPlain(f.name)), el("span", [["class", "diff-stat"]], text(`+${adds} −${dels}`))];
   if (compiled) summary.push(el("span", [["class", "diff-stat"]], text("compiled output, folded")));
   // A space keeps an empty line one line tall.
-  const body = concat(f.lines.map((l) => el("div", [["class", lineClass(l)]], untrustedPlain(l === "" ? " " : l))));
+  const body = concat(f.lines.map((l, k) => el("div", [["class", classes[k]!]], untrustedPlain(l === "" ? " " : l))));
   const d = concat([el("summary", [], concat(summary)), el("div", [["class", "diff-body"]], body)]);
   const attrs: [string, string][] = [["class", "diff-file"], ["id", `f${i}`]];
   if (!compiled && f.lines.length <= FOLD_LINES) attrs.push(["open", ""]);

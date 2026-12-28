@@ -23,7 +23,9 @@ export const AERO_WALL = "assets/aero-wall.svg";
 const FONT = "assets/instrument-sans.woff2";
 /** The site's icon, written by the build in the site's accent. */
 export const FAVICON = "assets/favicon.svg";
-/** The scripts every page (but `404.html`) loads, in this order. */
+/** The scripts every page (but `404.html`) loads, in this order; the first one blocks, so the
+ * stored theme is set before the page is drawn. */
+const THEME_JS = "assets/theme.js";
 const LIB_JS = "assets/lib.js";
 const ENHANCE_JS = "assets/enhance.js";
 
@@ -315,6 +317,8 @@ export function page(shell: Shell, main: Html): string {
   const d = shell.depth;
   const extra: Html[] = [
     link("icon", Href.asset(FAVICON, d)),
+    // Before the style sheets, or it would wait for them.
+    script(Href.asset(THEME_JS, d), true),
     link("preload-font", Href.asset(FONT, d)),
     link("stylesheet", Href.asset(STYLESHEET, d)),
     link("stylesheet", Href.asset(ACCENT, d)),

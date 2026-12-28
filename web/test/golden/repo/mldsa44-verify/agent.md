@@ -1,4 +1,4 @@
-# mldsa44-verify
+# A native ML-DSA-44 verify for Plutus
 
 Make the C behind a Plutus ML-DSA-44 verify builtin (CIP-0206) faster on one core, with optional x86_64 and aarch64 assembly, accepting exactly what FIPS 204 accepts.
 

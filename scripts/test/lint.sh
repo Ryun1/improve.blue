@@ -188,7 +188,7 @@ web_check() {
     return
   fi
   if npx --prefix web tsc -p web; then pass 'web: tsc'; else failed 'web: tsc'; fi
-  if node --test "web/test/*.test.*"; then pass 'web: tests'; else failed 'web: tests'; fi
+  if WEB_REQUIRE_JSDOM=1 node --test "web/test/*.test.*"; then pass 'web: tests'; else failed 'web: tests'; fi
   if node --test "scripts/test/*.test.ts"; then pass 'scripts/test/*.test.ts'; else failed 'scripts/test/*.test.ts'; fi
 }
 web_check

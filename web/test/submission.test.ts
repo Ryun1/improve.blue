@@ -22,9 +22,19 @@ test("a patch splits into its words and files", () => {
   assert.equal(files.length, 2);
   assert.equal(files[0]!.name, "x.ak");
   assert.equal(files[1]!.name, "y");
-  assert.deepEqual(files[0]!.lines.map(lineClass), ["dl dl-meta", "dl dl-meta", "dl dl-hunk", "dl dl-del", "dl dl-add", "dl"]);
+  assert.deepEqual(files[0]!.lines.map((l, i) => lineClass(l, i >= 2)), ["dl dl-meta", "dl dl-meta", "dl dl-hunk", "dl dl-del", "dl dl-add", "dl"]);
   const h = htmlStr(fileHtml(0, files[0]!));
   assert.ok(h.includes("+1 −1") && h.includes(" open") && h.includes('id="f0"'), h);
+});
+
+test("in a hunk, a line that starts like a file header is a changed line", () => {
+  // SQL's and Haskell's comments, and C's `++ x`: "--- x" there is the removed line "-- x".
+  const [, files] = split("diff --git a/q.sql b/q.sql\nindex 1..2 100644\n--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,2 @@\n--- old note\n+++ x\n same\n@@ -9 +9 @@ --- y\n--- z\n\\ No newline at end of file\n");
+  const h = htmlStr(fileHtml(0, files[0]!));
+  assert.deepEqual([...h.matchAll(/<div class="(dl[^"]*)">/g)].map((m) => m[1]), [
+    "dl dl-meta", "dl dl-meta", "dl dl-meta", "dl dl-hunk", "dl dl-del", "dl dl-add", "dl", "dl dl-hunk", "dl dl-del", "dl dl-meta",
+  ]);
+  assert.ok(h.includes("+1 −2"), h);
 });
 
 test("hostile lines stay text", () => {

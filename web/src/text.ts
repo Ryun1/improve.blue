@@ -25,6 +25,17 @@ export function stripInvisible(s: string): string {
   return out;
 }
 
+/** `s` for a log line: a backslash doubled, and a newline or any other invisible character
+ * written as an escape, so a program's output cannot start a line or hide one. */
+export function escapeLine(s: string): string {
+  let out = "";
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    out += ch === "\\" ? "\\\\" : ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : isInvisible(c) ? `\\u{${c.toString(16)}}` : ch;
+  }
+  return out;
+}
+
 /** Rust `char::is_whitespace`: Unicode White_Space (U+0085 yes, U+FEFF no). */
 function isWs(ch: string): boolean {
   const c = ch.codePointAt(0)!;

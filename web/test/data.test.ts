@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ada, adaCost, costOf, displayName, isCommit, submissionId } from "../src/data.ts";
+import { ada, adaCost, costOf, displayName, displayTitle, isCommit, submissionId } from "../src/data.ts";
 import type { Json } from "../src/json.ts";
 
 const j = (x: unknown): Json => x as Json;
@@ -24,6 +24,10 @@ test("cost, ada and display name", () => {
   assert.equal(displayName(j({ slug: "s", display: { name: " " } })), "s");
   assert.equal(displayName(j({ slug: "s", display: { name: "N" } })), "N");
   assert.equal(displayName(j({})), "");
+  // The title: the display's, then the README's, then the slug; a blank one is passed over.
+  assert.equal(displayTitle(j({ slug: "s", title: "R", display: { title: "D", name: "N" } })), "D");
+  assert.equal(displayTitle(j({ slug: "s", title: "R", display: { title: " " } })), "R");
+  assert.equal(displayTitle(j({ slug: "s", title: null, display: null })), "s");
   assert.deepEqual(adaCost(c), costOf(c));
   assert.equal(adaCost(j({ cost: { unit: "cycles", now: 1, was: 2 } })), null);
   assert.equal(costOf(j({ cost: null })), null);

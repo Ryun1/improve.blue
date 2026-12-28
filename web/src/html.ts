@@ -457,10 +457,11 @@ export function aAttrs(href: Href | null, attrs: readonly (readonly [string, str
 }
 
 /** `<script src defer>` for a script the generator ships: an `Href.asset` (or, for `404.html`,
- * `Href.absoluteAsset`) ending in `.js` only. */
-export function script(src: Href): Html {
+ * `Href.absoluteAsset`) ending in `.js` only. `blocking` leaves out `defer`: it runs before
+ * anything after it is drawn. */
+export function script(src: Href, blocking = false): Html {
   if (!src.isAsset() || !src.url.endsWith(".js")) throw new Error(`script: not a .js asset: ${src.url}`);
-  return mk(`<script src="${escape(src.url)}" defer></script>`);
+  return mk(`<script src="${escape(src.url)}"${blocking ? "" : " defer"}></script>`);
 }
 
 /** What a `<link>` is for (Rust `LinkRel`, with `Alternate(Mime)` spelled out): each fixes its

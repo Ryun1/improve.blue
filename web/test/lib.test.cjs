@@ -77,16 +77,24 @@ test("a pull request links only into the page's own repository", () => {
 });
 test("winNext gives a window's whole class after an action", () => {
   assert.equal(CB.winNext("win", "min"), "win min");
-  assert.equal(CB.winNext("win", "close"), "win min");
+  assert.equal(CB.winNext("win", "hide"), "win min");
+  assert.equal(CB.winNext("win max", "hide"), "win min");
   assert.equal(CB.winNext("win", "max"), "win max");
   assert.equal(CB.winNext("win max", "max"), "win");
-  assert.equal(CB.winNext("win max", "min"), "win min");
+  // minimised and restored, a maximised window is maximised again
+  assert.equal(CB.winNext("win max", "min"), "win max min");
+  assert.equal(CB.winNext("win max min", "restore"), "win max");
+  assert.equal(CB.winNext("win max min", "min"), "win max min");
+  assert.equal(CB.winNext("win max min", "max"), "win max");
   assert.equal(CB.winNext("win min", "restore"), "win");
+  // a window that is not minimised is as restored as it gets
+  for (const c of ["win", "win max"]) assert.equal(CB.winNext(c, "restore"), c);
   assert.equal(CB.winNext("win max", "unmax"), "win");
   // Esc un-maximises: a minimised or plain window stays as it is
   assert.equal(CB.winNext("win min", "unmax"), "win min");
+  assert.equal(CB.winNext("win max min", "unmax"), "win max min");
   assert.equal(CB.winNext("win", "unmax"), "win");
-  for (const c of ["win", "win min", "win max"]) {
+  for (const c of ["win", "win min", "win max", "win max min"]) {
     for (const a of ["", "front", "Min", "toString", null, undefined, 1]) assert.equal(CB.winNext(c, a), c, c + " " + a);
   }
   // a class it does not know reads as a plain window's

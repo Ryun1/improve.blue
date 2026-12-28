@@ -1,4 +1,4 @@
-# plutus-ml-dsa-44
+# ML-DSA-44 signatures in a Plutus V3 script (raw UPLC)
 
 Verify ML-DSA-44 (FIPS 204) signatures in a Plutus V3 script (raw UPLC, on-chain) as cheaply as possible; the secondary goal is a program that fits one transaction.
 
