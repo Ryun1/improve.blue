@@ -1,0 +1,51 @@
+# What the UPLC challenges' judges must have in common, and every place where they may differ, with
+# its reason. scripts/ci/check-kit-drift.sh reads it (CI's lint job).
+#
+# Each challenge carries its own copy of the UPLC kit, so a fix made in one copy must reach the
+# others or be listed here. A file under a `compare` path must be byte-identical (and as
+# executable) in all the challenges, unless a line below says otherwise. A line that no longer
+# matches what is there fails too: delete it.
+#
+#   challenges SLUG...                        every challenge with a judge/kit/, and no other
+#   compare PATH                              a file, or a directory with a trailing /, in each challenge
+#   own PATH : REASON                         under a compared directory, but the challenge's own; not compared
+#   ignore FILE REGEX : REASON                compare FILE without its lines that match REGEX (no space in it)
+#   differs FILE[,FILE...] GROUP GROUP... : REASON
+#                                             GROUP is SLUG[,SLUG...]: identical within a group, different
+#                                             between groups, every challenge in exactly one; the
+#                                             challenges without the file are absent:SLUG[,SLUG...]
+#
+# To change a kit file in some challenges only, add one `differs` line (or change the groups of the
+# one that is there) and say in each changed copy's KIT_VERSION what differs. A change made alike
+# in every challenge of a group needs no edit here.
+#
+# Not compared, because they are each challenge's own: judge/wrapper/, judge/crosscheck/,
+# judge/Cargo.{toml,lock}, judge/harness/Cargo.toml, harness/src/{iface.rs,bin/cases.rs}, the
+# scheme's own modules, and harness/tests/.
+
+challenges aiken-lms plutus-slh-dsa plutus-ml-dsa-44 plutus-falcon-512
+
+compare KIT_VERSION
+compare judge/kit/
+compare judge/cost-model/
+compare judge/differential/
+compare judge/rust-toolchain.toml
+compare judge/harness/src/lib.rs
+compare judge/harness/src/bin/bench.rs
+compare judge/harness/src/bin/verify.rs
+compare judge/harness/src/bin/wrapper-cases.rs
+compare bench/run
+compare verifier/run
+compare setup.sh
+
+own judge/differential/programs/ : the baseline and the broken programs of the challenge itself
+own judge/differential/toy-cases.json : cases of the challenge's own scheme
+
+ignore judge/harness/src/lib.rs ^pub[[:space:]]mod[[:space:]](lms|slh|mldsa|falcon);$ : the module of the challenge's own scheme
+
+differs KIT_VERSION,judge/kit/src/costs.rs,judge/kit/src/eval.rs,judge/kit/tests/cli.rs aiken-lms,plutus-slh-dsa plutus-ml-dsa-44,plutus-falcon-512 : the evaluation cap is 100 transactions, not 10 (EVAL_CAP_FACTOR), and the guarded twin's budget grows with it (KIT_VERSION)
+differs judge/differential/run-ci.sh,judge/differential/sample/base-case-a.uplc,judge/differential/sample/base-case-e.uplc,judge/kit/tests/run_ci_dry_run.rs aiken-lms plutus-slh-dsa,plutus-ml-dsa-44,plutus-falcon-512 : aiken-lms's raw samples apply its own baseline; the later three keep the kit's toy program, which the kit's test then pins
+differs setup.sh,verifier/run aiken-lms plutus-slh-dsa,plutus-ml-dsa-44,plutus-falcon-512 : aiken-lms accepts Aiken source: it installs the pinned compiler and first checks that the program is what the source builds to
+differs judge/harness/src/lib.rs aiken-lms,plutus-slh-dsa plutus-ml-dsa-44 plutus-falcon-512 : the later two run the reference's cases in parallel (below), and falcon's bench also reports checks_per_tx (shown, never ranked)
+differs judge/kit/src/memory.rs,judge/kit/src/watchdog.rs,judge/harness/src/bin/bench.rs aiken-lms,plutus-slh-dsa plutus-ml-dsa-44,plutus-falcon-512 : the reference's workload cases run on up to 4 threads, which count their memory in batches (KIT_VERSION); part of it is in eval.rs, listed above
+differs judge/kit/tests/batched_counting.rs absent:aiken-lms,plutus-slh-dsa plutus-ml-dsa-44,plutus-falcon-512 : tests that batched counting
