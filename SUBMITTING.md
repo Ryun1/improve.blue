@@ -1,14 +1,16 @@
 # Submitting, step by step
 
-How to make a submission by hand: what is the same for the open challenges
+How to make a submission by hand: what is the same for every open challenge.
+Three of them leave it to this file:
 [mldsa44-verify](challenges/mldsa44-verify/SUBMITTING.md),
 [plutus-falcon-512](challenges/plutus-falcon-512/SUBMITTING.md) and
-[plutus-ml-dsa-44](challenges/plutus-ml-dsa-44/SUBMITTING.md). Each one's
-own `SUBMITTING.md` has the same five steps with its commands ready to
-paste, and what only it has: its interface, how to build, its limits and
+[plutus-ml-dsa-44](challenges/plutus-ml-dsa-44/SUBMITTING.md). Each of
+the three's own `SUBMITTING.md` has the same five steps with its commands ready
+to paste, and what only it has: its interface, how to build, its limits and
 what its judge refuses. Work from that file, and come here for what a
-command does and what happens next. (aiken-lms and plutus-slh-dsa have
-complete guides of their own.)
+command does and what happens next. (slhdsa128s-verify and
+slhdsa-shake128s-verify, also open, and aiken-lms and plutus-slh-dsa, which
+are closed, have complete guides of their own.)
 
 A coding agent follows the same steps: hand it the challenge's `PROMPT.md`
 and [AGENT.md](AGENT.md).
@@ -23,7 +25,8 @@ at least 1.01.
 
 You need git (with your name and e-mail set), the GitHub CLI (`gh`, logged
 in) and Rust installed with rustup. A challenge may need more: the
-mldsa44-verify judge runs only on Linux.
+judges of the C challenges (mldsa44-verify, slhdsa128s-verify and
+slhdsa-shake128s-verify) run only on Linux.
 
 `cb`, the tool that scores and submits, comes prebuilt. Where no prebuilt
 `cb` exists (macOS on Intel, Linux on arm64, or a glibc older than 2.39),
