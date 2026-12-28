@@ -20,7 +20,10 @@ Each entry has its own README, which says how to check and replay it.
 The code the three contract entries share is in [`lib/`](lib/). This
 directory is one npm package: `npm ci` and `npm test` here install and test
 the library and those three entries; `aiken-keccak/` is built and tested
-with Aiken, as its README says. Entries are not built or tested by the repository's CI.
+with Aiken, as its README says. CI's `outcomes` job runs all of it offline
+([`scripts/ci/check-outcomes.sh`](../scripts/ci/check-outcomes.sh)): the
+type-check, the tests, and `aiken-keccak/`'s generated files and `aiken check`.
+It runs no demo step.
 
 ## The three vault spends side by side
 
