@@ -1,0 +1,18 @@
+Challenge: slhdsa-shake128s-verify
+Builds-on: baseline
+Summary: policy: a SHA-NI instruction in a .S (only through pqverify.h: Valgrind cannot run it), refused in the soft builds
+
+diff --git b/src/x86_64/zz_sha.S b/src/x86_64/zz_sha.S
+new file mode 100644
+index 0000000..d0fe5a7
+--- /dev/null
++++ b/src/x86_64/zz_sha.S
+@@ -0,0 +1,8 @@
++/* Preflight: not one of the header's functions. */
++        .text
++pqv_pf_sha:
++        sha256rnds2 %xmm0, %xmm1, %xmm2
++        ret
++#if defined(__ELF__)
++        .section .note.GNU-stack,"",%progbits
++#endif

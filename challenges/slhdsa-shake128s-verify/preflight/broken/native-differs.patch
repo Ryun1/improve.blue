@@ -1,0 +1,18 @@
+Challenge: slhdsa-shake128s-verify
+Builds-on: baseline
+Summary: broken: the native path ignores the low bit of msg[0] (the portable path is right; the differential catches it)
+
+diff --git a/src/x86_64/verify.c b/src/x86_64/verify.c
+index 30642a4..807dfa3 100644
+--- a/src/x86_64/verify.c
++++ b/src/x86_64/verify.c
+@@ -14,5 +14,8 @@
+ int slhdsa_shake_128s_verify_x86_64(const uint8_t pk[32], const uint8_t msg[32],
+                                     const uint8_t sig[7856])
+ {
+-  return slh_verify_msg32(pk, msg, sig);
++  uint8_t m[32];
++  memcpy(m, msg, 32);
++  m[0] &= 0xfe;
++  return slh_verify_msg32(pk, m, sig);
+ }

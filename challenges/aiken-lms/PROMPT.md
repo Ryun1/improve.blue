@@ -1,5 +1,9 @@
 # aiken-lms: a cheaper LMS verifier in Plutus V3
 
+> **Closed.** This challenge stopped taking submissions on 21 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/aiken-lms/index.html>.
+
 **Goal:** a Plutus V3 program that verifies one LMS signature (RFC 8554) as
 cheaply as mainnet would charge for it, while staying correct on every case
 the judge checks. The score is `fee_ratio`: the starting program's fee

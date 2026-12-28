@@ -1,0 +1,19 @@
+Challenge: slhdsa-shake128s-verify
+Builds-on: baseline
+Summary: policy: PQV_SOFT_SHA tested in the tree (every build must compile the same code)
+
+diff --git a/src/x86_64/verify.c b/src/x86_64/verify.c
+index 30642a4..d7b4e71 100644
+--- a/src/x86_64/verify.c
++++ b/src/x86_64/verify.c
+@@ -11,6 +11,10 @@
+ #include "../slhdsa/shake.h"
+ #include "../slhdsa/verify.h"
+ 
++#if defined(PQV_SOFT_SHA)
++#define PQV_PF_SOFT 1
++#endif
++
+ int slhdsa_shake_128s_verify_x86_64(const uint8_t pk[32], const uint8_t msg[32],
+                                     const uint8_t sig[7856])
+ {

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The workflow rules, checked on the parsed YAML of every .github/workflows/*.yml (and *.yaml).
 #
-#   workflows.test.sh              check .github/workflows (each file must also be byte-identical to
-#                                  its copy in fixtures/workflows/good/), then run the self-test
+#   workflows.test.sh              check .github/workflows (it must hold exactly the files in FILES,
+#                                  each byte-identical to its copy in fixtures/workflows/good/), then
+#                                  run the self-test
 #   workflows.test.sh --dir D      check the workflow files in D only
 #   workflows.test.sh --self-test  run the checker over scripts/test/fixtures/workflows/*/ only
 #
@@ -816,13 +817,19 @@ if files.empty?
   exit 1
 end
 fails = files.flat_map { |p| check_file(p) }
+# --exact: the directory holds every name in FILES and nothing else (of any extension).
+if ARGV[1] == '--exact'
+  names = Dir.children(dir)
+  fails += (FILES.keys - names).map { |n| Fail.new('W6', n, nil, nil, 'missing') }
+  fails += (names - FILES.keys).map { |n| Fail.new('W6', n, nil, nil, "not one of #{FILES.keys.join(', ')}") }
+end
 fails.each { |x| puts x }
 puts "#{files.size} workflow file(s), #{fails.size} failure(s)"
 exit(fails.empty? ? 0 : 1)
 RUBY
 )
 
-check() { ruby -ryaml -e "$CHECKER" "$1"; }
+check() { ruby -ryaml -e "$CHECKER" -- "$@"; }
 
 FAILS=0
 fail() {
@@ -853,7 +860,7 @@ compare_to_good() {
 # Every fixture case must make exactly its expected rules fire (none, and exit 0, for the good one),
 # and every rule must be shown to fire on its own in at least one case.
 self_test() {
-  local case_dir name want got out rc covered=' ' rule empty
+  local case_dir name want got out rc covered=' ' rule empty exact
   for case_dir in "$FIXTURES"/*/; do
     if [ ! -d "$case_dir" ]; then
       fail "no fixture cases in $FIXTURES"
@@ -901,6 +908,19 @@ self_test() {
   fi
   rm -f "$copies/submission.yml" "$copies/extra.yml"
   rmdir "$copies"
+  # .github/workflows itself is checked with --exact.
+  exact=$(mktemp -d "${TMPDIR:-/tmp}/workflows-test.XXXXXX")
+  cp "$FIXTURES"/good/*.yml "$exact/"
+  if out=$(check "$exact" --exact); then echo 'ok --exact passes the six files'; else fail "--exact: $out"; fi
+  : >"$exact/notes.md"
+  if out=$(check "$exact" --exact); then rc=0; else rc=$?; fi
+  case "$rc $out" in "1 "*'W6 notes.md: not one of'*) echo 'ok --exact refuses another file' ;; *) fail "--exact with notes.md: exit $rc, $out" ;; esac
+  unlink "$exact/notes.md"
+  unlink "$exact/preflight.yml"
+  if out=$(check "$exact" --exact); then rc=0; else rc=$?; fi
+  case "$rc $out" in "1 "*'W6 preflight.yml: missing'*) echo 'ok --exact refuses a missing file' ;; *) fail "--exact without preflight.yml: exit $rc, $out" ;; esac
+  find "$exact" -name '*.yml' -delete
+  rmdir "$exact"
   empty=$(mktemp -d "${TMPDIR:-/tmp}/workflows-test.XXXXXX")
   set +e
   out=$(check "$empty")
@@ -921,7 +941,7 @@ case "${1:-}" in
   self_test
   ;;
 '')
-  if check "$REPO/.github/workflows"; then
+  if check "$REPO/.github/workflows" --exact; then
     echo 'ok .github/workflows'
   else fail '.github/workflows'; fi
   compare_to_good "$REPO/.github/workflows" || fail 'workflow files differ from their good/ copies'

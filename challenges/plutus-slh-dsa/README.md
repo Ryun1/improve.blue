@@ -1,5 +1,9 @@
 # plutus-slh-dsa
 
+> **Closed.** This challenge stopped taking submissions on 21 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/plutus-slh-dsa/index.html>.
+
 Make verifying an SLH-DSA-SHA2-128s signature (FIPS 205, hash-based,
 stateless and post-quantum) in a Plutus V3 script cost less in mainnet
 fees. A submission is a Plutus V3 program, flat-encoded, as hex text in

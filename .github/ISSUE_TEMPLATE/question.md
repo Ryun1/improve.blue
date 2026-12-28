@@ -5,7 +5,7 @@ title: ""
 labels: ""
 ---
 
-**Challenge:** <!-- e.g. aiken-lms, or none -->
+**Challenge:** <!-- e.g. plutus-ml-dsa-44, or none -->
 
 **Your question:**
 

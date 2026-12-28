@@ -8,7 +8,7 @@
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { blake2b256 } from '../../lib/src/hash.ts';
 import { pqSeed } from '../../lib/src/wallet.ts';
-import './entry.ts';
+import { ENTRY } from './entry.ts';
 
 export const PK_BYTES = 32;
 export const SIG_BYTES = 7856;
@@ -33,6 +33,6 @@ export function verify(pk: Uint8Array, msg: Uint8Array, sig: Uint8Array): boolea
 
 /** The demo's SLH-DSA key, from slhdsa.seed in the keys directory (48 bytes, created mode 0600 on first use). keyHash is blake2b_256(pk). */
 export function slhdsaKey(): { pk: Uint8Array; sk: Uint8Array; keyHash: Uint8Array } {
-  const { pk, sk } = keygen(pqSeed({ bytes: SEED_BYTES }));
+  const { pk, sk } = keygen(pqSeed(ENTRY, { bytes: SEED_BYTES }));
   return { pk, sk, keyHash: blake2b256(pk) };
 }

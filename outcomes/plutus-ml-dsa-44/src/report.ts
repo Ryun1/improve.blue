@@ -33,7 +33,10 @@ import { rewardAddress, scriptAddress } from '../../lib/src/wallet.ts';
 import { ENTRY } from './entry.ts';
 import type { Headroom, Shape } from './headroom.ts';
 
-/** The record's rows in the challenge's results.jsonl: the last promoted line. */
+/** The record this demo ran (verifier/PROVENANCE.md). The challenge's record may be a later one. */
+export const RAN = 'maxalexweber1-try13-20261213';
+
+/** The demo's record in the challenge's results.jsonl: `submission`'s promoted line. */
 export type ChallengeRecord = {
   submission: string;
   by: string;
@@ -43,13 +46,13 @@ export type ChallengeRecord = {
   runs: { feeRatio: number; wrapperFee: number; wrapperExecFee: number }[];
 };
 
-export function readChallengeRecord(file = join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/results.jsonl')): ChallengeRecord {
+export function readChallengeRecord(file = join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/results.jsonl'), submission = RAN): ChallengeRecord {
   const rows = readFileSync(file, 'utf8')
     .split('\n')
     .filter((l) => l.trim() !== '')
     .map((l) => JSON.parse(l));
-  const rec = rows.filter((r) => r.status === 'promoted').at(-1);
-  if (rec === undefined) throw new Error(`${file} has no promoted line`);
+  const rec = rows.find((r) => r.status === 'promoted' && r.submission === submission);
+  if (rec === undefined) throw new Error(`${file} has no promoted line for ${submission}`);
   return {
     submission: rec.submission,
     by: rec.by,
@@ -260,7 +263,7 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord): st
 
 export function loadInputs(): { r: Results; h: Headroom; rec: ChallengeRecord } {
   const file = join(ENTRY.root, 'results/preview.json');
-  const r = parseResults(readFileSync(file, 'utf8'), file);
+  const r = parseResults(readFileSync(file, 'utf8'), file, ENTRY.keyField);
   const h = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
   return { r, h, rec: readChallengeRecord() };
 }
