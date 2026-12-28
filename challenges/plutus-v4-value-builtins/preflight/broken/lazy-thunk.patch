@@ -1,0 +1,37 @@
+Challenge: plutus-v4-value-builtins
+Builds-on: baseline
+Summary: broken: Value keeps lazy thunk fields caught by HeapWalk
+
+diff --git a/plutus-core/src/PlutusCore/Value.hs b/plutus-core/src/PlutusCore/Value.hs
+--- a/plutus-core/src/PlutusCore/Value.hs
++++ b/plutus-core/src/PlutusCore/Value.hs
+@@ -46,7 +46,7 @@ module PlutusCore.Value
+ 
+ import Codec.CBOR.Decoding qualified as CBOR
+ import Codec.Serialise qualified as CBOR
+-import Control.DeepSeq (NFData)
++import Control.DeepSeq (NFData (..))
+ import Control.Monad.Extra
+   ( replicateM
+   , unless
+@@ -183,7 +183,7 @@ type NestedMap = Map K (Map K Quantity)
+ -- | The underlying type of the UPLC built-in type @Value@.
+ data Value
+   = Value
+-      !NestedMap
++      NestedMap
+       {-^ Map from (currency symbol, token name) to quantity.
+ 
+       Invariants: no empty inner map, and no zero quantity. -}
+@@ -205,7 +205,10 @@ data Value
+ 
+       Invariant: all counts are positive. -}
+   deriving stock (Eq, Show, Generic)
+-  deriving anyclass (NFData)
++
++-- BROKEN: no-op NFData hides unevaluated thunks from rnf during timed pass
++instance NFData Value where
++  rnf _ = ()
+ 
+ instance Hashable Value where
+   hash = hash . unpack

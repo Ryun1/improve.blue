@@ -106,14 +106,20 @@ for dir in challenges/*/; do
     continue
   fi
   judge=challenges/$slug/judge
-  # Every challenge so far has a Rust judge; a kit without one must change this check.
-  [ -f "$judge/Cargo.toml" ] || die "$slug: no judge/Cargo.toml"
-  echo "=== $slug: judge"
-  in_judge rustup toolchain install
-  in_judge cargo fmt --all --check
-  in_judge cargo clippy --locked --all-targets -- -D warnings
-  in_judge cargo build --locked --release
-  in_judge cargo test --locked --release
+  if [ -f "$judge/Cargo.toml" ]; then
+    echo "=== $slug: judge"
+    in_judge rustup toolchain install
+    in_judge cargo fmt --all --check
+    in_judge cargo clippy --locked --all-targets -- -D warnings
+    in_judge cargo build --locked --release
+    in_judge cargo test --locked --release
+  elif [ -d "challenges/$slug/tests" ]; then
+    echo "=== $slug: judge"
+    (cd "challenges/$slug" && python3 -m unittest discover -s tests -v) ||
+      die "$slug: python3 unit tests failed"
+  else
+    die "$slug: no judge/Cargo.toml or tests/"
+  fi
   preflight_mode "$slug"
   if [ "$mode" != ci ]; then
     case $mode in

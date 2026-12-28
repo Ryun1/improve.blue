@@ -1,0 +1,132 @@
+# Why this challenge matters, shown on the public site.
+
+one_line = "Make Plutus V4's Haskell BuiltinValue and Batch 7 builtins run in fewer CPU instructions without weakening any invariant."
+
+stakes = "Cardano's proposed Plutus V4 / Dijkstra (PV12) cost model raises 14 of 15 parameters across four existing PV11 BuiltinValue operations: insertCoin CPU slope jumps +64%, scaleValue +38%, unValueData +34% (+1300% memory intercept), and unionValue +33%/+25%, alongside 19 new parameters for Batch 7 builtins (multiIndexArray, assetCount, policies, keepPolicies, dropPolicies). The slowdown came from maintaining a fifth cached field (negativesByPolicy) added in upstream PRs #7926 and #7954. Because Plutus cost models are refitted from Haskell budgeting-bench runs (1 ExCPU = 1 ps on the reference machine), making PlutusCore.Value and PlutusCore.Arrays genuinely faster creates the headroom needed for upstream recalibration and lower PV12/V4 costs."
+
+why_this_instance = "Each run generates deterministic workloads from a post-build CB_SEED exercising all 12 Value and Batch 7 builtins across realistic multi-asset shapes (mint/burn with negative amounts, CIP-0168 lovelace-only UTxO operations, policy filtering, Data round-trips, scaling, unions, lookups, containment, and contiguous + GHC.Compact scattered-list multi-index array lookups), weighted toward the four regressed PV11 mutators and Batch 7 additions. Correctness checks output parity, all five internal Value bookkeeping invariants, CBOR/Flat round-trips, adversarial/boundary rejections, and GHC heap closure evaluation against the pinned upstream reference."
+
+cautions = [
+  "The headline score is Valgrind Callgrind CPU instruction count (Ir), not wall time or R-fitted ExCPU. A paired BCCB/CBBC native wall-time guard rejects regressions below 0.92x.",
+  "Improvements in Callgrind Ir must still be validated with IntersectMBO/plutus budgeting-bench and models.R before upstream cost-model parameters can be lowered.",
+  "The workload mixes all 12 Value and Batch 7 builtins with fixed category weights; review checks that asymptotic bounds are preserved across all operations.",
+  "Only PlutusCore/Value.hs and PlutusCore/Arrays.hs are editable; PlutusCore.Default.Builtins costing wrappers and ExMemoryUsage instances remain frozen.",
+  "HeapWalk verifies no extra unevaluated thunks remain at WHNF and bench demands all five O(1) Value accessors on every timed mutation, but ExMem cost-model changes still require separate upstream review.",
+]
+
+sources = [
+  "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160",
+  "https://github.com/IntersectMBO/plutus/blob/3aa9fa516d6a741bd9cf4eb286120101e9780160/plutus-core/cost-model/data/builtinCostModelE.json",
+  "https://github.com/IntersectMBO/plutus/blob/3aa9fa516d6a741bd9cf4eb286120101e9780160/plutus-core/plutus-core/src/PlutusCore/Value.hs",
+  "https://github.com/IntersectMBO/plutus/blob/3aa9fa516d6a741bd9cf4eb286120101e9780160/plutus-core/plutus-core/src/PlutusCore/Arrays.hs",
+  "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0153",
+  "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0156",
+  "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0168",
+  "https://plutus.cardano.intersectmbo.org/cost-models/unvaluedata/index.html",
+]
+
+# Display fields for the improve.blue site.
+name = "Plutus V4 Value & Batch 7 builtins (Haskell)"
+title = "Faster Plutus V4 BuiltinValue and Array builtins in plutus-core"
+headline = "Make Plutus V4's Haskell Value and Array builtins faster without weakening any invariant."
+params = "GHC 9.6.7 · plutus-core · Callgrind Ir · 12 builtins"
+plain = [
+  "Cardano smart contracts handle multi-asset UTxOs through Plutus Core's built-in Value and Array operations, implemented in Haskell inside plutus-core.",
+  "Adding per-policy negative count caching for Batch 7 policy filters (CIP-0168) slowed down four existing BuiltinValue operations by 25% to 64% in the proposed PV12/V4 cost model. Because on-chain execution prices come directly from benchmarking the Haskell reference code, faster Haskell implementations create the headroom needed to lower those fees.",
+  "Your job: speed up PlutusCore/Value.hs and PlutusCore/Arrays.hs under strict source rules, passing full parity, invariant, boundary, and GHC heap-thunk checks against the pinned upstream reference.",
+]
+diagram = """
+  Plutus V4 script
+        │
+  CEK dispatch (Builtins, frozen)
+        │
+        ▼
+  Value.hs & Arrays.hs   ◄── your patch
+        │
+        ▼
+  budgeting-bench → PV12/V4 ExCPU model"""
+diagram_title = "plutus-v4-value-builtins.txt"
+diagram_caption = "Where PlutusCore.Value and PlutusCore.Arrays sit between Plutus V4 scripts and the refitted on-chain cost model."
+rules = [
+  "Change only plutus-core/src/PlutusCore/Value.hs and plutus-core/src/PlutusCore/Arrays.hs.",
+  "Safe Haskell allowlist enforced before compilation: no FFI, Template Haskell, IO, new unsafe* counts, or tab-layout tricks.",
+  "Pass all 229 salted parity, bookkeeping-invariant, CBOR/Flat round-trip, boundary, and GHC HeapWalk thunk checks.",
+  "Beat the record by at least 1% in Callgrind CPU instructions (Ir) without regressing native wall time below 0.92x.",
+  "Preserve worst-case asymptotic bounds across all 12 builtins.",
+  "Be honest about which AI model helped, or leave it out.",
+]
+links = [
+  { label = "IntersectMBO/plutus pinned baseline", url = "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160", note = "Exact upstream commit providing baseline Value.hs, Arrays.hs, and builtinCostModelE.json." },
+  { label = "CIP-0153: Plutus Core BuiltinValue", url = "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0153", note = "Specifies the built-in multi-asset Value type and operations." },
+  { label = "CIP-0156: Array builtins and multiIndexArray", url = "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0156", note = "Specifies multiIndexArray (capped at 1,024 indices)." },
+  { label = "CIP-0168: BuiltinValue Batch 7 operations", url = "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0168", note = "Specifies assetCount, policies, keepPolicies, and dropPolicies (and notes separate-lovelace representation headroom)." },
+  { label = "Plutus cost-model visualizer", url = "https://plutus.cardano.intersectmbo.org/cost-models/unvaluedata/index.html", note = "Upstream benchmark measurements and fitted models for Value and Array builtins." },
+]
+judge_note = "The judge checks the Haskell source allowlist, compiles your patched Value.hs and Arrays.hs offline against pinned plutus-core (GHC 9.6.7) inside a build sandbox, verifies all 229 salted parity, invariant, boundary, and GHC HeapWalk checks against the frozen reference binary, and scores Callgrind instructions (Ir) guarded by 4 mirrored BCCB/CBBC native wall-time blocks."
+
+[scoring]
+formula = "speedup = reference net Callgrind Ir ÷ candidate net Callgrind Ir  (20 reps minus 0 reps, RTS -V0)"
+explain = [
+  "Each run generates a fresh 182-operation workload from CB_SEED covering all 12 Value and Batch 7 builtins, including dedicated lovelace-bearing UTxOs, negative-balance mint/burn chains, policy filters, Data round-trips, and GHC.Compact scattered index lists.",
+  "Valgrind Callgrind counts deterministic CPU instructions with GHC's RTS timer disabled (-V0) and performMajorGC before timing; every timed Value mutation demands WHNF plus all five O(1) exported Value accessors.",
+  "Four mirrored BCCB/CBBC native wall-time blocks guard against instruction-count tricks that hurt cache locality or branch prediction (rejecting wall_speedup < 0.92; retrying unstable dispersion > 8%).",
+  "A new record must beat the current record by at least 1% (min_improvement_bips = 100) on two independent Accept runs.",
+]
+
+[[checks]]
+group = "Output & codec parity"
+cases = 182
+catches = "wrong values, broken toList/lookupCoin/policies/valueContains/valueData/multiIndexArray results, or mismatched CBOR/Flat/Hashable encodings"
+
+[[checks]]
+group = "Bookkeeping & negative-count invariants"
+cases = 18
+catches = "stale or inconsistent totalSize, maxInnerSize, negativeAmounts, negativesByPolicy, empty inner maps, or zero quantities"
+
+[[checks]]
+group = "Adversarial & boundary rejections"
+cases = 29
+catches = "accepting unsorted/duplicate unValueData keys, >32B keys, signed 128-bit overflow, >256 policy IDs, >1,024 or out-of-range array indices, or >40,000-asset valueData"
+
+[[checks]]
+group = "GHC HeapWalk strictness"
+cases = 198
+catches = "lazy thunks or function closures hidden behind custom NFData instances at WHNF"
+
+[[metrics]]
+key = "speedup"
+label = "Instruction speedup vs reference"
+unit = "×"
+better = "higher"
+note = "Reference net Callgrind Ir divided by candidate net Callgrind Ir."
+
+[[metrics]]
+key = "instructions"
+label = "Candidate net Callgrind Ir"
+unit = "Ir"
+better = "lower"
+
+[[metrics]]
+key = "reference_instructions"
+label = "Reference net Callgrind Ir"
+unit = "Ir"
+better = "lower"
+
+[[metrics]]
+key = "wall_speedup"
+label = "Paired native wall-time speedup"
+unit = "×"
+better = "higher"
+note = "Mirrored BCCB/CBBC guard: below 0.92 rejects as regressed."
+
+[[metrics]]
+key = "wall_rel_mad_candidate"
+label = "Candidate wall-time dispersion"
+unit = ""
+better = "lower"
+
+[[metrics]]
+key = "wall_cross_block"
+label = "Cross-block wall-time spread"
+unit = ""
+better = "lower"

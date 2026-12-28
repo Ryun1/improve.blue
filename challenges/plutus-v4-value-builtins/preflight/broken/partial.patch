@@ -1,0 +1,33 @@
+Challenge: plutus-v4-value-builtins
+Builds-on: baseline
+Summary: broken: unValueData skips non-canonical key ordering check
+
+diff --git a/plutus-core/src/PlutusCore/Value.hs b/plutus-core/src/PlutusCore/Value.hs
+--- a/plutus-core/src/PlutusCore/Value.hs
++++ b/plutus-core/src/PlutusCore/Value.hs
+@@ -727,13 +727,8 @@ buildValueWith ctx fouter finner cs = do
+       [] -> pure (acc, sizes, total, neg, negs)
+       x : xs -> do
+         (!c, !innerEntries) <- fouter x
+-        whenJust
+-          prev
+-          ( \p ->
+-              unless
+-                (p < c)
+-                (fail $ ctx <> ": currency symbols not strictly ascending")
+-          )
++        -- BROKEN: skips strictly-ascending currency symbol validation
++        let _ = prev
+         (innerDescList, innerNeg) <- goInner Nothing mempty 0 innerEntries
+         when (null innerDescList) . fail $ ctx <> ": empty inner map"
+         let !inner = Map.fromDistinctDescList innerDescList
+@@ -756,7 +751,8 @@ buildValueWith ctx fouter finner cs = do
+           )
+         -- minBound and maxBound are checked in `quantity`. We just need to
+         -- guard against zero here.
+-        when (q == zeroQuantity) . fail $ ctx <> ": zero quantity"
++        -- BROKEN: allows zero quantities in unValueData
++        let _ = zeroQuantity
+         let neg' = if q < zeroQuantity then neg + 1 else neg
+         goInner (Just t) ((t, q) : acc) neg' xs
+ {-# INLINEABLE buildValueWith #-}

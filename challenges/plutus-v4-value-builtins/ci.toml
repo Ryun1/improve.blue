@@ -1,0 +1,4 @@
+# Where CI runs this challenge's `cb preflight` (scripts/ci/check-challenges.sh).
+# Only in the Preflight workflow, when a maintainer dispatches it: building GHC 9.6.7,
+# plutus-core, and running Callgrind A/A preflight takes ~12-20 minutes and needs Valgrind.
+preflight = "manual"
