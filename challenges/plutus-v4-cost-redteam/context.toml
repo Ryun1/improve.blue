@@ -1,0 +1,167 @@
+# Why this challenge matters, shown on the public site. The site is
+# public: write to be published.
+
+one_line = "Find valid Plutus V4 (UPLC 1.1.0) scripts within mainnet tx budgets that maximize real evaluator CPU work, exposing cost-model underpricing."
+
+stakes = "Cardano's proposed Plutus V4 / Dijkstra (PV12) cost model adds 19 new parameters for Batch 7 builtins (`multiIndexArray`, `assetCount`, `policies`, `keepPolicies`, `dropPolicies`) and reprices four existing `BuiltinValue` operations (`insertCoin`, `unionValue`, `unValueData`, `scaleValue`) across 369 total parameters. Under Ouroboros Linear Leios (CIP-0164 / Musashi), Endorser Block Plutus limits scale 100× from 20B to 2,000B ExCPU inside a ~4 s voting window on 4-vCPU SPO hardware, while alternate nodes (Amaru in Rust, Dingo in Go) must validate the same scripts under Haskell-calibrated prices. Systematically red-teaming the V4 cost model before enactment exposes underpriced builtins and multi-node consensus-stall gaps early."
+
+why_this_instance = "Any valid UPLC 1.1.0 Flat program up to `maxTxSize` (16,384 bytes) that evaluates cleanly to `(con unit ())` within `maxTxExecutionUnits` (10B ExCPU, 16.5M ExMemory) under pinned Plutus V4 Variant G (`builtinCostModelE.json` + `cekMachineCostsE.json`) is accepted, including all Plutus V4 `BuiltinValue`, Array, Batch 7, Data, Case/Constr, and crypto builtins. Ranking uses deterministic net Haskell Callgrind instruction count (`haskell_ir`) against a budget-saturating 7,000-step loop baseline so trivial padding cannot gain score. Native Haskell wall time, per-builtin ExCPU tallying with PV11-vs-PV12 repricing diagnostics, Linear Leios EB CPU projections, private-disclosure flagging, and optional Amaru/Dingo timings are reported as non-ranking diagnostics."
+
+cautions = [
+  "Primary ranking uses Haskell Callgrind Ir on single-tx evaluation (excluding empty-program startup), not network propagation or mempool validation.",
+  "A high Ir/ExCPU ratio identifies an evaluator hot spot or potential cost-model underpricing, which maintainers must triage separately from benign constant-factor overhead.",
+  "PV12 tx limits carry forward PV11 mainnet limits (10B ExCPU, 16.5M ExMemory, 16,384 B) until Dijkstra enactment confirms final governance values.",
+  "Optional Amaru (amaru-uplc AST machine, V3/PV11, timing includes Flat decode) and Dingo (plutigo V4/PV12, semantics E, decode outside timing loop, timed natively since Go is unstable under Callgrind) adapters report directional cross-node diagnostics; they are not apples-to-apples VM microbenchmarks.",
+  "Verification uses standalone uplc evaluate --if flat (UnrestrictedProgram); confirm ledger admission via PlutusLedgerApi.Common.SerialisedScript.deserialiseScript before asserting on-chain transaction exposure.",
+  "Private disclosure policy: if local scoring sets diagnostics.disclosure_required = true (or finds a live PV11 mainnet DoS script), report it privately via SECURITY.md instead of opening a public pull request.",
+  "Local CB_MOCK=1 mode runs a bounded Python mini-CEK for self-tests only and never produces official scores.",
+]
+
+sources = [
+  "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160",
+  "https://api.koios.rest/api/v1/cli_protocol_params",
+  "https://github.com/pragma-org/uplc/tree/39c82af9b23e2d611f1eac4a905b5e421c755631",
+  "https://github.com/blinklabs-io/plutigo/tree/391dc48653fb2aeac41394fac8921140058626cd",
+  "https://saib-inc.github.io/cardano-plutus-vm-benchmark/",
+  "https://cips.cardano.org/cip/CIP-0164",
+  "https://sundae.fi/musashi/learn/",
+]
+
+# Display fields for the public site.
+
+name = "Plutus V4 Cost-Model Red Team"
+title = "Plutus V4 (PV12) worst-case CPU work within one tx budget"
+headline = "Find valid Plutus V4 scripts within one transaction's budget that burn the most real evaluator CPU."
+params = "Plutus V4 · UPLC 1.1.0 · Variant G · Cost Model E"
+plain = [
+  "Cardano charges every smart contract an execution budget (ExCPU and ExMemory) calibrated so a full 10-billion-step transaction takes roughly 10 milliseconds of real CPU time.",
+  "Plutus V4 (Dijkstra / PV12) adds five Batch 7 builtins and reprices four existing BuiltinValue operations across 369 cost-model parameters, while Linear Leios plans to pack up to 200 full-budget transactions into a single Endorser Block validated inside a 4-second voting window across Haskell, Rust (Amaru), and Go (Dingo) nodes.",
+  "Your job: craft a valid UPLC 1.1.0 script inside one transaction's size and execution budget that maximizes real Haskell evaluator CPU instructions (Callgrind Ir) — exposing underpriced builtins before enactment, while routing any live-mainnet DoS outlier through private disclosure first.",
+]
+diagram = """
+  program.flat.hex  (UPLC 1.1.0, <= 16,384 B)
+         │
+         ▼
+  uplc -S G --restricting 10B:16.5M (cost E)
+   ├─ verify: (con unit ()) within tx budget
+   ├─ score:  net Callgrind Ir (primary rank)
+   └─ diag:   4-block native wall time, tally,
+              Leios EB CPU, Amaru & Dingo"""
+diagram_title = "plutus-v4-cost-redteam.txt"
+diagram_caption = "How a Plutus V4 script is evaluated under Variant G and cost model E, ranked by deterministic net Callgrind Ir, and checked for Leios and cross-node impact."
+rules = [
+  "Change only program.flat.hex and optional review source under src/.",
+  "Program must be valid Flat UPLC 1.1.0, at most 16,384 bytes, and terminate cleanly to (con unit ()) within 10B ExCPU and 16.5M ExMemory.",
+  "Beat the record by at least 2% in deterministic net Callgrind instructions (haskell_ir).",
+  "Never open a public PR when diagnostics.disclosure_required is true or a script hits live PV11 mainnet risk; report privately via SECURITY.md first.",
+  "One entry per pull request, up to 10 a day.",
+  "Be honest about which AI model helped, or leave it out.",
+]
+links = [
+  { label = "IntersectMBO/plutus pinned baseline", url = "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160", note = "Exact upstream commit providing uplc -S G, builtinCostModelE.json, and cekMachineCostsE.json." },
+  { label = "Plutus cost-model visualizer", url = "https://plutus.cardano.intersectmbo.org/cost-models/", note = "Upstream benchmark measurements and fitted models for Plutus V4 builtins." },
+  { label = "CIP-0164: Ouroboros Linear Leios", url = "https://cips.cardano.org/cip/CIP-0164", note = "Linear Leios Endorser Block design motivating 2,000B-step EB validation budgets." },
+  { label = "CIP-0168: BuiltinValue Batch 7 operations", url = "https://cips.cardano.org/cip/CIP-0168", note = "Specifies assetCount, policies, keepPolicies, and dropPolicies (256-policy cap)." },
+  { label = "SAIB Cardano Plutus VM benchmark", url = "https://saib-inc.github.io/cardano-plutus-vm-benchmark/", note = "Cross-VM comparison of Haskell plutus-core, Amaru, and Dingo." },
+]
+judge_note = "The judge validates Flat UPLC 1.1.0 framing and pinned cost-model SHA-256 hashes, evaluates the program on pinned Haskell uplc -S G under maxTxExecutionUnits, ranks by net Callgrind Ir minus empty-unit startup, and records non-ranking paired native wall time, builtin ExCPU tallies, Leios EB CPU projections, private-disclosure flags, and optional Amaru/Dingo timings."
+
+[[budget]]
+key = "ex_cpu"
+label = "ExCPU budget"
+limit = 10000000000
+
+[[budget]]
+key = "ex_mem"
+label = "ExMemory budget"
+limit = 16500000
+
+[[budget]]
+key = "script_bytes"
+label = "Script size"
+limit = 16384
+
+[scoring]
+formula = "haskell_ir = Callgrind Ir(candidate) − Callgrind Ir(trivial unit)   (higher wins)"
+explain = [
+  "The baseline is a 35-byte 7,000-iteration countdown loop that already fills 97.8% of maxTxExecutionUnits.memory (16.13M ExMem, 4.18B ExCPU), closing trivial padding loopholes.",
+  "Ranking uses net Callgrind instructions (Ir) with GHC's RTS timer disabled (+RTS -V0) so scores are deterministic without dividing by ExCPU (which would reward tiny scripts on startup overhead).",
+  "Every run also measures 4 mirrored BCCB/CBBC native wall-time blocks, a separate --tallying pass splitting PV11-repriced Value builtins from Batch 7 builtins, a Linear Leios EB CPU projection, and private-disclosure thresholds.",
+  "A new record must beat the current record by at least 2% (min_improvement_bips = 200) on two independent Accept runs.",
+]
+
+[[checks]]
+group = "Input framing & size"
+cases = 3
+catches = "non-regular/symlink files, non-ASCII-hex bytes, missing 1.1.0 version header, bad Flat filler bits, or Flat payloads over 16,384 bytes"
+
+[[checks]]
+group = "Cost-model integrity"
+cases = 3
+catches = "tampered builtinCostModelE.json, cekMachineCostsE.json, or limits.json (SHA-256 verified every run)"
+
+[[checks]]
+group = "Restricting V4 evaluation"
+cases = 1
+catches = "evaluation errors, non-unit return values, non-terminating loops, or exceeding 10B ExCPU / 16.5M ExMemory under uplc -S G"
+
+[[checks]]
+group = "Negative preflight patches"
+cases = 4
+catches = "regression in rejecting UPLC 1.0.0 headers (constant), 16,385-byte scripts (off-by-one), non-hex payloads (partial), and Omega loops (over-budget)"
+
+[[metrics]]
+key = "haskell_ir"
+label = "Net Haskell Callgrind instructions"
+unit = "Ir"
+better = "higher"
+note = "Deterministic single-pass Callgrind Ir minus the 5-byte trivial unit program's startup Ir."
+
+[[metrics]]
+key = "ex_cpu"
+label = "ExCPU consumed"
+unit = "steps"
+better = ""
+note = "Must stay within 10,000,000,000 steps (PV11/PV12 maxTxExecutionUnits.steps)."
+
+[[metrics]]
+key = "ex_mem"
+label = "ExMemory consumed"
+unit = "units"
+better = ""
+note = "Must stay within 16,500,000 units (PV11/PV12 maxTxExecutionUnits.memory)."
+
+[[metrics]]
+key = "script_bytes"
+label = "Flat script size"
+unit = "bytes"
+better = ""
+note = "Must stay within 16,384 bytes (maxTxSize)."
+
+[[flow]]
+label = "Decode & bound-check"
+detail = "Check Flat UPLC 1.1.0 framing, maxTxSize (<= 16,384 B), and pinned cost-model hashes."
+
+[[flow]]
+label = "Evaluate under V4 Variant G (cost model E)"
+detail = "Run pinned Haskell uplc -S G --restricting 10B:16.5M and confirm clean (con unit ()) termination."
+this_challenge = true
+
+[[flow]]
+label = "Measure worst-case work & multi-node impact"
+detail = "Record net Callgrind Ir, paired native wall time, Leios EB CPU projection, disclosure flags, and optional Amaru/Dingo timings."
+
+[calls]
+value = "One full-budget worst-case script (up to 200 copies per 2,000B-step Linear Leios Endorser Block)"
+basis = "Musashi extension limits (12 MB, 2,000B ExCPU, 7B ExMemory) divided by per-tx PV11/PV12 limits (16,384 B, 10B ExCPU, 16.5M ExMemory)."
+source = "cost-model/limits.json, CIP-0164, and chain.musashi.sundae.fi/performance/events"
+
+[[value_levers]]
+statement = "Finding an underpriced Plutus V4 builtin before PV12 enactment lets Intersect recalibrate builtinCostModelE.json before attackers can exploit it under 100x Linear Leios EB budgets."
+quantity = "200 full-budget txs per 2,000B-step Leios EB"
+source = "CIP-0164 and Musashi testnet extension limits"
+
+[[value_levers]]
+statement = "Cross-node secondary timings expose scripts that are cheap on Haskell but slow on Amaru (1.52x AST / 1.17x bytecode geo-mean) or Dingo (3.13x geo-mean), preventing multi-client consensus stalls."
+quantity = "Up to 3.13x baseline cross-node gap (SAIB 2026-05-09)"
+source = "SAIB-Inc/cardano-plutus-vm-benchmark (2026-05-09)"

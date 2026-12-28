@@ -1,0 +1,6 @@
+.bin/
+candidate/
+**/__pycache__/
+*.pyc
+*.cg
+*.callgrind

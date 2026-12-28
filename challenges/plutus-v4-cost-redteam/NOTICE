@@ -1,0 +1,13 @@
+plutus-v4-cost-redteam
+Licensed under the Apache License, Version 2.0 (the repository's LICENSE),
+except as stated below.
+
+cost-model/builtinCostModelE.json,
+cost-model/cekMachineCostsE.json
+  IntersectMBO/plutus, https://github.com/IntersectMBO/plutus,
+  commit 3aa9fa516d6a741bd9cf4eb286120101e9780160.
+  Licensed under the Apache License, Version 2.0.
+  Copied verbatim from plutus-core/cost-model/data/.
+
+baseline/, verifier/, bench/, preflight/broken/, tests/
+  Written for this challenge. Apache-2.0.

@@ -1,0 +1,5 @@
+# Where CI runs this challenge's `cb preflight` (scripts/ci/check-challenges.sh).
+# Only in the Preflight workflow, when a maintainer dispatches it: building pinned
+# Haskell `uplc` (GHC 9.6.7) and running Valgrind Callgrind preflight takes several
+# minutes and needs Valgrind.
+preflight = "manual"

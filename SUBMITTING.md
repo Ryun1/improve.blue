@@ -1,11 +1,12 @@
 # Submitting, step by step
 
 How to make a submission by hand: what is the same for every open challenge.
-Three of them leave it to this file:
+Four of them leave it to this file:
 [mldsa44-verify](challenges/mldsa44-verify/SUBMITTING.md),
-[plutus-falcon-512](challenges/plutus-falcon-512/SUBMITTING.md) and
-[plutus-ml-dsa-44](challenges/plutus-ml-dsa-44/SUBMITTING.md). Each of
-the three's own `SUBMITTING.md` has the same five steps with its commands ready
+[plutus-falcon-512](challenges/plutus-falcon-512/SUBMITTING.md),
+[plutus-ml-dsa-44](challenges/plutus-ml-dsa-44/SUBMITTING.md) and
+[plutus-v4-cost-redteam](challenges/plutus-v4-cost-redteam/SUBMITTING.md). Each of
+the four's own `SUBMITTING.md` has the same five steps with its commands ready
 to paste, and what only it has: its interface, how to build, its limits and
 what its judge refuses. Work from that file, and come here for what a
 command does and what happens next. (slhdsa128s-verify and

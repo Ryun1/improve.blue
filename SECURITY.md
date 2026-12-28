@@ -25,7 +25,12 @@ Report privately anything that could:
   differential job (below), or let a C challenge's submitted C or
   assembly get past the build's checks or out of a sandbox, while it is
   compiled or while it runs;
-- make `scripts/get-cb.sh` run a `cb` other than the pinned one.
+- make `scripts/get-cb.sh` run a `cb` other than the pinned one;
+- expose a live-mainnet cost-model denial-of-service outlier in
+  `plutus-v4-cost-redteam` (any candidate triggering
+  `diagnostics.disclosure_required = true` or severe wall-time blowup on
+  live PV11 builtins — attach `program.flat.hex`, `src/`, and `score.json`
+  instead of opening a public pull request).
 
 A problem in `cb` itself can be reported here too; it comes from the
 builder, <https://github.com/Ryun1/auto-research-challenge-builder>, and
@@ -161,5 +166,6 @@ what it does not:
 - plutus-falcon-512: [`challenges/plutus-falcon-512/THREAT_MODEL.md`](challenges/plutus-falcon-512/THREAT_MODEL.md)
 - plutus-ml-dsa-44: [`challenges/plutus-ml-dsa-44/THREAT_MODEL.md`](challenges/plutus-ml-dsa-44/THREAT_MODEL.md)
 - plutus-slh-dsa: [`challenges/plutus-slh-dsa/THREAT_MODEL.md`](challenges/plutus-slh-dsa/THREAT_MODEL.md)
+- plutus-v4-cost-redteam: [`challenges/plutus-v4-cost-redteam/THREAT_MODEL.md`](challenges/plutus-v4-cost-redteam/THREAT_MODEL.md)
 - slhdsa128s-verify: [`challenges/slhdsa128s-verify/THREAT_MODEL.md`](challenges/slhdsa128s-verify/THREAT_MODEL.md)
 - slhdsa-shake128s-verify: [`challenges/slhdsa-shake128s-verify/THREAT_MODEL.md`](challenges/slhdsa-shake128s-verify/THREAT_MODEL.md)
