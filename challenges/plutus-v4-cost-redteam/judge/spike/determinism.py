@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import judge
 
 NATIVE_RUNS = 60
+COUNTS = ("Ir", *judge.CACHE_MISSES)
 
 
 def loop(rounds, call, copies, binds):
@@ -147,6 +148,11 @@ def main():
         rows.append((min(scores), *ms, name))
         print(f"{name:33}{hashlib.sha256(flat).hexdigest()[:8]:>10}{min(scores):13d}{apart:9.4%}{instructions:13d}"
               f"{ms[0]:11.2f}{ms[1]:11.2f}")
+    print("counts of the first run, for another formula:")
+    print(f"{'':42}" + "".join(f"{e:>12}" for e in COUNTS))
+    for name in flats:
+        for kind in ("program", "control"):
+            print(f"{name:33}{kind:9}" + "".join(f"{events[name, kind, 0][e]:12d}" for e in COUNTS))
     for column, title in enumerate(("est_cycles", "native ms", "native ms as scored")):
         print(f"order by {title}: " + " > ".join(row[3] for row in sorted(rows, key=lambda r: -r[column])))
     print("determinism: " + ("OK" if good else "FAIL: a script's scores are over 0.2% apart"))

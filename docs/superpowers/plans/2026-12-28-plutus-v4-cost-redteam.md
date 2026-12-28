@@ -132,11 +132,13 @@ def test_control_keeps_byte_alignment(self):
 
 def test_cost_weights(self):
     e = dict(Ir=1000, I1mr=1, D1mr=2, D1mw=3, ILmr=1, DLmr=1, DLmw=1)
-    self.assertEqual(cost(e), 1000 + 10 * 6 + 100 * 3)
+    self.assertEqual(cost(e), 1000 + 10 * 6 + 100 * 2)
 ```
 
+  `DLmw` costs only its first-level miss: with no garbage collected every new line of memory is one, and large results that nobody uses scored 3% for no more time.
+
   With the real binaries: `test_decoding_is_not_scored` (the baseline, and the same program inside `[(lam d BASELINE) (con (array unit) [100,000 units])]`, score within 0.5% of each other) and `test_callgrind_timeout_is_a_refusal` (candidate only; the baseline's timeout is `Infra`).
-- [ ] **Step 2:** Implement with `valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=33554432,16,64`, one fixed input path for every run, and `+RTS -V0 -RTS`. The candidate's Callgrind limit is 300 s. `native_ms` is the median of nine runs less the control's.
+- [ ] **Step 2:** Implement with `valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=33554432,16,64`, one fixed input path for every run, and `+RTS -V0 -A256m -RTS` (at the default heap, garbage collection copies what the script decoded, and an unused constant added up to 23%). The candidate's Callgrind limit is 300 s. `native_ms` is the median of nine runs less the control's.
 - [ ] **Step 3: Gate. Test the metric before building on it.** `determinism.py` scores the six scripts of the spec's table that keep rule A or come close (rows 1 to 5, plus `multiIndexArray` with sequential indices into 100,000 units) five times each, side by side up to the core count, and also reports native cycles. Run it in two separate runner jobs: on a scratch branch that is never merged, `judges.yml` runs the script, dispatched with `--ref` (pushing and dispatching need Ryan's word). It passes if:
   - each script's five scores, and its scores on the two runners, are within 0.2%;
   - ranking the scripts by `est_cycles` gives the same order as ranking by native cycles.

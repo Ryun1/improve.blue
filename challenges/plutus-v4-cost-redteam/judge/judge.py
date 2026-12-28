@@ -198,6 +198,9 @@ def admit(flat: Path) -> None:
         return
     if r.timed_out:
         raise Reject(f"the ledger's check of the script takes over {ADMIT_SECONDS} s. {PRIVATE}")
+    # admit itself exits 2 for any exception, an overflow too: then only the message tells.
+    if crashed(r) and (r.code != GHC_STACK_OVERFLOW or re.match("admit: (stack|heap) overflow", r.err)):
+        raise died("admit", r, "checked")
     if r.code == 1 and r.out.startswith("refused: "):
         raise Reject(f"the ledger would not admit this script: {excerpt(r.out[len('refused: '):])}")
     raise Infra(f"admit gave no verdict ({how_it_ended(r)}): {excerpt(r.err or r.out)}")
@@ -221,8 +224,16 @@ def how_it_ended(r: Run) -> str:
     return f"signal {-r.code}" if r.code < 0 else f"exit {r.code}"
 
 
-def died(r: Run, doing: str) -> Reject:
-    return Reject(f"uplc died ({how_it_ended(r)}) while it {doing} the script. {PRIVATE}")
+# GHC's exits when a program takes all of its stack or heap.
+GHC_STACK_OVERFLOW, GHC_HEAP_OVERFLOW = 2, 251
+
+
+def crashed(r: Run) -> bool:
+    return r.code is not None and (r.code < 0 or r.code in (GHC_STACK_OVERFLOW, GHC_HEAP_OVERFLOW))
+
+
+def died(name: str, r: Run, doing: str) -> Reject:
+    return Reject(f"{name} died ({how_it_ended(r)}) while it {doing} the script. {PRIVATE}")
 
 
 # What uplc prints. The first line is the script's result, so a script chooses it: every pattern
@@ -244,8 +255,6 @@ TALLY = re.compile(
 # How uplc's errors start when it exits 1 because of the script: the evaluator's error, and a
 # variable that no lambda binds, which the ledger admits.
 SCRIPT_ERRORS = ("An error has occurred:", "uplc: FreeIndex ")
-# GHC's exits when the script takes all of its stack or heap.
-GHC_OVERFLOWS = (2, 251)
 
 
 def evaluate(flat: Path) -> tuple[int, int]:
@@ -267,9 +276,11 @@ def evaluate(flat: Path) -> tuple[int, int]:
             return cpu, mem
     if r.code in (1, None) and r.err.startswith(SCRIPT_ERRORS):
         raise Reject(f"the script fails: {excerpt(r.err)}")
-    if r.code in (0, 1, 127):  # 127: the system could not load it
+    if r.code == 1:  # the judge's failure, or an exception in a builtin, which would be a finding
+        raise Infra(f"uplc failed (exit 1): {excerpt(r.err or r.out)}. If the script causes this: {PRIVATE}")
+    if r.code in (0, 127):  # 127: the system could not load it
         raise Infra(f"cannot read uplc's output (exit {r.code}): {excerpt(r.err or r.out)}")
-    raise died(r, "evaluated")
+    raise died("uplc", r, "evaluated")
 
 
 def parse_tally(report: str, used: tuple[int, int]) -> dict[str, int]:
@@ -301,8 +312,8 @@ def tally(flat: Path, used: tuple[int, int]) -> dict[str, int]:
     r = run(uplc(flat, "--tallying"), TALLY_SECONDS)
     if r.timed_out:
         raise Reject(f"the script takes over {TALLY_SECONDS} s to tally. {PRIVATE}")
-    if r.code is not None and (r.code < 0 or r.code in GHC_OVERFLOWS):
-        raise died(r, "tallied")
+    if crashed(r):
+        raise died("uplc", r, "tallied")
     if r.code != 0:
         raise Infra(f"uplc's tally failed ({how_it_ended(r)}): {excerpt(r.err)}")
     return parse_tally(r.out, used)
@@ -349,7 +360,8 @@ CALLGRIND = (
 )
 # GHC collects garbage each time it has allocated this much, and each time copies what the script
 # decoded. At the default, 4 MB, a constant that the script never uses then scores up to 23% more
-# for nothing. A script that spends the whole budget on the new builtins allocates about 32 MB.
+# for nothing. A script that spends the whole budget on the new builtins allocates about 32 MB, so
+# it is never collected. The price of that: garbage collection, which a node pays for, is not scored.
 SCORED_RTS = ("-A256m",)
 
 
@@ -389,15 +401,22 @@ def callgrind(flat: Path) -> dict[str, int]:
         raise Infra("Callgrind wrote no report") from exc
 
 
+CACHE_MISSES = ("I1mr", "D1mr", "D1mw", "ILmr", "DLmr", "DLmw")
+
+
 def cost(events: dict[str, int]) -> int:
-    """Estimated cycles: one for an instruction, 10 for a miss of a first-level cache, 100 for one
-    of the last level. KCachegrind's estimate, without branches."""
-    try:
-        first = events["I1mr"] + events["D1mr"] + events["D1mw"]
-        last = events["ILmr"] + events["DLmr"] + events["DLmw"]
-        return events["Ir"] + 10 * first + 100 * last
-    except KeyError as exc:
-        raise Infra(f"Callgrind's report has no {exc.args[0]}") from exc
+    """Estimated cycles: one for an instruction, 10 for a miss of a first-level cache, 100 for a
+    read that misses the last level too.
+
+    KCachegrind's estimate, but for writes that miss the last level (DLmw), which cost only their
+    first-level miss. With no garbage collected, every new line of memory is one, and a processor
+    does not wait for those: at 100 cycles, a script could trade work for large results and score more.
+    """
+    missing = [name for name in ("Ir", *CACHE_MISSES) if name not in events]
+    if missing:
+        raise Infra(f"Callgrind's report has no {', '.join(missing)}")
+    first = events["I1mr"] + events["D1mr"] + events["D1mw"]
+    return events["Ir"] + 10 * first + 100 * (events["ILmr"] + events["DLmr"])
 
 
 def native_ms(flat: Path, decode: Path) -> float:

@@ -85,12 +85,17 @@ A submission is `program.flat.hex` plus `src/` for reading. Verify, in order:
 
 **Score:** `est_cycles`, higher is better, bar 2%:
 
-    cost(p)    = Ir + 10 * (I1mr + D1mr + D1mw) + 100 * (ILmr + DLmr + DLmw)
+    cost(p)    = Ir + 10 * (I1mr + D1mr + D1mw) + 100 * (ILmr + DLmr)
     est_cycles = cost(program) - cost(control)
 
 Callgrind counts these with a fixed simulated cache (32 KiB 8-way L1s, 32 MiB 16-way last level,
 64-byte lines), so the runner's own cache does not matter. The weights are KCachegrind's usual
-estimate. The control decodes the same script and never runs it: insert bytes `32 11 61` after the
+estimate, but for `DLmw`, which costs only its first-level miss: with no garbage collected every new line of
+memory is such a miss, and at 100 cycles large results that nobody uses scored 3% for no more time.
+The scored runs use `+RTS -V0 -A256m`, so that no garbage is collected: at GHC's default each
+collection copies what the script decoded, and an unused constant added up to 23% to the score.
+
+The control decodes the same script and never runs it: insert bytes `32 11 61` after the
 3-byte version, giving `[(lam d (delay (delay (error)))) (delay PROGRAM)]`. Those are 24 bits, so
 byte-aligned constants stay aligned. Tested on five scripts: it runs, is charged 64,100 ExCPU and
 removes the decoding.

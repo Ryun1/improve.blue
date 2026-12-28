@@ -46,11 +46,19 @@ class Control(unittest.TestCase):
 class Cost(unittest.TestCase):
     def test_cost_weights(self):
         e = dict(Ir=1000, I1mr=1, D1mr=2, D1mw=3, ILmr=1, DLmr=1, DLmw=1)
-        self.assertEqual(cost(e), 1000 + 10 * 6 + 100 * 3)
+        self.assertEqual(cost(e), 1000 + 10 * 6 + 100 * 2)
 
     def test_reads_and_writes_are_instructions_already(self):
         self.assertEqual(cost(events(5)), 5)
         self.assertIsInstance(cost(events(5)), int)
+
+    def test_last_level_write_misses_add_nothing_but_must_be_there(self):
+        self.assertEqual(cost(events(5, dlmw=1_000)), 5)
+        for name in ("Ir", "I1mr", "D1mr", "D1mw", "ILmr", "DLmr", "DLmw"):
+            counts = events(5)
+            del counts[name]
+            with self.assertRaisesRegex(Infra, name):
+                cost(counts)
 
 
 class CallgrindsReport(unittest.TestCase):
@@ -155,7 +163,7 @@ class BenchRun(FakeValgrind, RunScript):
         native_ms = metrics.pop("native_ms")
         self.assertIsInstance(native_ms, float)
         self.assertEqual(metrics, {
-            "est_cycles": 4_000 + 10 * 10 + 100 * 2, "instructions": 4_000, "ex_cpu": 99_100_100, "ex_mem": 805,
+            "est_cycles": 4_000 + 10 * 10, "instructions": 4_000, "ex_cpu": 99_100_100, "ex_mem": 805,
             "script_bytes": 5, "new_builtin_share": 0.999,
         })
         self.assertIsInstance(metrics["est_cycles"], int)
@@ -203,19 +211,20 @@ class BenchRun(FakeValgrind, RunScript):
 
 @needs_binaries
 class RealCallgrind(Scripts):
-    # 82 rounds of eight calls: the strongest simple script, 9.99 billion ExCPU.
     CALL = "[(force (builtin multiIndexArray)) a i]"
-    INTEGERS = ", ".join(str(i % 64) for i in range(1024))
+    INTEGERS = "(con (array integer) [" + ", ".join(str(i % 64) for i in range(1024)) + "])"
+    UNITS = "(con (array unit) [" + ", ".join(["()"] * 1024) + "])"
     INDICES = ", ".join(str(i * 389 % 1024) for i in range(1024))
 
-    def baseline(self):
+    def baseline(self, array=INTEGERS, rounds=82, others=()):
+        """Rounds of eight calls and of the others. 82 use 9.99 billion ExCPU: the strongest simple script."""
         body = "[f f [(builtin subtractInteger) n (con integer 1)]]"
-        for _ in range(8):
-            body = f"[(lam w {body}) {self.CALL}]"
+        for call in (self.CALL,) * 8 + tuple(others):
+            body = f"[(lam w {body}) {call}]"
         loop = (f"(lam f (lam n (force [(force (builtin ifThenElse)) [(builtin equalsInteger) n (con integer 0)] "
                 f"(delay (con unit ())) (delay {body})])))")
-        return (f"[(lam a (lam i [(lam f [f f (con integer 82)]) {loop}])) "
-                f"(con (array integer) [{self.INTEGERS}]) (con (list integer) [{self.INDICES}])]")
+        return (f"[(lam a (lam i [(lam f [f f (con integer {rounds})]) {loop}])) "
+                f"{array} (con (list integer) [{self.INDICES}])]")
 
     def est_cycles(self, term):
         flat = self.convert(term).read_bytes()
@@ -238,6 +247,18 @@ class RealCallgrind(Scripts):
         for kind in ("array", "list"):
             padded = self.est_cycles(f"[(lam d {self.baseline()}) (con ({kind} unit) [{units}])]")
             self.assertAlmostEqual(padded / baseline, 1, delta=0.005, msg=kind)
+
+    def test_writing_new_memory_is_not_a_way_to_score(self):
+        # Three of the rounds make way for sums of 13 kB integers: fewer instructions, no more time, and
+        # with write misses of the last level at 100 cycles, 3% more score.
+        script = self.baseline(self.UNITS, 79, ["[(builtin addInteger) z z]"] * 5)
+        script = f"[(lam z {script}) (con integer {'9' * 28_200})]"
+        path = self.convert(script)
+        judge.admit(path)
+        used = judge.evaluate(path)
+        judge.check_new_builtins(judge.tally(path, used), used[0])
+        self.assertLessEqual(path.stat().st_size, judge.MAX_BYTES)
+        self.assertLess(self.est_cycles(script) / self.est_cycles(self.baseline(self.UNITS)), 1.02)
 
     def test_two_runs_count_the_same(self):
         path = self.program(self.INDEX)

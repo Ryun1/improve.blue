@@ -224,7 +224,8 @@ class Admission(Fakes):
         for kw in (
             dict(code=0), dict(out="admitted", code=0), dict(out="admitted\n", code=1), dict(code=1),
             dict(out="refused: x\n", code=0), dict(out="refused: x\n", code=2), dict(err="refused: x\n", code=1),
-            dict(out="admitted\nadmitted\n"), dict(out="refused: x\n", then="kill -SEGV $$"),
+            dict(out="admitted\nadmitted\n"), dict(code=127),
+            dict(err="admit: /tmp/program.flat: openBinaryFile: does not exist\n", code=2),
         ):
             self.fake("admit", **kw)
             with self.assertRaises(Infra, msg=kw):
@@ -236,6 +237,15 @@ class Admission(Fakes):
             with self.assertRaisesRegex(Reject, "over 0.2 s") as refusal:
                 admit(self.flat)
         self.assertTrue(str(refusal.exception).endswith(PRIVATE))
+
+    def test_a_script_that_kills_admit_is_a_refusal(self):
+        # admit exits 2 for any exception, so there only GHC's message tells an overflow from a fault.
+        for kw in (dict(out="refused: x\n", then="kill -SEGV $$"), dict(code=251),
+                   dict(err="admit: stack overflow\n", code=2), dict(err="admit: heap overflow\n", code=2)):
+            self.fake("admit", **kw)
+            with self.assertRaisesRegex(Reject, "admit died") as refusal:
+                admit(self.flat)
+            self.assertTrue(str(refusal.exception).endswith(PRIVATE))
 
     def test_judge_binary_missing_is_infra(self):
         for run in (admit, evaluate, lambda f: tally(f, (1, 1))):
@@ -295,8 +305,10 @@ class Evaluation(Fakes):
                     "x\nAn error has occurred:\n"):
             for result in ("", "(con unit ())\n"):
                 self.fake("uplc", budget(5, 5, result=result), err, code=1)
-                with self.assertRaises(Infra, msg=err):
+                with self.assertRaises(Infra, msg=err) as fault:
                     evaluate(self.flat)
+                # It can be a fault in a builtin that the script found.
+                self.assertTrue(str(fault.exception).endswith(PRIVATE))
 
     def test_a_variable_that_is_not_bound(self):
         self.fake("uplc", err="uplc: FreeIndex 1", code=1)
