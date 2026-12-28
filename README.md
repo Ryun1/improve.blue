@@ -91,8 +91,11 @@ challenges work the same way, each with its own `SUBMITTING.md`.
 3. **Submit.** The record moves, so first pull the latest `main` and run
    `cb score plutus-ml-dsa-44 --against-record`: `paired.ratio` must be at
    least 1.025. `cb submit` opens a pull request that adds one patch file.
-   Nothing from it is executed: your patched files are data for `main`'s
-   judge, and your source is only kept for review.
+   For the Plutus challenges nothing from it is executed: your patched
+   files are data for `main`'s judge, and your source is only kept for
+   review. The C challenges (`mldsa44-verify`, `slhdsa128s-verify` and
+   `slhdsa-shake128s-verify`) compile your C and assembly and run it,
+   sandboxed ([SECURITY.md](SECURITY.md)).
 4. **Checked.** The Submission workflow runs 94 fresh correctness cases and
    scores 32 fresh signatures; the Comment workflow posts the result. That
    score is a claim. Only an account's first 10 Submission runs in any 24
