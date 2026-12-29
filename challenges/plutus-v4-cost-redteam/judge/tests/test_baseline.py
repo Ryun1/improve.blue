@@ -81,11 +81,16 @@ class Verified(Scripts):
         stderr = io.StringIO()
         with mock.patch.object(judge, "CANDIDATE", PROGRAM), contextlib.redirect_stderr(stderr):
             metrics = judge.score(self.dir)["metrics"]
-        exact = re.fullmatch(r"judge\.py: before rounding, est_cycles ([0-9]+), instructions ([0-9]+)\n", stderr.getvalue())
+        exact = re.fullmatch(
+            r"judge\.py: control: ([0-9]+) cycles, 0 garbage collections\n"
+            r"judge\.py: script: 0 garbage collections\n"
+            r"judge\.py: before rounding, est_cycles ([0-9]+), instructions ([0-9]+)\n", stderr.getvalue())
         self.assertTrue(exact, stderr.getvalue())
         # For the log: preflight fails if two runs fall on two sides of a rounding step.
-        print(f"baseline before rounding: est_cycles {exact[1]}, instructions {exact[2]}", file=sys.stderr)
-        for name, value in (("est_cycles", int(exact[1])), ("instructions", int(exact[2]))):
+        print(f"baseline: control {exact[1]} cycles, no garbage collections; before rounding, "
+              f"est_cycles {exact[2]}, instructions {exact[3]}", file=sys.stderr)
+        self.assertLess(int(exact[1]), judge.MAX_CONTROL_CYCLES / 3)
+        for name, value in (("est_cycles", int(exact[2])), ("instructions", int(exact[3]))):
             self.assertEqual(metrics[name] % 10_000, 0)
             self.assertLessEqual(abs(metrics[name] - value), 5_000)
 

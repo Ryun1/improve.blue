@@ -19,8 +19,9 @@ script, not a fault of the judge.
 
 score does the same, then counts what the script costs to run, in estimated cycles: Callgrind's
 count for the script less its count for a control, which decodes the script and does not run it.
-Decoding is not in a script's budget, so it must not be in its score. ExCPU spent on anything but
-the new builtins counts against it.
+Decoding is not in a script's budget, so it must not be in its score. A script whose control costs
+too much, or that has garbage collected in either run, is refused: what the control takes off would
+not be exact. ExCPU spent on anything but the new builtins counts against the score.
 
 setup.sh puts the two binaries in judge/bin. uplc has the cost model built in; judge/cost-model
 has copies of it and of the limits, to read. The tests check that they agree.
@@ -62,6 +63,8 @@ EVALUATE_SECONDS = 2
 TALLY_SECONDS = 30
 # admit only decodes: under 0.1 s for the slowest 16 kB found.
 ADMIT_SECONDS = 30
+# The same evaluation again, with more memory.
+COLLECTIONS_SECONDS = 30
 # Callgrind is 100 to 200 times slower than the evaluation, which has passed by then.
 CALLGRIND_SECONDS = 300
 MAX_OUTPUT = 1 << 20  # of each output, in bytes
@@ -372,10 +375,11 @@ CALLGRIND = (
     "--I1=32768,8,64", "--D1=32768,8,64", "--LL=33554432,16,64",
 )
 # GHC collects garbage each time it has allocated this much, and each time copies what the script
-# decoded. At the default, 4 MB, a constant that the script never uses then scores up to 23% more
-# for nothing. A script that spends the whole budget on the new builtins allocates about 32 MB, so
-# it is never collected. The price of that: garbage collection, which a node pays for, is not scored.
-SCORED_RTS = ("-A256m",)
+# decoded, which would then be in the score. No script of 16,384 bytes was found that allocates over
+# 430 MB (THREAT_MODEL.md), most of it to be decoded, so none should be collected; score reads GHC's
+# own count and refuses one that is. The price of that: garbage collection, which a node pays for,
+# is not scored.
+SCORED_RTS = ("-A1g",)
 
 
 def parse_callgrind(report: str) -> dict[str, int]:
@@ -414,6 +418,34 @@ def callgrind(flat: Path) -> dict[str, int]:
         raise Infra("Callgrind wrote no report") from exc
 
 
+def parse_collections(report: str) -> int:
+    """How many times GHC collected garbage before the program's end. It always does once at exit."""
+    counts = re.findall(r'^ [\[,]\("num_GCs", "([0-9]+)"\)$', report, re.M)
+    if len(counts) != 1 or int(counts[0]) < 1:
+        raise Infra("cannot read uplc's report of its garbage collections")
+    return int(counts[0]) - 1
+
+
+def collections(flat: Path) -> int:
+    """How many times garbage is collected before the end of the run that callgrind counts.
+
+    What uplc allocates does not change from run to run, and GHC's report has times in it, whose
+    printing would: so this is a run of its own, and Callgrind's counts stay the same.
+    """
+    out = flat.with_name("gc.out")
+    out.unlink(missing_ok=True)
+    rts = (*SCORED_RTS, f"-t{out.name}", "--machine-readable")
+    r = run(uplc(Path(flat.name), *IN_BUDGET, rts=rts), COLLECTIONS_SECONDS, flat.parent)
+    if r.timed_out or crashed(r):
+        raise died("uplc", r, "evaluated")
+    if r.code != 0:
+        raise Infra(f"uplc failed while its garbage collections were counted ({how_it_ended(r)}): {excerpt(r.err)}")
+    try:
+        return parse_collections(out.read_text(encoding="utf-8", errors="replace"))
+    except OSError as exc:
+        raise Infra("uplc wrote no report of its garbage collections") from exc
+
+
 CACHE_MISSES = ("I1mr", "D1mr", "D1mw", "ILmr", "DLmr", "DLmw")
 
 
@@ -441,6 +473,20 @@ def est_cycles(program: dict[str, int], decode: dict[str, int], ex_cpu: int, new
     """The score, from Callgrind's counts for the script and its control, and the script's ExCPU, all
     of it and the new builtins' part."""
     return cost(program) - cost(decode) - (ex_cpu - new_cpu) // OTHER_EX_CPU_PER_CYCLE
+
+
+# Decoding also decides where the script's data lies and what is still in the simulated cache, which
+# a subtraction cannot take off. The dearer the decoding, the more it matters: THREAT_MODEL.md has
+# the measurements behind this limit.
+MAX_CONTROL_CYCLES = 250_000_000
+
+
+def check_collections(count: int, doing: str) -> None:
+    if count:
+        raise Reject(
+            f"the evaluator runs out of new memory and collects garbage while it {doing} the script, "
+            f"which cannot be scored. {NOT_IN_PUBLIC}"
+        )
 
 
 # Callgrind's counts for one script can differ by a few instructions between two runs, and by some
@@ -486,12 +532,22 @@ def score(scratch: Path) -> dict:
     c = check(scratch)
     c.path.write_bytes(control(c.flat))
     try:
-        decode = callgrind(c.path)
+        decode, decode_collections = callgrind(c.path), collections(c.path)
     except Reject as exc:
         why = str(exc).removesuffix(f" {PRIVATE}")
         raise Infra(f"the control run, which only decodes the script, failed: {why}") from exc
+    decode_cycles = cost(decode)
+    print(f"judge.py: control: {decode_cycles} cycles, {decode_collections} garbage collections", file=sys.stderr)
+    if decode_cycles > MAX_CONTROL_CYCLES:
+        raise Reject(
+            f"decoding the script costs {decode_cycles} estimated cycles, over the limit of "
+            f"{MAX_CONTROL_CYCLES}: make the script cheaper to decode"
+        )
+    check_collections(decode_collections, "decodes")
     c.path.write_bytes(c.flat)
-    program = callgrind(c.path)
+    program, program_collections = callgrind(c.path), collections(c.path)
+    print(f"judge.py: script: {program_collections} garbage collections", file=sys.stderr)
+    check_collections(program_collections, "runs")
     exact_cycles = est_cycles(program, decode, c.ex_cpu, c.new_cpu)
     exact_instructions = program["Ir"] - decode["Ir"]
     print(f"judge.py: before rounding, est_cycles {exact_cycles}, instructions {exact_instructions}", file=sys.stderr)

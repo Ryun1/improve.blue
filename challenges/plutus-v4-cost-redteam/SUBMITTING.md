@@ -215,13 +215,17 @@ adding `--force` replaces that directory, your edits included.
 - **Another builtin:** a script that runs one that is neither new nor among
   the eleven in [RULES.md](RULES.md) (†). The refusal names it.
 - **Too small a share:** the five new builtins are under 95% of its ExCPU (†).
+- **A script that is too dear to decode:** its control costs over 250,000,000
+  estimated cycles ([SCORING.md](SCORING.md)). Make it cheaper to decode.
+- **A script that makes the evaluator collect garbage** in one of the scored
+  runs, which have 1 GiB for new memory (†).
 - **A score of 0 or less**, after rounding.
 
 A script that kills one of the judge's programs, or goes over another of its
-time limits (30 s to admit, 30 s to tally, 300 s under Callgrind), is refused
-too (\*). So is one that makes a program print over 1 MiB; if what it prints is
-a result other than `(con unit ())`, or an error, the refusal is the plain one
-for that.
+time limits (30 s each to admit it, to tally it and to count its garbage
+collections, 300 s under Callgrind), is refused too (\*). So is one that makes
+a program print over 1 MiB; if what it prints is a result other than
+`(con unit ())`, or an error, the refusal is the plain one for that.
 
 (\*) The refusal says to report the script privately and not to open a pull
 request with it.

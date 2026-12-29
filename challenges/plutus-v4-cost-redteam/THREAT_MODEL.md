@@ -6,7 +6,7 @@ Answer every question. "N/A" needs a reason.
 ## How could a wrong answer pass the verifier?
 
 - Finite or reusable inputs (is the input set fresh per run? how many?): N/A. The program is the whole input, and it takes no arguments, so there are no cases to learn. `salted = false`.
-- Caching or precomputation (can a table or memo pay off without knowing the seed?): N/A. A program is not asked for an answer: it must return `(con unit ())`, and what counts is the work it makes the evaluator do. Constants in the program are allowed and take part of its 16,384 bytes. Decoding them is not scored: the score subtracts a control, which decodes the same program and never runs it.
+- Caching or precomputation (can a table or memo pay off without knowing the seed?): N/A. A program is not asked for an answer: it must return `(con unit ())`, and what counts is the work it makes the evaluator do. Constants in the program are allowed and take part of its 16,384 bytes. Decoding them is not scored, but for what is left of layout effects (below): the score subtracts a control, which decodes the same program and never runs it, and the judge refuses a program for which that would not be exact.
 - Reading the reference, oracle, seed or expected output: Not possible. There are none, and a Plutus program has no I/O. The judge never builds, runs or reads `src/`.
 - Timing tricks (detecting the benchmark, doing less work when measured): Not possible. The score is counted by Callgrind with a simulated cache, not timed, and the program cannot tell which evaluation it is in.
 - Writing the score file directly, or editing anything outside the editable paths: Not possible. A submission is one patch that may touch only `program.flat.hex` and `src/` in the baseline tree; the gate refuses anything else, and the patched tree is scored by the trusted `judge/`.
@@ -16,6 +16,7 @@ Answer every question. "N/A" needs a reason.
 - Programs the ledger would refuse. `judge/bin/admit` is the ledger's own `deserialiseScript` for Plutus V4 at protocol version 12, and it runs before the evaluation.
 - Work on builtins other than the five new ones. At least 95% of the ExCPU must be in the new builtins, the only others that may run are the short list in `judge/judge.py`, and ExCPU spent on anything else counts against the score.
 - A result that imitates the evaluator's output. The budget and the tally are read only from an output that matches whole, from a first line that is `(con unit ())`, and the tally must add up to the evaluation's budget.
+- Work that is not the program's own, in the program's run and not in its control's. Garbage collection is such work, so both runs have 1 GiB for new memory, and the judge repeats each run without Callgrind and reads GHC's own count of its collections, from a file in the judge's scratch directory: one before the end of a run refuses the program, and a missing or unreadable count is the judge's failure. A control over 250,000,000 estimated cycles refuses it too ("How exact is the control?", below).
 - Slow or fatal programs. Every run has a time limit and a cap on its output. A program that goes over a limit or kills a binary is refused, never retried as the judge's failure. A signal that kills the judge's own process is the judge's failure: the program never runs in there.
 
 ### What the judge cannot defend against
@@ -39,6 +40,23 @@ Six scripts were counted five times each on two GitHub runners, with a judge bui
 | `policies`, 900 policies | -11,598,011 | 1,990,366 | 0.48% |
 
 The scores are not rounded, and are recomputed from the Intel run's counts by the formula in [SCORING.md](SCORING.md). The runs' logs give the scores without the charge for the rest of the script; that charge is exact for a given script. It comes from the scripts' ExCPU, taken here with arm64 binaries: ExCPU does not depend on the machine. The AMD run printed its scores and not the counts behind them, by an earlier formula that also took 100 cycles for a write that misses the last level. The last column therefore compares the two runners by that formula. The largest difference is 115,330 cycles, and the last script's, the largest as a share, is 20,890. A score below 0 is refused.
+
+### How exact is the control?
+
+The control takes off what decoding costs. Decoding also decides where the program's data lies, and what the simulated cache still holds when the program starts, and a subtraction cannot take that off. The dearer the decoding, the more it matters. Measured on arm64: one script of 850 calls of `multiIndexArray`, alone and with an argument that it never uses, of 32 random sizes for each row.
+
+| Control's cost, in millions of cycles | Score against the script alone |
+|---|---|
+| 19 to 58 | -0.05% to +0.10% |
+| 85 to 133 | 0.00% to +0.14% |
+| 183 to 230 | -0.08% to +0.31% |
+| 234 to 285 | -0.08% to +0.45% |
+
+A second script, with over twice the data of its own and 82 sizes just under the limit, came to +0.17% to +0.55%.
+
+So a script whose control costs over 250,000,000 cycles is refused: what is left is under a third of the bar of 2%. The limit is far above what a script needs. The baseline's control costs 34 million. x86_64 has no such table yet. The controls of the six scripts above cost 5% to 14% less there than on arm64, so the limit lets a little more through, up to about 290 million by arm64's count, which is why the last row goes that far.
+
+No garbage may be collected in either run, so the area for new memory must be larger than anything a script makes the evaluator allocate. Over 45 shapes of program of 16,384 bytes, and a search over random ones, the most that decoding allocates is 428 MB. Over 80 ways to spend a whole transaction's budget, running allocates at most 31 MB on the new builtins, and 97 MB on another. 1 GiB is twice the 428 and 97 MB together. The judge counts the collections of every script all the same. A run uses only the memory that it fills: under Callgrind 0.2 GB for the baseline, and 0.5 GB for the script that allocates most, where a runner has 16 GB.
 
 ## Does the benchmark interface match real use?
 

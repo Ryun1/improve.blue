@@ -51,12 +51,25 @@ judge wraps the script so that it is decoded in the same way and never run:
 
 It counts that run as it counts the script's, and subtracts it.
 
+Decoding also decides where the script's data lies and what the simulated
+cache still holds, which a subtraction cannot take off. The dearer the
+decoding, the more that matters. So **a script whose control costs over
+250,000,000 estimated cycles is refused**, and has to be made cheaper to
+decode. The baseline's control costs about 34,000,000
+([THREAT_MODEL.md](THREAT_MODEL.md) has the measurements).
+
 ## What is not counted
 
 - **Garbage collection is not counted.** The scored runs give the evaluator
-  enough memory (`+RTS -V0 -A256m`) that it has no need to collect any.
+  1 GiB for new memory (`+RTS -V0 -A1g`), over twice what any script found
+  makes it allocate. The judge does not take that for granted: it reads the
+  evaluator's own count, from a run of its own, and refuses a script if garbage was collected in its
+  run, or in its control's, before the end.
 - `est_cycles` is an estimate made to compare scripts with each other. It is
   not a node's time.
+- **The price of the work is not in the score.** `est_cycles` counts work, not
+  work against its price. A record says "measure this": comparing the script's
+  time with its price is the next step, and not part of the judge.
 
 ## The bar
 

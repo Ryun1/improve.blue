@@ -19,9 +19,9 @@ sys.path.insert(0, str(TESTS.parent))
 
 import judge
 import test_rules
-from judge import Infra, Reject, callgrind, control, cost, est_cycles, parse_callgrind
+from judge import Infra, Reject, callgrind, collections, control, cost, est_cycles, parse_callgrind, parse_collections
 from test_binaries import UNIT_SCRIPT
-from test_rules import PRIVATE, Fakes, RunScript, Scripts, needs_binaries
+from test_rules import NOT_IN_PUBLIC, PRIVATE, Fakes, RunScript, Scripts, needs_binaries
 
 setUpModule = test_rules.setUpModule
 
@@ -36,6 +36,11 @@ def out_file(counts):
     """What Callgrind writes for these counts."""
     values = " ".join(str(n) for n in counts.values())
     return f"# callgrind format\npositions: line\nevents: {NAMES}\nsummary: 1 2\n\nfn=(1) f\n0 3 1\n\ntotals: {values}\n"
+
+
+def gc_report(collections):
+    """The part that matters of what GHC writes for -t --machine-readable."""
+    return f' [("bytes allocated", "39194720")\n ,("num_GCs", "{collections}")\n ,("major_gcs", "1")\n ]\n'
 
 
 class Control(unittest.TestCase):
@@ -91,14 +96,29 @@ class CallgrindsReport(unittest.TestCase):
                 parse_callgrind(bad)
 
 
+class GarbageCollectionsReport(unittest.TestCase):
+    def test_the_collection_at_exit_does_not_count(self):
+        self.assertEqual(parse_collections(gc_report(1)), 0)
+        self.assertEqual(parse_collections(gc_report(3)), 2)
+
+    def test_one_that_cannot_be_read_is_infra(self):
+        good = gc_report(1)
+        for bad in ("", good.replace("num_GCs", "x"), good + good, gc_report(0), gc_report(""), gc_report("-1"), gc_report("1.0")):
+            with self.assertRaisesRegex(Infra, "garbage collections", msg=bad):
+                parse_collections(bad)
+
+
+# How the fakes tell the control from the script, in the directory of both.
+WHAT = "size=$(/usr/bin/wc -c <program.flat); what=program; [ $size -eq 5 ] || what=control\n"
+
+
 class FakeValgrind:
     """A valgrind that knows the control by its size, and copies a canned report for each."""
 
     def fake_valgrind(self, program, decode, then=""):
         self.fake("valgrind", then=(
             f"for a; do case $a in --callgrind-out-file=*) out=${{a#*=}} ;; esac; done\n"
-            f"size=$(/usr/bin/wc -c <program.flat); what=program; [ $size -eq 5 ] || what=control\n"
-            f"echo $what \"$@\" >>'{self.dir}/calls'\n{then}\n/bin/cat '{self.bin}/'$what.report >\"$out\""
+            f"{WHAT}echo $what \"$@\" >>'{self.dir}/calls'\n{then}\n/bin/cat '{self.bin}/'$what.report >\"$out\""
         ))
         (self.bin / "program.report").write_text(out_file(program))
         (self.bin / "control.report").write_text(out_file(decode))
@@ -125,7 +145,7 @@ class Callgrind(FakeValgrind, Fakes):
             "program --tool=callgrind --command-line-only=yes --vgdb=no --quiet --cache-sim=yes "
             "--I1=32768,8,64 --D1=32768,8,64 --LL=33554432,16,64 --callgrind-out-file=callgrind.out "
             f"{self.bin}/uplc evaluate --if flat -i program.flat --builtin-semantics-variant G "
-            "--restricting 10000000000:16500000 +RTS -V0 -A256m -RTS".split(),
+            "--restricting 10000000000:16500000 +RTS -V0 -A1g -RTS".split(),
         )
 
     def test_timeout_is_a_refusal(self):
@@ -150,11 +170,58 @@ class Callgrind(FakeValgrind, Fakes):
                 callgrind(self.flat)
 
 
+class Collections(Fakes):
+    """The evaluator's own count of its garbage collections, in a run as Callgrind counts it."""
+
+    def test_its_command(self):
+        # What it prints does not matter: a script chooses some of that.
+        self.fake("uplc", out=gc_report(7), err=gc_report(7),
+                  then=f"echo \"$@\" >'{self.dir}/calls'\n/bin/cat '{self.bin}/gc' >gc.out")
+        (self.bin / "gc").write_text(gc_report(3))
+        self.assertEqual(collections(self.flat), 2)
+        self.assertEqual(
+            (self.dir / "calls").read_text().split(),
+            "evaluate --if flat -i program.flat --builtin-semantics-variant G --restricting 10000000000:16500000 "
+            "+RTS -V0 -A1g -tgc.out --machine-readable -RTS".split(),
+        )
+
+    def test_a_missing_report_is_infra_and_an_old_one_is_not_read(self):
+        self.fake("uplc", out=gc_report(1))
+        (self.dir / "gc.out").write_text(gc_report(1))
+        with self.assertRaisesRegex(Infra, "no report of its garbage collections"):
+            collections(self.flat)
+
+    def test_an_unreadable_report_is_infra(self):
+        self.fake("uplc", then="echo >gc.out")
+        with self.assertRaisesRegex(Infra, "cannot read"):
+            collections(self.flat)
+
+    def test_a_script_that_kills_uplc_or_runs_on_is_a_refusal(self):
+        for kw in (dict(code=251), dict(then="kill -SEGV $$"), dict(then="exec /bin/sleep 20")):
+            self.fake("uplc", **kw)
+            with mock.patch.object(judge, "COLLECTIONS_SECONDS", 0.5):
+                with self.assertRaisesRegex(Reject, re.escape(PRIVATE)):
+                    collections(self.flat)
+
+    def test_another_failure_is_infra(self):
+        self.fake("uplc", err="no such option", code=1)
+        with self.assertRaisesRegex(Infra, "no such option"):
+            collections(self.flat)
+
+
 class BenchRun(FakeValgrind, RunScript):
     def setUp(self):
         super().setUp()
         self.fake_uplc({"Policies": (99_000_000, 5)})
+        uplc = self.bin / "uplc.sh"
+        uplc.write_text(f"case \" $* \" in *' --machine-readable '*) {WHAT}/bin/cat '{self.bin}/'$what.gc >gc.out; exit 0 ;; esac\n"
+                        + uplc.read_text())
+        self.fake_collections(program=1, decode=1)
         self.fake_valgrind(events(50_123_456, d1mw=2_010, dlmw=3), events(10_000_000, d1mw=10, dlmw=1))
+
+    def fake_collections(self, program, decode):
+        (self.bin / "program.gc").write_text(gc_report(program))
+        (self.bin / "control.gc").write_text(gc_report(decode))
 
     def score(self):
         return self.run_script("bench")
@@ -175,7 +242,12 @@ class BenchRun(FakeValgrind, RunScript):
     def test_metrics(self):
         code, verdict, err = self.score()
         self.assertEqual((code, list(verdict)), (0, ["metrics"]), verdict)
-        self.assertEqual(err, "judge.py: before rounding, est_cycles 40130944, instructions 40123456\n")
+        self.assertEqual(
+            err,
+            "judge.py: control: 10000100 cycles, 0 garbage collections\n"
+            "judge.py: script: 0 garbage collections\n"
+            "judge.py: before rounding, est_cycles 40130944, instructions 40123456\n",
+        )
         metrics = verdict["metrics"]
         self.assertEqual(metrics, {
             # 40,123,456 + 10 * 2,000 - 100,100 // 8, since 100,100 of the ExCPU is not policies'
@@ -208,6 +280,23 @@ class BenchRun(FakeValgrind, RunScript):
         self.fake_valgrind(events(9), events(1), then="[ $what = program ] || exit 1")
         self.assertNotIn("privately", self.assert_infra("control run.* failed"))
 
+    def test_a_garbage_collection_is_a_refusal(self):
+        for program, decode in ((1, 2), (2, 1)):
+            self.fake_collections(program, decode)
+            self.assertTrue(self.assert_refused("garbage").endswith(NOT_IN_PUBLIC))
+        self.assert_nothing_left()
+
+    def test_a_control_over_the_limit_is_a_refusal(self):
+        limit = judge.MAX_CONTROL_CYCLES
+        self.fake_valgrind(events(limit + 50_000_000), events(limit))
+        self.assertIn("metrics", self.score()[1])
+        (self.dir / "calls").unlink()
+        # Collected or not, it says what to do about it.
+        self.fake_valgrind(events(limit + 50_000_000), events(limit + 1))
+        self.fake_collections(program=2, decode=2)
+        self.assertNotIn("privately", self.assert_refused("cheaper to decode"))
+        self.assertEqual(len((self.dir / "calls").read_text().splitlines()), 1)
+
     def test_a_score_of_0_or_less_is_a_refusal(self):
         charge = 100_100 // 8
         for run, shown in ((charge + 5_000, 0), (charge, 0), (0, -10_000)):
@@ -215,6 +304,12 @@ class BenchRun(FakeValgrind, RunScript):
             self.assertNotIn("privately", self.assert_refused(rf"est_cycles is {shown} .*above 0"))
         self.fake_valgrind(events(5_000 + charge + 5_001), events(5_000))
         self.assertEqual(self.score()[1]["metrics"]["est_cycles"], 10_000)
+
+    def test_a_count_of_collections_that_cannot_be_read_is_infra(self):
+        for name in ("control.gc", "program.gc"):
+            self.fake_collections(program=1, decode=1)
+            (self.bin / name).write_text("")
+            self.assertNotIn("privately", self.assert_infra("garbage collections"))
 
     def test_infra(self):
         (self.bin / "uplc").unlink()
@@ -239,8 +334,9 @@ class RealCallgrind(Scripts):
     INTEGERS = "(con (array integer) [" + ", ".join(str(i % 64) for i in range(1024)) + "])"
     UNITS = "(con (array unit) [" + ", ".join(["()"] * 1024) + "])"
     INDICES = ", ".join(str(i * 389 % 1024) for i in range(1024))
+    SMALL = ", ".join(str(i * 37 % 64) for i in range(1024))
 
-    def loop(self, array=INTEGERS, rounds=82, others=()):
+    def loop(self, array=INTEGERS, rounds=82, others=(), indices=INDICES):
         """Rounds of eight calls and of the others. 82 use 9.99 billion ExCPU."""
         body = "[f f [(builtin subtractInteger) n (con integer 1)]]"
         for call in (self.CALL,) * 8 + tuple(others):
@@ -248,22 +344,25 @@ class RealCallgrind(Scripts):
         loop = (f"(lam f (lam n (force [(force (builtin ifThenElse)) [(builtin equalsInteger) n (con integer 0)] "
                 f"(delay (con unit ())) (delay {body})])))")
         return (f"[(lam a (lam i [(lam f [f f (con integer {rounds})]) {loop}])) "
-                f"{array} (con (list integer) [{self.INDICES}])]")
+                f"{array} (con (list integer) [{indices}])]")
 
     def net_cost(self, term):
-        """The script's cost less its control's."""
+        """The script's cost less its control's, which self.decode keeps."""
         flat = self.convert(term).read_bytes()
 
         def counted(name, program):
             directory = self.dir / name
             directory.mkdir()
             (directory / "program.flat").write_bytes(program)
+            self.assertEqual(collections(directory / "program.flat"), 0)
             return cost(callgrind(directory / "program.flat"))
 
         name = f"{len(list(self.dir.iterdir()))}"
         with ThreadPoolExecutor(2) as pool:
             decode = pool.submit(counted, name + "c", control(flat))
-            return pool.submit(counted, name + "p", flat).result() - decode.result()
+            program = pool.submit(counted, name + "p", flat).result()
+            self.decode = decode.result()
+        return program - self.decode
 
     def test_decoding_is_not_scored(self):
         alone = self.net_cost(self.loop())
@@ -272,6 +371,18 @@ class RealCallgrind(Scripts):
         for kind in ("array", "list"):
             padded = self.net_cost(f"[(lam d {self.loop()}) (con ({kind} unit) [{units}])]")
             self.assertAlmostEqual(padded / alone, 1, delta=0.005, msg=kind)
+
+    def test_lambdas_that_never_run_are_not_scored(self):
+        # Nested lambdas allocate the most, for their size, when they are decoded. No garbage may be
+        # collected for them, in the script's run or in its control's. The second script is over the limit
+        # on the control, so score refuses it, and how exact its control is does not matter much.
+        loop = self.loop(f"(con (array integer) [{self.SMALL}])", indices=self.SMALL)
+        alone = self.net_cost(loop)
+        for count, delta in ((4_000, 0.01), (27_900, 0.1)):
+            script = f"[(lam d {loop}) (delay {'(lam x ' * count}(error){')' * count})]"
+            self.assertAlmostEqual(self.net_cost(script) / alone, 1, delta=delta, msg=count)
+            self.assertLessEqual(self.flat.stat().st_size, judge.MAX_BYTES)
+        self.assertGreater(self.decode, judge.MAX_CONTROL_CYCLES)
 
     def test_writing_new_memory_is_not_a_way_to_score(self):
         # Three of the rounds make way for sums of 13 kB integers: fewer instructions, no more time, and

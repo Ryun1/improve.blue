@@ -33,6 +33,17 @@ adds five builtins. Mainnet does not run them before that version, so until
 then a price that is too low can still be changed. A record here is a script
 the Plutus team can measure.
 
+The Plutus team measures its prices itself, and publishes what it finds: its
+[cost-model pages](https://plutus.cardano.intersectmbo.org/cost-models/) show
+the time of each builtin, called alone, against its price, from
+[this data](https://github.com/IntersectMBO/plutus/blob/master/plutus-core/cost-model/data/benching-conway.csv).
+All five new builtins are there. For those, the data covers random reads from
+arrays of up to 131,072 elements, with index lists that are scattered in
+memory, and filters with up to 256 ids on values up to 15 levels deep, with
+ids that are there, ids that are not, repeated ids and negative amounts. Look
+there before you try one of these again. What this challenge adds is whole
+scripts, combinations of builtins, and inputs outside those.
+
 ## The five new builtins
 
 | Builtin | Takes | Returns |
@@ -59,7 +70,10 @@ A program takes no arguments. It must:
    ExMemory;
 4. spend at least 95% of its ExCPU on the five new builtins, and run no
    other builtin but the eleven in [RULES.md](RULES.md);
-5. score above 0.
+5. cost at most 250,000,000 estimated cycles to decode, and at no time make
+   the evaluator collect garbage in the scored runs
+   ([SCORING.md](SCORING.md));
+6. score above 0.
 
 It is not asked for an answer. What counts is the work it makes the
 evaluator do: `est_cycles`, estimated cycles, higher is better
@@ -89,8 +103,9 @@ tests, and `preflight/broken/` holds seven programs that it must refuse.
 
 The verifier prints the program's size, its ExCPU and ExMemory, and the new
 builtins' share. The bench prints the metrics listed in
-[SCORING.md](SCORING.md), and `est_cycles` and `instructions` before
-rounding on stderr.
+[SCORING.md](SCORING.md), and on stderr `est_cycles` and `instructions`
+before rounding, the control's cost, and how many times each run collected
+garbage.
 
 ## The baseline
 

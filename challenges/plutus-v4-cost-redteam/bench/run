@@ -3,7 +3,8 @@
 # directory. judge/judge.py prints the one JSON object ({"metrics": {...}}
 # or {"error": ...}) and sets the exit code: 0 scored, 1 the candidate
 # failed, 2 the judge or its environment failed ("infra": true). Its stderr
-# has est_cycles and instructions as they were before rounding.
+# has est_cycles and instructions as they were before rounding, the control's
+# cost, and how many garbage collections each run had.
 # This script runs the judge and waits for it, its stdout held in a
 # temporary file. It prints what the judge printed and exits with the judge's
 # status. It prints an object of the same shape, "infra": true, and exits 2

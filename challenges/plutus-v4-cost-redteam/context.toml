@@ -9,7 +9,8 @@ why_this_instance = "One transaction's budget: 16,384 bytes, 10,000,000,000 ExCP
 
 cautions = [
   "The score is in estimated cycles: instructions and the misses of a simulated cache, counted by Callgrind. It is made to compare scripts with each other and is not a node's time.",
-  "Decoding the script is not counted: it is not in a script's budget.",
+  "Decoding the script is not counted: it is not in a script's budget. A script that is very dear to decode is refused.",
+  "The score counts work, not work against its price. Comparing a record's time with its price is the next step, and not part of the judge.",
   "ExCPU spent on anything but the five new builtins counts against the score, because the challenge is about the new builtins.",
   "The evaluator is one commit of Plutus, not a released node. The builtins, their prices and the transaction limits can change before protocol version 12.",
   "A record is a script worth measuring, not a proof that a price is wrong.",
@@ -21,6 +22,8 @@ sources = [
   "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160",
   "https://cips.cardano.org/cip/CIP-0156",
   "https://cips.cardano.org/cip/CIP-0168",
+  "https://plutus.cardano.intersectmbo.org/cost-models/",
+  "https://github.com/IntersectMBO/plutus/blob/master/plutus-core/cost-model/data/benching-conway.csv",
   "https://valgrind.org/docs/manual/cl-manual.html",
 ]
 
@@ -63,6 +66,7 @@ links = [
   { label = "CIP-0156: multiIndexArray", url = "https://cips.cardano.org/cip/CIP-0156", note = "Reads many elements of an array in one call." },
   { label = "CIP-0168: policies, assetCount, keepPolicies and dropPolicies", url = "https://cips.cardano.org/cip/CIP-0168", note = "Four functions on values." },
   { label = "The evaluator and the cost model", url = "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160", note = "IntersectMBO/plutus at the commit that the judge is built from." },
+  { label = "The Plutus team's cost-model pages", url = "https://plutus.cardano.intersectmbo.org/cost-models/", note = "Each builtin timed alone against its price, all five new ones included. This challenge adds whole scripts, combinations and other inputs." },
 ]
 judge_note = "Yes, at one commit: the judge runs the Haskell evaluator of IntersectMBO/plutus with Plutus V4's cost model, and asks the ledger's own code whether it would admit the script. The cache that it counts misses in is simulated, so a score is not a node's time."
 
@@ -70,7 +74,7 @@ judge_note = "Yes, at one commit: the judge runs the Haskell evaluator of Inters
 formula = "est_cycles = cycles(script) - cycles(control) - ExCPU not on the new builtins / 8"
 explain = [
   "Cycles are estimated from Callgrind's counts: 1 for an instruction, 10 for a miss of a first-level cache, and 100 for a read that misses the last level too. The cache is simulated, so the machine's own does not matter.",
-  "The control is the same script, decoded and never run. Decoding is not in a script's budget, so it is not in its score.",
+  "The control is the same script, decoded and never run. Decoding is not in a script's budget, so it is not in its score. A script whose control costs over 250,000,000 cycles is refused.",
   "ExCPU spent on anything but the five new builtins counts against the score, because the challenge is about the new builtins. A script must score above 0.",
 ]
 

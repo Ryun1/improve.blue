@@ -58,7 +58,14 @@ The counts are Callgrind's, with a simulated cache of fixed size. The control
 is the same script, decoded and never run. `new_cpu` is the five new
 builtins' part of `ex_cpu`; ExCPU spent on anything else counts against the
 score, because the challenge is about the new builtins. The score is rounded
-to the nearest 10,000 and must be above 0. `SCORING.md` has the detail.
+to the nearest 10,000 and must be above 0. A script whose control costs over
+250,000,000 estimated cycles is refused: make it cheaper to decode.
+`SCORING.md` has the detail.
+
+The score counts work, not work against its price. The Plutus team's own
+measurements of each builtin alone, all five new ones included, are at
+https://plutus.cardano.intersectmbo.org/cost-models/: look there for what has
+been tried.
 
 The baseline is a simple script that keeps a whole transaction busy on one of
 the five builtins (`work/plutus-v4-cost-redteam/src/generate.py`).

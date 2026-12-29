@@ -29,7 +29,9 @@ an issue or a fork.
   for Plutus V4 at protocol version 12, before it runs anything.
 - **It must finish** with `(con unit ())` within one transaction's budget.
 - **Decoding is not scored.** The judge subtracts a run that decodes the same
-  script and never runs it.
+  script and never runs it. It refuses a script that is too dear to decode for
+  that to be exact, and one for which the evaluator collects garbage in either
+  run ([SCORING.md](SCORING.md)).
 - **The score is counted, not timed**, with a simulated cache of a fixed size,
   and a script cannot tell that it is being measured.
 - **A script cannot print a result of its own making.** The judge reads the
