@@ -3,7 +3,8 @@
 #
 #   scripts/join.sh <slug> [short-name]
 #
-# 1. Checks for git, the GitHub CLI (signed in) and a git identity; warns if rustup is missing.
+# 1. Checks for git, the GitHub CLI (signed in) and a git identity; warns if rustup is missing
+#    (not for a challenge with a Haskell toolchain of its own, a packages.txt).
 # 2. Names the branch <login>-<short-name>: the login is `gh api user`'s, lower-cased
 #    (CB_LOGIN overrides it); the short name defaults to try-<YYYYMMDD>. With no short name,
 #    if the current branch already starts with <login>-, join.sh stays on it.
@@ -58,7 +59,7 @@ gh auth status --hostname github.com >/dev/null 2>&1 || die "gh is not signed in
 if ! git config user.name >/dev/null 2>&1 || ! git config user.email >/dev/null 2>&1; then
   die "set your git identity: git config --global user.name 'Your Name' and git config --global user.email you@example.com"
 fi
-if ! command -v rustup >/dev/null 2>&1; then
+if ! command -v rustup >/dev/null 2>&1 && [ ! -f "challenges/$slug/packages.txt" ]; then
   warn "rustup is missing; cb score needs Rust to build the judge: https://rustup.rs"
 fi
 

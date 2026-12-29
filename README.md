@@ -17,6 +17,12 @@ credited.
 | [`aiken-lms`](challenges/aiken-lms/README.md) | closed 21 Dec 2026 | Verify an LMS signature (RFC 8554) in Plutus V3 for less. From 0.643 ₳ to 0.093 ₳ per check: [the results](https://improve.blue/aiken-lms/index.html). |
 | [`plutus-slh-dsa`](challenges/plutus-slh-dsa/README.md) | closed 21 Dec 2026 | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. From 7.65 ₳ to 0.326 ₳ per check, and it now fits one transaction: [the results](https://improve.blue/plutus-slh-dsa/index.html). |
 
+One challenge is not about signatures:
+
+| Challenge | State | The task |
+|---|---|---|
+| [`plutus-v4-value-builtins`](challenges/plutus-v4-value-builtins/README.md) | not open yet | **Haskell, the builtins of Plutus.** Make the Value and Array builtins of plutus-core need fewer instructions, by a patch to two Haskell files, with every answer unchanged. The judge runs on Linux x86_64 (Valgrind) and needs no Rust. Proposed by Cerkoryn, who wrote the scaffold its judge is built from, in [issue #173](https://github.com/Ryun1/improve.blue/issues/173). |
+
 A closed challenge takes no more submissions, but its work is there to pick
 up: its page shows the result and what is left to try, `cb work <slug> --from
 record` still copies out the final program, and [`outcomes/`](outcomes/) has
@@ -95,7 +101,8 @@ challenges work the same way, each with its own `SUBMITTING.md`.
    files are data for `main`'s judge, and your source is only kept for
    review. The C challenges (`mldsa44-verify`, `slhdsa128s-verify` and
    `slhdsa-shake128s-verify`) compile your C and assembly and run it,
-   sandboxed ([SECURITY.md](SECURITY.md)).
+   sandboxed ([SECURITY.md](SECURITY.md)). So will
+   `plutus-v4-value-builtins`, with your Haskell.
 4. **Checked.** The Submission workflow runs 94 fresh correctness cases and
    scores 32 fresh signatures; the Comment workflow posts the result. That
    score is a claim. Only an account's first 10 Submission runs in any 24

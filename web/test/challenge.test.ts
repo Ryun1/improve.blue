@@ -38,6 +38,17 @@ test("the page has the trimmed sections in order", () => {
   for (const gone of ['id="attempts"', 'id="lineage"', 'id="measured"']) assert.ok(!p.includes(gone), gone);
 });
 
+test("By hand: a challenge with a toolchain of its own needs Linux x86_64, no Rust, and runs setup.sh", () => {
+  const by = (slug: string): string => {
+    const p = render({ ...(lms as object), slug, page: `${slug}/index.html` } as Json);
+    return p.slice(p.indexOf("<summary>By hand</summary>"));
+  };
+  const v4 = by("plutus-v4-value-builtins");
+  assert.ok(v4.includes("You&#39;ll need Linux on x86_64, git, the GitHub CLI (signed in) and Valgrind, but no Rust. In a clone of your fork"), v4.slice(0, 400));
+  assert.ok(v4.includes("(cd challenges/plutus-v4-value-builtins &amp;&amp; ./setup.sh)\n"), v4.slice(0, 900));
+  assert.ok(by("lms").includes("You&#39;ll need git, the GitHub CLI (signed in) and Rust. In a clone of your fork"));
+});
+
 test("a closed challenge says so and has no prompt", () => {
   const p = render({ ...(lms as object), state: "closed" } as Json);
   assert.ok(p.includes("This challenge is closed to new submissions.") && p.includes("See the records"));

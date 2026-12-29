@@ -1,0 +1,21 @@
+plutus-v4-value-builtins
+Licensed under the Apache License, Version 2.0 (the repository's LICENSE),
+except as stated below.
+
+The challenge
+  Designed and first written by Cerkoryn: the scaffold at
+  https://github.com/Cerkoryn/plutus-v4-challenges, commit
+  555b1a5cdb96eb5635150ee4bcf367ee3a58917e, Apache-2.0.
+  Changed here: submissions are patches; setup.sh and build.sh keep the whole
+  toolchain in one directory, with pinned downloads and static C libraries;
+  judge/judge.py (its verifier/judge.py) has no source policy of its own and
+  no mock evaluator, and refuses a candidate that fails under Callgrind;
+  judge/tests/ is rewritten from its tests/. The broken variants are patches
+  with the same contents. harness/, packages.txt and cost-model/ are as they
+  were.
+
+baseline/, preflight/broken/ (as patches), cost-model/
+  From plutus, https://github.com/IntersectMBO/plutus, commit
+  3aa9fa516d6a741bd9cf4eb286120101e9780160: plutus-core/plutus-core/src and
+  plutus-core/cost-model/data, unchanged but for what each broken patch says.
+  Copyright 2024 Intersect MBO. Licensed under the Apache License, Version 2.0.

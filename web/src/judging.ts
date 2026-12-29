@@ -1,4 +1,4 @@
-// How an entry is judged, in cb's own fixed words (cb 0.6.3 pages/judging.rs).
+// How an entry is judged, in cb's own fixed words (cb 0.6.5 pages/judging.rs).
 import { get, arr, strOf, asU64, type Json } from "./json.ts";
 import { text, untrustedPlain, type Html } from "./html.ts";
 import { bytesText } from "./num.ts";
@@ -46,7 +46,7 @@ export function gateRules(c: Json): string[] {
     const n = asU64(get(c, k));
     return n === null ? "the cap" : bytesText(n);
   };
-  return [
+  const rules = [
     `The pull request adds exactly one file, \`challenges/${slug}/submissions/<id>.patch\`, and changes nothing else.`,
     "The challenge is open.",
     "The id is well-formed and starts with the pull request author's login and a hyphen.",
@@ -56,6 +56,9 @@ export function gateRules(c: Json): string[] {
     "Builds-on is `baseline` or a landed patch.",
     "The patched tree differs from every landed patch's tree, so a copy cannot land as a new entry.",
   ];
+  // After the rule on the patched tree. cb sets `haskell_policy` only where the policy applies.
+  if (get(c, "haskell_policy") === true) rules.splice(6, 0, "The patched tree passes the Haskell source policy.");
+  return rules;
 }
 
 /** The facts of the measurement, as [term, definition]. */

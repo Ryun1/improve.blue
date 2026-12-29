@@ -250,6 +250,15 @@ else
   fail "missing rustup" "rc=$RC: $(cat "$BASE/out7")"
 fi
 
+# A challenge with a Haskell toolchain of its own (packages.txt) needs no Rust: no warning.
+: >"$CLONE/challenges/aiken-lms/packages.txt"
+RC=0
+(cd "$CLONE" && CB_BIN="$BASE/cb-bin" PATH="$NORUST" "$NORUST/bash" scripts/join.sh aiken-lms z) >"$BASE/out7b" 2>&1 || RC=$?
+rm "$CLONE/challenges/aiken-lms/packages.txt"
+if [ "$RC" = 0 ] && ! grep -q 'rustup' "$BASE/out7b"; then ok "missing rustup, a Haskell challenge: no warning"; else
+  fail "missing rustup, a Haskell challenge" "rc=$RC: $(cat "$BASE/out7b")"
+fi
+
 # 8. Coming back. A new clone, joined as alice-old while the pin says 9.9.9; then upstream bumps
 # cb to 9.9.10 (served from $SRV2) and adds the challenge falcon.
 SRV2="$BASE/srv2"

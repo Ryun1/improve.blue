@@ -20,6 +20,12 @@ test("steps, rules and facts", () => {
   assert.ok(g[0]!.includes("`challenges/z/submissions/<id>.patch`"));
   assert.ok(g.some((r) => r.includes("at most 32 bytes")));
   assert.ok(g.some((r) => r.includes("at most 64 bytes")));
+  // The source policy is a rule of the challenges that have one, and only theirs.
+  assert.ok(!g.some((r) => r.includes("source policy")));
+  const h = gateRules({ ...(c as object), haskell_policy: true } as Json);
+  assert.ok(h[5]!.startsWith("The header names"));
+  assert.deepEqual(h.splice(6, 1), ["The patched tree passes the Haskell source policy."]);
+  assert.deepEqual(h, g);
   const f = words(facts(c));
   assert.ok(f.includes(`Pairing: ${PAIRING_FIXED}`));
   assert.ok(!f.includes("Pairing: p"));

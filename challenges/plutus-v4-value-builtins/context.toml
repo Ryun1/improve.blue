@@ -1,0 +1,166 @@
+# Why this challenge matters, shown on the public site. The site is
+# public: write to be published.
+
+one_line = "Make the Haskell behind Plutus's Value and Array builtins need fewer instructions, with every answer unchanged."
+
+stakes = "A Plutus script pays for every builtin it calls, and the Plutus maintainers set those prices from benchmarks of the Haskell that runs the builtin. The Value builtins handle what almost every contract handles: the ada and tokens in an input or an output. Faster code is what makes a lower price possible, for every script that calls it. A record here is code that could be proposed to plutus. It does not change a price by itself."
+
+why_this_instance = "Two files of plutus-core at one commit, PlutusCore/Value.hs and PlutusCore/Arrays.hs, compiled with GHC 9.6.7. They hold the Value type of CIP-0153 and five builtins that are new in Plutus V4: policies, assetCount, keepPolicies and dropPolicies (CIP-0168), and multiIndexArray (CIP-0156). The score counts instructions over a fixed mix of twelve builtins. It says nothing about other builtins, about the machine that runs scripts around them, or about how often scripts will call each one."
+
+cautions = [
+  "The score is not a price. What a builtin costs on chain comes from Plutus's own benchmarks and cost models, and changes only with a protocol update.",
+  "The mix of operations is the challenge's choice. A record can be faster on this mix and gain less in a script that uses one builtin only.",
+  "Instructions are counted, not time. A build that takes more than 8% more time than the reference is refused, but smaller losses are not seen.",
+  "Records are compared with the upstream code on 226 operations a run, not proved equal to it. Run plutus's own tests before proposing one upstream.",
+]
+
+sources = [
+  "https://github.com/Ryun1/improve.blue/issues/173",
+  "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160",
+  "https://cips.cardano.org/cip/CIP-0153",
+  "https://cips.cardano.org/cip/CIP-0156",
+  "https://cips.cardano.org/cip/CIP-0168",
+  "https://github.com/Cerkoryn/plutus-v4-challenges",
+]
+
+# Display fields for the site (docs/site.md, "Display fields in context.toml"). Published:
+# write to be read by anyone.
+
+name = "Plutus Value builtins in Haskell"
+title = "Faster Value and Array builtins for Plutus"
+headline = "Make the Haskell behind twelve Plutus builtins faster."
+params = "plutus-core · GHC 9.6.7 · Callgrind instructions"
+plain = [
+  "Smart contracts on Cardano call built-in functions to add up tokens, look one up, or compare two amounts. Those functions are written in Haskell, in the plutus repository.",
+  "Every call has a price, and the price follows from how fast the Haskell is. Several of these functions are new, and are not used on chain yet.",
+  "Your job: change two Haskell files so that the same work needs fewer instructions, and every answer stays the same. You need Linux on x86_64. The first setup builds a Haskell toolchain: about 14 minutes and several GB of disk.",
+]
+diagram = """
+  Plutus script
+       │  insertCoin, unionValue, policies, ...
+       ▼
+  plutus-core
+       │
+       ├── PlutusCore/Value.hs    ← you edit
+       └── PlutusCore/Arrays.hs   ← you edit
+       ▼
+  the same answer, in fewer instructions"""
+diagram_title = "value-builtins.txt"
+diagram_caption = "Where the two files sit: a script calls a builtin, and plutus-core runs this Haskell."
+rules = [
+  "Change only Value.hs and Arrays.hs. No new files.",
+  "Every answer, every refusal and every exported name and type stays as it is upstream.",
+  "A source policy limits imports, extensions, pragmas and names with \"unsafe\" in them. It is checked before anything is compiled.",
+  "Do not fit the code to the judge's workload, or move work to where it is not counted.",
+  "Beat the record by 1% in counted instructions, and be at most 8% slower than the reference in wall time.",
+  "Be honest about which AI model helped, or leave it out.",
+]
+links = [
+  { label = "Issue #173: the proposal", url = "https://github.com/Ryun1/improve.blue/issues/173", note = "By Cerkoryn, who designed this challenge and wrote the first version of its judge." },
+  { label = "The plutus repository", url = "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160/plutus-core", note = "plutus-core at the commit that the baseline and the reference are from." },
+  { label = "CIP-0153: the Value builtins", url = "https://cips.cardano.org/cip/CIP-0153", note = "Specifies the built-in Value type and its first functions." },
+  { label = "CIP-0168: more Value builtins", url = "https://cips.cardano.org/cip/CIP-0168", note = "Specifies policies, assetCount, keepPolicies and dropPolicies." },
+  { label = "CIP-0156: multiIndexArray", url = "https://cips.cardano.org/cip/CIP-0156", note = "Specifies the builtin that reads several places of an array at once." },
+]
+judge_note = "The judge checks the source policy, compiles plutus-core and its own harness with the patched files, with no network, and runs that program beside one built from the unchanged upstream code. Both get the same operations, drawn from a seed that is chosen after the build."
+
+[scoring]
+formula = "speedup = reference instructions ÷ your instructions, for the same 179 operations"
+explain = [
+  "Valgrind's Callgrind counts the instructions of both programs on the same 179 operations, drawn from a fresh seed. They form chains, as in a script: unValueData makes the first Values, and every other one is the result of an operation before it.",
+  "All that the code does for them is counted, and no operation is asked twice on the same contents, in one repetition or in another. Work that is moved from one function to another is still paid for.",
+  "Allocating memory is counted, garbage collection is not: whether a collection falls into the count is chance, and one is worth more than the bar. The counted runs have enough memory to need none.",
+  "Before that, both programs run 226 operations, those 179 and 47 that test limits and malformed input. They do so three times, with inputs made in three ways, and the 179 another 19 times with other names and amounts, as they are counted. Every answer must match.",
+  "Both are then timed without Callgrind, in mirrored blocks. The time is not ranked, but a build that is more than 8% slower than the reference is refused.",
+  "Two builds of the same code scored 1.000000 on each of 41 seeds on a laptop; the numbers of the official runner are still to come. The bar for a record is 1%.",
+]
+
+[[checks]]
+group = "Change a Value"
+cases = 90
+catches = "wrong answers of insertCoin, unionValue, scaleValue, keepPolicies and dropPolicies, on 1 to 256 policies"
+
+[[checks]]
+group = "Read a Value"
+cases = 48
+catches = "wrong answers of lookupCoin, valueContains, policies and assetCount, and wrong bookkeeping"
+
+[[checks]]
+group = "Convert a Value to and from Data"
+cases = 25
+catches = "wrong answers of valueData and unValueData on well-formed input"
+
+[[checks]]
+group = "Read an array"
+cases = 16
+catches = "wrong answers of multiIndexArray, for 4 to 512 indices"
+
+[[checks]]
+group = "Malformed Data"
+cases = 11
+catches = "keys out of order or repeated, empty policies, zero or oversized amounts, long keys, the wrong kind of Data"
+
+[[checks]]
+group = "Amounts and keys at their limits"
+cases = 13
+catches = "amounts outside signed 128 bits, keys over 32 bytes, negative amounts in valueContains"
+
+[[checks]]
+group = "Array indices at their limits"
+cases = 7
+catches = "negative, past the end, beyond 64 bits; lists of 0, 1,024 and 1,025 indices"
+
+[[checks]]
+group = "Filters, chains and sizes at their limits"
+cases = 16
+catches = "empty filters, 256 and 257 policies, the count of negative amounts after a filter, 40,000 and 40,001 entries"
+
+# What the score step measures, named for the site. speedup is the score.
+[[metrics]]
+key = "speedup"
+label = "Speedup vs the reference"
+unit = "×"
+better = "higher"
+note = "Callgrind instructions of the upstream code over yours, for the same operations."
+
+[[metrics]]
+key = "instructions"
+label = "Your instructions"
+unit = "instructions"
+better = "lower"
+note = "For 20 repetitions of the 179 operations."
+
+[[metrics]]
+key = "reference_instructions"
+label = "Reference, instructions"
+unit = "instructions"
+better = "lower"
+note = "The upstream code in the same run."
+
+[[metrics]]
+key = "allocated"
+label = "Your allocation"
+unit = "bytes"
+better = "lower"
+note = "Memory allocated by the counted operations. Shown, never ranked."
+
+[[metrics]]
+key = "reference_allocated"
+label = "Reference, allocation"
+unit = "bytes"
+better = "lower"
+note = "The upstream code in the same run."
+
+[[metrics]]
+key = "wall_speedup"
+label = "Wall-time speedup"
+unit = "×"
+better = "higher"
+note = "The guard, never ranked: under 0.92 rejects."
+
+[[metrics]]
+key = "wall_cross_block"
+label = "Timing spread between blocks"
+unit = ""
+better = "lower"
+note = "Above 0.08 the timing is unstable and is measured again."

@@ -74,7 +74,7 @@ function card(c: Json, cfg: SiteConfig): Html {
     body.push(el("pre", [["class", "code"], ["id", id], ["tabindex", "0"]], text(p)));
     body.push(copyButton(id, "Copy prompt"));
     body.push(
-      el("p", [["class", "note"]], text("Your agent will need git, the GitHub CLI (signed in) and Rust. It works on macOS, Linux, or Windows through WSL.")),
+      el("p", [["class", "note"]], text(`Your agent will need ${prompt.needs(slug)}${prompt.platforms(slug)}`)),
     );
     body.push(el("p", [], a(page, text("The challenge page →"))));
   } else {

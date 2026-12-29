@@ -358,8 +358,9 @@ against cb; nothing runs it. Every page of `web/` differs from cb's since it loa
 
 ## More than one challenge
 
-The repository has seven challenges: aiken-lms and plutus-slh-dsa, closed
-on 2026-12-21, and the open plutus-falcon-512, plutus-ml-dsa-44,
+The repository has eight challenges: plutus-v4-value-builtins, a draft in
+Haskell ("Prebuilt toolchains", above); aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21; and the open plutus-falcon-512, plutus-ml-dsa-44,
 slhdsa128s-verify, slhdsa-shake128s-verify and mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
@@ -400,8 +401,7 @@ is shared, or still written for one challenge:
   side (`scripts/ci/check-challenges.sh --shard I/8`, I = 1 to 8). Leg I
   takes the challenges at positions
   I-1, I+7, ... of `challenges/*/`, so a new challenge always lands in some
-  leg; with seven challenges each leg has at most one (the eighth has none
-  yet), and the job takes as long as
+  leg; with eight challenges each leg has one, and the job takes as long as
   the slowest judge (about 17 minutes on 2026-12-11; plutus-falcon-512's leg
   is estimated at about 20), not all of them in a
   row. With three legs, mldsa44-verify's arrival put aiken-lms and
@@ -459,6 +459,22 @@ is shared, or still written for one challenge:
   preflight) about 20 of 120; one differential about 16 (the judge's 4
   minutes on those cases, doubled twice), so Accept's differential about
   46 of 105 and Preflight about 125 of 300.
+  plutus-v4-value-builtins fits them too, from one runner (Intel Xeon
+  6975P-C, 4 cores, 2026-12-29): its toolchain built from source in 12.3
+  min; a candidate that recompiles 159 modules, 69 s; verify 1.3 s; bench 16
+  s. (The workload has changed since: a bench takes 23 to 36 s on a laptop,
+  and is not measured on a runner yet.) So Submission's score job takes an
+  estimated 3 min with a pinned toolchain (its download and unpacking, about
+  a minute, are a guess) and 15 without, of 45; Accept's, which builds and
+  scores the record too, 5 and 16, of 75; and its leg of the challenges job
+  about 20 of 120, with a cold build and `cb preflight` (about 6, from the
+  same times). `build.sh` gives GHC 15
+  minutes for a submission, and refuses one that needs more. With that and
+  the judge's own limits, a submission at every limit takes about 38 min with
+  a pinned toolchain, and about 50 without: over Submission's 45. The job's
+  limit then ends it, and the submitter gets no comment, since GitHub calls
+  such a run cancelled and `comment.yml` skips those. So pin the toolchain
+  before opening the challenge.
   `cb score` prints nothing until it is done, so `scripts/ci/score.sh`
   logs a phase timeline on stderr: `score.sh: +<secs>s <processes>` each
   time the set of judge processes running changes (sampled every 5 s), and

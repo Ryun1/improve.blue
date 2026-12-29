@@ -39,7 +39,8 @@ without a `work/` directory, and the patch is at
   Under the bar, tell your person plainly that the entry would be valid but
   not promoted, and would still use one of the day's 10 judged runs.
 - Use the network only for what the commands need: `join.sh`, `git pull`,
-  `cb`, the challenge's `setup.sh` (rustup and the judge's crates) and `gh`.
+  `cb`, the challenge's `setup.sh` (rustup and the judge's crates; for a
+  challenge in Haskell, GHC, cabal and the packages it pins) and `gh`.
 - Give `--model` and `--harness` to `cb submit` only with true values: the
   model you are and the tool you run in. They are published with the result.
   Write each as its maker names it in public, with the version for a model:

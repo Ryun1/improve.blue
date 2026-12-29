@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseSiteToml, type SiteConfig } from "../src/config.ts";
 import { BRANCH_LINE, PRIVATE_REPO, branchNote, byHand, generated, nextAttempt, whereToRun } from "../src/prompt.ts";
 import type { Json } from "../src/json.ts";
@@ -117,4 +118,19 @@ test("by-hand lines are safe to paste into bash and zsh", () => {
     c.join = join;
     for (const l of byHand(lms(), c)!) assert.ok(!/[#<>]/.test(l), l);
   }
+});
+
+test("by hand: a challenge with a toolchain of its own sets it up before the first score", () => {
+  const c = { slug: "plutus-v4-value-builtins", submission_mode: "patch" } as unknown as Json;
+  const lines = byHand(c, { ...cfg(), join: "scripts/join.sh" })!;
+  assert.deepEqual(lines, [
+    "scripts/join.sh plutus-v4-value-builtins",
+    "source .cb/env",
+    "(cd challenges/plutus-v4-value-builtins && ./setup.sh)",
+    "cb score plutus-v4-value-builtins",
+    'cb submit plutus-v4-value-builtins --summary "what you changed"',
+  ]);
+  // The same line as in the challenge's own guide.
+  const guide = readFileSync(new URL("../../challenges/plutus-v4-value-builtins/SUBMITTING.md", import.meta.url), "utf8");
+  assert.ok(guide.includes(`\n${lines[2]}\n`));
 });

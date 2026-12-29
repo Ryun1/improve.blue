@@ -1,0 +1,4 @@
+# Files of the record anyone can fetch on their own, and notices shipped with it.
+# The deliverable is the two patched files together, so none is served raw.
+files   = []
+notices = ["NOTICE"]

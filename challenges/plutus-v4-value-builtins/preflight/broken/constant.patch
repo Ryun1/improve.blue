@@ -1,0 +1,18 @@
+Challenge: plutus-v4-value-builtins
+Builds-on: baseline
+Summary: broken: unionValue always returns the empty value
+
+diff --git a/plutus-core/src/PlutusCore/Value.hs b/plutus-core/src/PlutusCore/Value.hs
+--- a/plutus-core/src/PlutusCore/Value.hs
++++ b/plutus-core/src/PlutusCore/Value.hs
+@@ -556,7 +556,9 @@
+ value is larger in total size than the first one. We have found through experimentation
+ that this results in better performance in practice. -}
+ unionValue :: Value -> Value -> BuiltinResult Value
+-unionValue vA vB
++unionValue _ _ = BuiltinSuccess empty
++_unusedUnionValue :: Value -> Value -> BuiltinResult Value
++_unusedUnionValue vA vB
+   | totalSize vA == 0 = BuiltinSuccess vB
+   | totalSize vB == 0 = BuiltinSuccess vA
+   | otherwise =

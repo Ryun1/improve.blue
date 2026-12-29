@@ -1,0 +1,21 @@
+Challenge: plutus-v4-value-builtins
+Builds-on: baseline
+Summary: broken: insertCoin skips the negative counts when it adds a negative quantity
+
+diff --git a/plutus-core/src/PlutusCore/Value.hs b/plutus-core/src/PlutusCore/Value.hs
+--- a/plutus-core/src/PlutusCore/Value.hs
++++ b/plutus-core/src/PlutusCore/Value.hs
+@@ -404,10 +404,11 @@
+             (sizes', total', neg', negs') = case res of
+               Left oldSize
+                 | qty < zeroQuantity ->
++                    -- BROKEN: skips negative bookkeeping cache updates
+                     ( updateSizes oldSize (oldSize + 1) sizes
+                     , total + 1
+-                    , neg + 1
+-                    , bumpNegative currency negs
++                    , neg
++                    , negs
+                     )
+                 | otherwise ->
+                     (updateSizes oldSize (oldSize + 1) sizes, total + 1, neg, negs)

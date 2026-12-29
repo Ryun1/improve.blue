@@ -611,7 +611,7 @@ function patchEnter(c: Json, cfg: SiteConfig, agentPrompt: string, lines: string
   const id = `prompt-${slug}`;
   body.push(el("pre", [["class", "code"], ["id", id], ["tabindex", "0"]], text(agentPrompt)), copyButton(id, "Copy prompt"));
 
-  const lead = `You'll need git, the GitHub CLI (signed in) and Rust. ${prompt.whereToRun(cfg, "page")}`;
+  const lead = `You'll need ${prompt.needs(slug)} ${prompt.whereToRun(cfg, "page")}`;
   const hid = `byhand-${slug}`;
   const hand = concat([
     el("summary", [], text("By hand")),
