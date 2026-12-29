@@ -26,13 +26,16 @@ need ID "$RE_ID"
 rt=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
 rt=${rt%/}
 
-# A challenge without judge/differential/ (the C verify kit's) has no Haskell evaluator to
-# compare with: its verify already runs a frozen reference and an independent oracle on every
-# case. Say so; accept-record.sh accepts this only for such a challenge.
+# A challenge without judge/differential/ has no Haskell evaluator to compare with: the C verify
+# kit's verify already runs a frozen reference and an independent oracle on every case, and a
+# judge built from Haskell (judge/haskell/) has no other evaluator. Say so; accept-record.sh
+# accepts this only for such a challenge.
 if [ ! -d "challenges/$SLUG/judge/differential" ]; then
   note "$SLUG has no judge/differential/: no Haskell differential applies"
-  jq -n --arg slug "$SLUG" \
-    '{ran: false, ok: null, not_applicable: true, detail: ("no Haskell differential: " + $slug + " is not a UPLC challenge (no judge/differential/)")}' \
+  why="$SLUG is not a UPLC challenge"
+  [ ! -d "challenges/$SLUG/judge/haskell" ] || why="$SLUG's own judge is built from Haskell"
+  jq -n --arg why "$why" \
+    '{ran: false, ok: null, not_applicable: true, detail: ("no Haskell differential: " + $why + " (no judge/differential/)")}' \
     >differential.json
   exit 0
 fi

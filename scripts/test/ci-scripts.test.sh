@@ -2814,6 +2814,19 @@ test_accept_differential_without_a_result_fails() {
   expect "no differential.json" test ! -e differential.json
 }
 
+# A challenge without judge/differential/: a C kit's, or one whose own judge is Haskell.
+test_accept_differential_says_why_none_applies() {
+  fake_dir
+  mkdir -p challenges/toy/judge
+  SLUG=toy ID=alice-x "$CI/accept-differential.sh" >log 2>&1
+  expect "a C kit" test "$(jq -r '"\(.not_applicable) \(.detail)"' differential.json)" = \
+    'true no Haskell differential: toy is not a UPLC challenge (no judge/differential/)'
+  mkdir challenges/toy/judge/haskell
+  SLUG=toy ID=alice-x "$CI/accept-differential.sh" >log 2>&1
+  expect "a Haskell judge" test "$(jq -r '"\(.not_applicable) \(.detail)"' differential.json)" = \
+    "true no Haskell differential: toy's own judge is built from Haskell (no judge/differential/)"
+}
+
 # ---------------------------------------------------------------- hostile.sh (the driver's helpers)
 
 # hostile_env: a bare origin (t/origin.git) with one commit on main, what open_hostile needs
@@ -2987,6 +3000,35 @@ test_preflight_crosscheck_fails_with_two_refs() {
   expect "nothing ran" ran_none
   expect "crosscheck is in the failed list" \
     test -n "$(grep '^::error::preflight toy: failed:' log | grep -F ' crosscheck' || true)"
+}
+
+# Two kinds of check-koios.sh: one compares every parameter with a pin, one only the version.
+test_preflight_names_what_koios_found() {
+  local json
+  fake_dir
+  preflight_repo
+  mkdir repo/challenges/toy/judge/cost-model
+  for json in '{"ok": false, "protocol_major": 12, "prices_match": true}' '{"ok": false, "protocol_major": 12}'; do
+    printf "#!/bin/sh\necho '%s'\nexit 1\n" "$json" >repo/challenges/toy/judge/cost-model/check-koios.sh
+    chmod 755 repo/challenges/toy/judge/cost-model/check-koios.sh
+    run_preflight
+    grep '^| koios ' repo/preflight-out/summary.md >>koios
+  done
+  expect "a pin" has <(sed -n 1p koios) '| 1 | failed: mainnet differs from the pin |$'
+  expect "a version" has <(sed -n 2p koios) '| 1 | failed: mainnet is at protocol version 12 |$'
+}
+
+test_preflight_says_why_no_differential_runs() {
+  fake_dir
+  preflight_repo
+  run_preflight
+  expect "a C kit" grep -Fxq '| run-ci | `-` | - | skipped: no judge/differential/ (not a UPLC challenge) |' \
+    repo/preflight-out/summary.md
+  mkdir repo/challenges/toy/judge/haskell
+  run_preflight
+  expect "a Haskell judge" grep -Fxq \
+    '| run-ci | `-` | - | skipped: no judge/differential/ (the judge itself is built from Haskell) |' \
+    repo/preflight-out/summary.md
 }
 
 # ---------------------------------------------------------------- rehearse.sh setup

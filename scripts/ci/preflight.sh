@@ -115,6 +115,11 @@ s_koios() {
   local rc=0
   "$j/cost-model/check-koios.sh" >"$OUT/koios.json" || rc=$?
   cat "$OUT/koios.json"
+  # A check-koios.sh that compares only the version prints nothing else: there is no pin to name.
+  if [ "$rc" = 1 ]; then
+    jq -r 'select(keys == ["ok", "protocol_major"])
+      | "failed: mainnet is at protocol version \(.protocol_major)"' "$OUT/koios.json" >"$tmpd/outcome" || true
+  fi
   return "$rc"
 }
 
@@ -176,16 +181,19 @@ step() {
 
 step cb-preflight "cb preflight $SLUG" s_cb_preflight
 step setup "challenges/$SLUG/setup.sh" s_setup
-# The Haskell differential exists only for UPLC challenges (judge/differential/); a C verify
-# kit challenge's verify runs its own reference and oracle on every case.
+# The Haskell differential (judge/differential/) compares a Rust evaluator with the Haskell one.
+# A C verify kit challenge's verify runs its own reference and oracle on every case, and a judge
+# built from Haskell (judge/haskell/) has no second evaluator to compare with.
 if [ -d "$j/differential" ]; then
   step fetch-uplc "fetch-uplc.sh" s_fetch_uplc
   step run-ci "run-ci.sh" s_run_ci
   step diff-seed-1 "differential.sh, seed 1" s_diff_seed_1
   step diff-fresh "differential.sh, seed $seed" s_diff_fresh
 else
+  why='not a UPLC challenge'
+  [ ! -d "$j/haskell" ] || why='the judge itself is built from Haskell'
   for s in fetch-uplc run-ci diff-seed-1 diff-fresh; do
-    row "$s" - - 'skipped: no judge/differential/ (not a UPLC challenge)'
+    row "$s" - - "skipped: no judge/differential/ ($why)"
   done
 fi
 case $nref in
