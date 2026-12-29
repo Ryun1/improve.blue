@@ -24,7 +24,7 @@ One is about the prices of new Plutus builtins, not about signatures:
 
 | Challenge | State | The task |
 |---|---|---|
-| [`plutus-v4-cost-redteam`](challenges/plutus-v4-cost-redteam/PROMPT.md) | not open yet | **Plutus V4 / UPLC.** Find scripts that make the five builtins new in Plutus V4 do the most work inside one transaction's budget, while their prices can still change. Programs are raw UPLC, scored in estimated cycles; at least 95% of a script's ExCPU must be spent on the new builtins. A pull request is public at once, so read the [rules](challenges/plutus-v4-cost-redteam/RULES.md) first: some scripts must be reported privately instead. The judge runs on Linux x86_64 with Valgrind. Proposed by Cerkoryn, who wrote its scaffold, in [issue #174](https://github.com/Ryun1/improve.blue/issues/174). |
+| [`plutus-v4-cost-redteam`](challenges/plutus-v4-cost-redteam/PROMPT.md) | **open** | **Plutus V4 / UPLC.** Find scripts that make the five builtins new in Plutus V4 do the most work inside one transaction's budget, while their prices can still change. Programs are raw UPLC, scored in estimated cycles; at least 95% of a script's ExCPU must be spent on the new builtins. A pull request is public at once, so read the [rules](challenges/plutus-v4-cost-redteam/RULES.md) first: some scripts must be reported privately instead. The judge runs on Linux x86_64 with Valgrind. Proposed by Cerkoryn, who wrote its scaffold, in [issue #174](https://github.com/Ryun1/improve.blue/issues/174). |
 
 A closed challenge takes no more submissions, but its work is there to pick
 up: its page shows the result and what is left to try, `cb work <slug> --from

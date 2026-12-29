@@ -319,12 +319,10 @@ file is not read until it closes again.
 
 Its entries are scripts made to be slow, so it has rules of its own.
 
-**Opening it.** Pin its prebuilt judge first ("Prebuilt judges", above). Built
+**Never open without a pinned judge** ("Prebuilt judges", above). Built
 from source, the judge takes about 21 minutes on a GitHub runner. That fits
 in Submission's 45-minute score job and in Accept's 75, but every entry would
-wait for it in each of its three scoring runs. In the pull request that opens
-it, change "not open yet" in the root README's table, the status line in its
-own README, and "More than one challenge" below.
+wait for it in each of its three scoring runs.
 
 **After a change to its judge.** Only `judge/build.sh` and `judge/haskell/`
 are in the judge's source key. A change to either leaves the pin behind, so set
@@ -400,9 +398,8 @@ against cb; nothing runs it. Every page of `web/` differs from cb's since it loa
 
 ## More than one challenge
 
-The repository has eight challenges: plutus-v4-cost-redteam, a draft, not
-yet open; aiken-lms and plutus-slh-dsa, closed
-on 2026-12-21; and the open plutus-falcon-512, plutus-ml-dsa-44,
+The repository has eight challenges: aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21; and the open plutus-v4-cost-redteam, plutus-falcon-512, plutus-ml-dsa-44,
 slhdsa128s-verify, slhdsa-shake128s-verify and mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
