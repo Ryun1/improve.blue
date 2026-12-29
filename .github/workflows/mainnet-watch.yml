@@ -1,0 +1,18 @@
+# Fails when plutus-v4-cost-redteam must close: mainnet is about to run its builtins, or does.
+# GitHub mails a failed scheduled run to whoever last changed the schedule. Reads main, writes nothing.
+name: Mainnet
+on:
+  schedule:
+    - cron: "11 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci/mainnet-watch.sh

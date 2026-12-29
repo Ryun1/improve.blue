@@ -80,4 +80,4 @@ Promoted automatically, with no human review: a patch that verifies and beats th
 
 ## When the challenge must close
 
-The new builtins do not run on mainnet before protocol version 12, and the challenge must be closed before mainnet gets there. Nothing closes it by itself: the maintainer does. `judge/cost-model/check-koios.sh` fails once mainnet reports version 12, but only the Preflight workflow runs it, when the maintainer dispatches it, and by then it is late: the maintainer has to watch for the hard fork proposal ([MAINTAINING.md](../../MAINTAINING.md)).
+The new builtins do not run on mainnet before protocol version 12, and the challenge must be closed before mainnet gets there. Nothing closes it by itself: the maintainer does. A daily workflow, Mainnet, fails once a hard fork to version 12 or later is ratified, which is up to five days before it is enacted, or once mainnet reports that version ([MAINTAINING.md](../../MAINTAINING.md)). It reads one public service, Koios, and a day on which that cannot be read fails too.

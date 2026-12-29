@@ -336,10 +336,15 @@ first: `cb pending plutus-v4-cost-redteam` prints no `pending` ids. A change to
 
 **Closing it.** Close it before a hard fork to protocol version 12 is
 enacted on mainnet: from then on mainnet runs the new builtins, and an entry
-would be public while nodes can be given it. Nothing closes it by itself.
-`judge/cost-model/check-koios.sh` fails once mainnet reports version 12, but
-only the Preflight workflow runs it, when you dispatch it, and by then it is
-late: watch for the hard fork proposal. It has no demo in `outcomes/`, so it
+would be public while nodes can be given it. Nothing closes it by itself, but
+the Mainnet workflow (`scripts/ci/mainnet-watch.sh`, every day at 06:11
+UTC) fails once a hard fork to version 12 or later is ratified, or mainnet is
+there; a failed scheduled run is mailed to whoever last changed its schedule.
+A ratified hard fork is enacted at the end of its epoch, so you have five days
+at most: close the challenge that day. One that is only proposed is a warning
+in the run's log, which nobody is mailed. A run that says "cannot tell" could
+not read Koios: dispatch it again. GitHub stops schedules in a repository
+without a commit for 60 days. It has no demo in `outcomes/`, so it
 gets no `closing.toml` ("Closing a challenge", above), and its page is the
 plain closed one.
 
