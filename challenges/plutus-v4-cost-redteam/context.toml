@@ -1,0 +1,118 @@
+# Why this challenge matters, shown on the public site. The site is
+# public: write to be published.
+
+one_line = "Find Plutus V4 scripts that make the five new builtins do the most work inside one transaction's budget, while their prices can still change."
+
+stakes = "Every Plutus builtin has a price that should cover the work a node does for it. Protocol version 12 adds five builtins (CIP-0156 and CIP-0168), and once they run on mainnet a price that is too low is much harder to put right. Until then it can still be changed. A record here is a script that the Plutus team can measure."
+
+why_this_instance = "One transaction's budget: 16,384 bytes, 10,000,000,000 ExCPU and 16,500,000 ExMemory, mainnet's limits at protocol version 11 carried forward. The evaluator is IntersectMBO/plutus's own at a pinned commit, with Plutus V4's cost model. Only scripts that spend at least 95% of their ExCPU on the new builtins may be entered: a pull request is public at once, and mainnet runs most of the other builtins today."
+
+cautions = [
+  "The score is in estimated cycles: instructions and the misses of a simulated cache, counted by Callgrind. It is made to compare scripts with each other and is not a node's time.",
+  "Decoding the script is not counted: it is not in a script's budget.",
+  "ExCPU spent on anything but the five new builtins counts against the score, because the challenge is about the new builtins.",
+  "The evaluator is one commit of Plutus, not a released node. The builtins, their prices and the transaction limits can change before protocol version 12.",
+  "A record is a script worth measuring, not a proof that a price is wrong.",
+]
+
+sources = [
+  "https://github.com/Ryun1/improve.blue/issues/174",
+  "https://github.com/Cerkoryn/plutus-v4-challenges",
+  "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160",
+  "https://cips.cardano.org/cip/CIP-0156",
+  "https://cips.cardano.org/cip/CIP-0168",
+  "https://valgrind.org/docs/manual/cl-manual.html",
+]
+
+# Display fields for the site (docs/site.md, "Display fields in context.toml"). Published:
+# write to be read by anyone.
+
+name = "Plutus V4 cost red team"
+title = "Stress-testing the prices of Plutus V4's new builtins"
+headline = "Make Plutus V4's new builtins do the most work one transaction can pay for."
+params = "Plutus V4 · protocol version 12 · raw UPLC"
+plain = [
+  "A Cardano script pays for the work it gives to nodes: every built-in function has a price. That price should cover the work, whatever the script does with the function.",
+  "The next version of Plutus adds five built-in functions. Mainnet doesn't run them yet, so their prices can still change. Now is the time to test them.",
+  "Your job: write a script that stays within one transaction's budget and makes those five functions do as much work as possible. A script that is cheap on today's mainnet and slow to evaluate doesn't belong here: report it privately, never in a pull request. Proposed by Cerkoryn.",
+]
+diagram = """
+  your script       the same script
+       ▼                   ▼
+decoded and run      only decoded
+       ▼                   ▼
+    cycles      -       cycles
+       └─────────┬─────────┘
+                 │ less 1/8 of the
+                 │ ExCPU not spent on
+                 ▼ the new builtins
+             est_cycles"""
+diagram_title = "est-cycles.txt"
+diagram_caption = "How a script is scored. The control takes off the work of starting the evaluator and decoding the script."
+rules = [
+  "Spend at least 95% of the script's ExCPU on the five new builtins; only eleven other builtins may run.",
+  "A pull request is public at once: check every script with cb score first.",
+  "Report a script that is cheap on today's mainnet and slow to evaluate privately, never in a pull request.",
+  "Change only the program (program.flat.hex) and its source.",
+  "Beat the record by 2%. One entry per pull request, up to 10 a day.",
+  "Be honest about which AI model helped, or leave it out.",
+]
+links = [
+  { label = "Issue #174: the proposal", url = "https://github.com/Ryun1/improve.blue/issues/174", note = "By Cerkoryn, who also wrote the scaffold that the judge was made from." },
+  { label = "Report a script privately", url = "https://github.com/Ryun1/improve.blue/security/advisories/new", note = "For a script that must not be public: one that is cheap on today's mainnet and slow to evaluate." },
+  { label = "CIP-0156: multiIndexArray", url = "https://cips.cardano.org/cip/CIP-0156", note = "Reads many elements of an array in one call." },
+  { label = "CIP-0168: policies, assetCount, keepPolicies and dropPolicies", url = "https://cips.cardano.org/cip/CIP-0168", note = "Four functions on values." },
+  { label = "The evaluator and the cost model", url = "https://github.com/IntersectMBO/plutus/tree/3aa9fa516d6a741bd9cf4eb286120101e9780160", note = "IntersectMBO/plutus at the commit that the judge is built from." },
+]
+judge_note = "Yes, at one commit: the judge runs the Haskell evaluator of IntersectMBO/plutus with Plutus V4's cost model, and asks the ledger's own code whether it would admit the script. The cache that it counts misses in is simulated, so a score is not a node's time."
+
+[scoring]
+formula = "est_cycles = cycles(script) - cycles(control) - ExCPU not on the new builtins / 8"
+explain = [
+  "Cycles are estimated from Callgrind's counts: 1 for an instruction, 10 for a miss of a first-level cache, and 100 for a read that misses the last level too. The cache is simulated, so the machine's own does not matter.",
+  "The control is the same script, decoded and never run. Decoding is not in a script's budget, so it is not in its score.",
+  "ExCPU spent on anything but the five new builtins counts against the score, because the challenge is about the new builtins. A script must score above 0.",
+]
+
+# What bench measures, named for the site. est_cycles is the score.
+[[metrics]]
+key = "est_cycles"
+label = "Estimated cycles"
+unit = "cycles"
+better = "higher"
+note = "The script's estimated cycles less its control's, less 1/8 of the ExCPU not spent on the five new builtins; rounded to the nearest 10,000."
+
+[[metrics]]
+key = "instructions"
+label = "Instructions"
+unit = "instructions"
+better = ""
+note = "The script's less its control's, rounded to the nearest 10,000; never ranked."
+
+[[metrics]]
+key = "ex_cpu"
+label = "ExCPU"
+unit = "units"
+better = ""
+note = "Of one transaction's 10,000,000,000; never ranked."
+
+[[metrics]]
+key = "ex_mem"
+label = "ExMemory"
+unit = "units"
+better = ""
+note = "Of one transaction's 16,500,000; never ranked."
+
+[[metrics]]
+key = "script_bytes"
+label = "Script size"
+unit = "bytes"
+better = ""
+note = "Of at most 16,384; never ranked."
+
+[[metrics]]
+key = "new_builtin_share"
+label = "New builtins' share of the ExCPU"
+unit = ""
+better = ""
+note = "At least 0.95, or the script is refused; never ranked."

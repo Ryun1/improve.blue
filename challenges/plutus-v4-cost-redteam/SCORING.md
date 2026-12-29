@@ -1,0 +1,103 @@
+# How plutus-v4-cost-redteam is scored
+
+One number decides, `est_cycles`: how much work the script makes the
+evaluator do, in estimated cycles. Higher is better.
+
+## The formula
+
+```text
+cost(run)  = Ir + 10 × (I1mr + D1mr + D1mw) + 100 × (ILmr + DLmr)
+est_cycles = cost(program) − cost(control) − (ex_cpu − new_cpu) ÷ 8
+```
+
+The division is rounded down, and the score to the nearest 10,000.
+
+- **`cost`** is an estimate of cycles from Callgrind's counts for one run of
+  the evaluator: 1 for each instruction (`Ir`), 10 for each miss of a
+  first-level cache (`I1mr` for instructions, `D1mr` and `D1mw` for reads
+  and writes of data), and 100 for each read that misses the last level too
+  (`ILmr`, `DLmr`).
+- **`program`** is your script, run within a transaction's budget.
+- **`control`** is the same script, decoded and never run. It takes off the
+  work of starting the evaluator and of decoding the script (below).
+- **`ex_cpu`** is all the ExCPU the script used, and **`new_cpu`** the part
+  of it spent on the five new builtins. ExCPU spent on anything else counts
+  against the score, because the challenge is about the new builtins.
+
+**A script must score above 0.** One whose rounded score is 0 or less is
+refused.
+
+## The simulated cache
+
+Callgrind simulates the processor's caches, always with the same sizes, so
+the cache of the machine that scores does not matter:
+
+| Cache | Size | Ways | Line |
+|---|---|---|---|
+| First level, instructions | 32 KiB | 8 | 64 bytes |
+| First level, data | 32 KiB | 8 | 64 bytes |
+| Last level | 32 MiB | 16 | 64 bytes |
+
+The work is counted, not timed, so a busy machine does not change it.
+
+## The control
+
+Decoding a script is not in its budget, so it must not be in its score. The
+judge wraps the script so that it is decoded in the same way and never run:
+
+```text
+[(lam d (delay (delay (error)))) (delay PROGRAM)]
+```
+
+It counts that run as it counts the script's, and subtracts it.
+
+## What is not counted
+
+- **Garbage collection is not counted.** The scored runs give the evaluator
+  enough memory (`+RTS -V0 -A256m`) that it has no need to collect any.
+- `est_cycles` is an estimate made to compare scripts with each other. It is
+  not a node's time.
+
+## The bar
+
+A new record must beat the current one by at least 2%
+(`min_improvement_bips = 200`): a ratio of at least 1.02. The program is the
+whole input, so there is no seed and every run scores the same script. Counts
+can still differ a little from run to run and from machine to machine, so aim
+past the bar, not at it.
+
+## From pull request to record
+
+| Step | Where | What happens | Called |
+|---|---|---|---|
+| 1 | your pull request | The Submission workflow gates it (one patch file, editable paths, an unused id, within the limits), then verifies and scores it once | a **claim** |
+| 2 | your pull request | The Comment workflow posts the refusal or the score | |
+| 3 | `main` | A valid claim is gated again against `main` and committed with you as its author; the pull request is closed, not merged | **landed** |
+| 4 | `main` | The Accept workflow scores it twice more, each time beside the record | |
+| 5 | `main` | Both runs clear the bar: **promoted** | the **record** |
+
+Every valid patch lands, whether or not it beats the record. There is no
+separate check against the Haskell evaluator, as other Plutus challenges
+have: this judge's evaluator is the Haskell one.
+
+## Verdicts
+
+Checked in this order:
+
+- `infra_failed`: a run failed for infrastructure reasons, or the two runs
+  split on the bar. The patch stays on `main`, Accept tries again, and after
+  three such verdicts the maintainer looks.
+- `rejected`: a run rejected the patch. Its patch file is deleted from
+  `main`, and its id can't be used again.
+- `promoted`: both runs beat the record by at least 2%. It is the record.
+- `valid_not_promoted`: valid, not past the record. It stays on `main`,
+  credited.
+
+## Shown, never ranked
+
+- `instructions`: the script's instructions less the control's, rounded to
+  the nearest 10,000.
+- `ex_cpu` and `ex_mem`: what the script used of its budget.
+- `script_bytes`: the size of the program, in bytes of flat.
+- `new_builtin_share`: the five new builtins' share of the ExCPU. It must be
+  at least 0.95.

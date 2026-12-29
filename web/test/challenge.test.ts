@@ -2,6 +2,7 @@
 // site (that fixture's byte-for-byte check is web/test/golden.test.ts), plus the helpers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { loadSiteConfig } from "../src/config.ts";
 import { challengePage, challengePages, codeText, copyButton, metricLabel, betterWords, person, publicRepo, recordExport } from "../src/challenge.ts";
 import { droppedAttrs, htmlStr } from "../src/html.ts";
@@ -36,6 +37,37 @@ test("the page has the trimmed sections in order", () => {
   assert.ok(p.includes("♛ <bdi>heidi</bdi>") && p.includes("PR #7") && p.includes("See the changes"));
   assert.ok(p.includes("Compute") && p.includes("38%") && p.includes("(was 39%)"));
   for (const gone of ['id="attempts"', 'id="lineage"', 'id="measured"']) assert.ok(!p.includes(gone), gone);
+});
+
+test("a maximised metric with no cost shows its plain value and that higher is better", () => {
+  const p = render({
+    ...(lms as object), metric: "est_cycles", direction: "maximise", cost: null, min_improvement_bips: 200, to_beat: 153_000_000,
+    context: { metrics: [{ key: "est_cycles", label: "Estimated cycles" }] },
+    baseline: { value: 100_000_000 }, record: { value: 150_000_000, by: "heidi", at: "2026-12-01T00:00:00Z", submission: "heidi-x" },
+    attempts: [{ by: "heidi", status: "promoted", submission: "heidi-x", at: "2026-12-01T00:00:00Z", value: 150_000_000, diff: "diffs/lms/heidi-x.patch", pr: 7 }],
+  } as Json);
+  const hero = p.slice(p.indexOf('id="hero"'), p.indexOf('id="records"'));
+  assert.ok(hero.includes('<span class="big-n big-n-long">150,000,000</span>') && hero.includes("higher is better"), hero);
+  assert.ok(!hero.includes("×") && !hero.includes("lower is better"), hero);
+});
+
+test("a hero number of nine characters or more gets the smaller size", () => {
+  const hero = (value: number): string => render({ ...(lms as object), cost: null, baseline: { value }, record: null, attempts: [] } as Json);
+  assert.ok(hero(1_234_567).includes('<span class="big-n big-n-long">1,234,567</span>'));
+  assert.ok(hero(234_567).includes('<span class="big-n">234,567</span>'));
+  const css = readFileSync(new URL("../assets/style.css", import.meta.url), "utf8");
+  assert.ok(css.indexOf(".big-n-long {") > css.indexOf(".big-n {") && css.includes(".big-n {"));
+});
+
+test("By hand: a prebuilt-judge challenge needs Linux x86_64, no Rust, and fetches its judge", () => {
+  const by = (slug: string): string => {
+    const p = render({ ...(lms as object), slug, page: `${slug}/index.html` } as Json);
+    return p.slice(p.indexOf("<summary>By hand</summary>"));
+  };
+  const v4 = by("plutus-v4-cost-redteam");
+  assert.ok(v4.includes("You&#39;ll need Linux on x86_64, git, the GitHub CLI (signed in) and Valgrind, but no Rust. In a clone of your fork"), v4.slice(0, 400));
+  assert.ok(v4.includes("scripts/ci/get-judge.sh plutus-v4-cost-redteam\n"));
+  assert.ok(by("lms").includes("You&#39;ll need git, the GitHub CLI (signed in) and Rust. In a clone of your fork"));
 });
 
 test("a closed challenge says so and has no prompt", () => {

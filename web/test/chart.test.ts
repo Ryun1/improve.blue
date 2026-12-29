@@ -403,6 +403,16 @@ test("ticks follow the 1-2-5 rule", () => {
   assert.ok(s.lo < 5.0 && s.hi > 5.0 && s.ok());
 });
 
+test("a tick label is in millions from a step of 100,000", () => {
+  const whole = new Scale(150e6, 156e6, 2e6);
+  assert.deepEqual(whole.ticks().map((v) => whole.label(v)), ["150M", "152M", "154M", "156M"]);
+  const tenths = new Scale(150e6, 151e6, 5e5);
+  assert.deepEqual(tenths.ticks().map((v) => tenths.label(v)), ["150.0M", "150.5M", "151.0M"]);
+  assert.equal(new Scale(0, 3e5, 1e5).label(1e5), "0.1M");
+  assert.equal(new Scale(0, 2e5, 5e4).label(1e5), "100000");
+  assert.equal(new Scale(0, 2e15, 5e14).label(1e15), "1.00e15");
+});
+
 test("hostile ids stay in titles", () => {
   const c = ch("maximise", 1.0, 2.0, [
     baseEntry(1.0),

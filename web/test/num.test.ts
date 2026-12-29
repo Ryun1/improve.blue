@@ -6,6 +6,7 @@ import {
   pairedBarNote, stepPct, recordIsBaseline,
 } from "../src/num.ts";
 import { rustExp } from "../src/rustfmt.ts";
+import { betterWords } from "../src/challenge.ts";
 import type { Json } from "../src/json.ts";
 
 const ulpBelow = (x: number): number => {
@@ -246,6 +247,18 @@ test("number formatting matches the old page", () => {
   assert.equal(targetText(mini), "< 40");
   assert.equal(gainText(mini, 40, 41), "+2.44%");
   assert.equal(valueText(mini, null), "–");
+});
+
+test("a maximised metric that is not a speedup is a plain number, higher is better", () => {
+  const c = j({
+    direction: "maximise", metric: "est_cycles", min_improvement_bips: 200,
+    baseline: { value: 150_000_000 }, record: { value: 150_000_000 }, to_beat: 153_000_000,
+  });
+  assert.equal(decimals(c), 0);
+  assert.equal(valueText(c, 150_000_000), "150,000,000");
+  assert.equal(targetText(c), "≥ 153,000,000");
+  assert.equal(gainText(c, 153_000_000, 150_000_000), "+2.00%");
+  assert.equal(betterWords(c), "higher is better");
 });
 
 test("changes and measures print as the rules say", () => {

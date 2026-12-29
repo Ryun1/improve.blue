@@ -1,12 +1,13 @@
 # Submitting, step by step
 
 How to make a submission by hand: what is the same for every open challenge.
-Three of them leave it to this file:
+Four challenges leave it to this file:
 [mldsa44-verify](challenges/mldsa44-verify/SUBMITTING.md),
-[plutus-falcon-512](challenges/plutus-falcon-512/SUBMITTING.md) and
-[plutus-ml-dsa-44](challenges/plutus-ml-dsa-44/SUBMITTING.md). Each of
-the three's own `SUBMITTING.md` has the same five steps with its commands ready
-to paste, and what only it has: its interface, how to build, its limits and
+[plutus-falcon-512](challenges/plutus-falcon-512/SUBMITTING.md),
+[plutus-ml-dsa-44](challenges/plutus-ml-dsa-44/SUBMITTING.md) and
+[plutus-v4-cost-redteam](challenges/plutus-v4-cost-redteam/SUBMITTING.md).
+Each of the four's own `SUBMITTING.md` has the same five steps with its
+commands ready to paste, and what only it has: its interface, how to build, its limits and
 what its judge refuses. Work from that file, and come here for what a
 command does and what happens next. (slhdsa128s-verify and
 slhdsa-shake128s-verify, also open, and aiken-lms and plutus-slh-dsa, which
@@ -26,7 +27,8 @@ at least 1.01.
 You need git (with your name and e-mail set), the GitHub CLI (`gh`, logged
 in) and Rust installed with rustup. A challenge may need more: the
 judges of the C challenges (mldsa44-verify, slhdsa128s-verify and
-slhdsa-shake128s-verify) run only on Linux.
+slhdsa-shake128s-verify) and of plutus-v4-cost-redteam run only on Linux.
+(plutus-v4-cost-redteam is the one that needs no Rust.)
 
 `cb`, the tool that scores and submits, comes prebuilt. Where no prebuilt
 `cb` exists (macOS on Intel, Linux on arm64, or a glibc older than 2.39),
@@ -61,11 +63,17 @@ empty file.
 `cb score <slug>` scores your work exactly as the judging workflows will. It
 builds the patch your work makes, applies it to the baseline in a scratch
 copy, runs the judge's verify and score, and writes `score.json`. The first
-run builds the judge with Rust; later runs reuse the build. `cb score` exits
+run builds the judge with Rust; later runs reuse the build.
+(plutus-v4-cost-redteam's judge is Haskell and slow to build: its own file
+says how to fetch it prebuilt.) `cb score` exits
 0 even when the submission fails: read `status` and `reason` in
 `score.json`. A submission it does not find `valid` will not be valid in CI.
 
 ## 4. Submit
+
+A pull request is public as soon as it is opened. For plutus-v4-cost-redteam
+that decides what may be submitted at all: read its
+[rules](challenges/plutus-v4-cost-redteam/RULES.md) first.
 
 Submit when `cb score` says `valid` and the program beats the live record by
 the bar. The record often changes while you work, and `--against-record`

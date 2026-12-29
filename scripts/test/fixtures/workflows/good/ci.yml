@@ -64,7 +64,7 @@ jobs:
   # Eight legs side by side: leg I checks the challenges at positions I-1, I+7, ... of
   # challenges/*/ (check-challenges.sh --shard), so a new challenge is never left out. With
   # up to eight challenges each leg has at most one, and CI takes as long as the slowest judge,
-  # not all of them.
+  # not all of them. There are eight now: add a ninth leg with the next one.
   challenges:
     strategy:
       fail-fast: false

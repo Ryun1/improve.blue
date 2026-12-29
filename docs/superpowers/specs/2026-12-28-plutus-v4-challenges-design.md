@@ -41,8 +41,10 @@ Both are exceptions to "challenges are post-quantum". No page may call them post
   `lessThanInteger`, `lessThanEqualsInteger`, `ifThenElse`, `chooseList`, `mkCons`, `headList`,
   `tailList`, `nullList`.
 
-A refusal says to report the script privately and not to open a pull request. Up to 5% of the
+A refusal says not to open a pull request with the script, and to report it privately if it is slow
+for its cost; one for a timeout or a crash says to report it privately. Up to 5% of the
 charge can still be live builtins or steps; the short list is what keeps that part uninteresting.
+That part also counts against the score (below).
 
 **Expiry.** The rule is safe only while mainnet is below protocol version 12. The challenge closes
 before a PV12 hard fork is enacted, and Preflight fails once mainnet reports 12.
@@ -65,9 +67,10 @@ with each other, not for the scores a runner will give.
 What follows from it:
 
 1. **Rule A leaves room.** Four of the five can fill a transaction at 95% or more, using constants
-   alone. `assetCount` cannot; it reads one stored number.
-2. **The scaffold's baseline breaks rule A.** The new baseline is the first row, the strongest
-   simple script, so padding wins nothing.
+   alone. `assetCount` cannot; it reads one stored number. A script must also score above 0.
+2. **The scaffold's baseline breaks rule A.** The new baseline is a simple script that keeps a whole
+   transaction busy on one new builtin: 910 calls of `multiIndexArray`, each result being the next
+   call's list of 768 indices into an array of 6,000 integers.
 3. **Instructions alone mislead.** `multiIndexArray` runs 4.6 instructions a cycle, `policies` 1.2.
    Cache misses are what the scaffold's own README suspects, and an instruction count ignores them.
 4. **Decoding is free work.** Unpacking the script is not in its budget, and was up to 13% of the
@@ -86,7 +89,7 @@ A submission is `program.flat.hex` plus `src/` for reading. Verify, in order:
 **Score:** `est_cycles`, higher is better, bar 2%:
 
     cost(p)    = Ir + 10 * (I1mr + D1mr + D1mw) + 100 * (ILmr + DLmr)
-    est_cycles = cost(program) - cost(control)
+    est_cycles = cost(program) - cost(control) - (ex_cpu - new_cpu) // 8
 
 Callgrind counts these with a fixed simulated cache (32 KiB 8-way L1s, 32 MiB 16-way last level,
 64-byte lines), so the runner's own cache does not matter. The weights are KCachegrind's usual
@@ -95,14 +98,18 @@ memory is such a miss, and at 100 cycles large results that nobody uses scored 3
 The scored runs use `+RTS -V0 -A256m`, so that no garbage is collected: at GHC's default each
 collection copies what the script decoded, and an unused constant added up to 23% to the score.
 
+`new_cpu` is the new builtins' part of `ex_cpu`: ExCPU spent on anything else counts against the score,
+because the challenge is about the new builtins.
+
 The control decodes the same script and never runs it: insert bytes `32 11 61` after the
 3-byte version, giving `[(lam d (delay (delay (error)))) (delay PROGRAM)]`. Those are 24 bits, so
 byte-aligned constants stay aligned. Tested on five scripts: it runs, is charged 64,100 ExCPU and
 removes the decoding.
 
-`instructions`, `ex_cpu`, `ex_mem`, `script_bytes`, `new_builtin_share` and the native time are
-shown and rank nothing. The simulated-cache score is unproven on a runner, so the plan tests it
-before anything is built on it, with a fallback.
+`instructions`, `ex_cpu`, `ex_mem`, `script_bytes` and `new_builtin_share` are shown and rank nothing.
+`est_cycles` and `instructions` are rounded to the nearest 10,000, because `cb preflight` needs
+identical metrics from two runs; `score` prints them unrounded on stderr. The simulated-cache score is
+unproven on a runner, so the plan tests it before anything is built on it, with a fallback.
 
 **A slow program is a finding, not a fault.** The scaffold reports a Callgrind timeout as the
 judge's own failure; three of those leave a patch stuck. Here the candidate's timeouts are refusals.

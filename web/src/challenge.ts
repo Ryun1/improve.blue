@@ -211,7 +211,8 @@ function board(c: Json): Html {
     sub = standsLead(c);
   }
   const unitClass = cost !== null ? "big-u" : "big-u big-label";
-  let fig = el("span", [["class", "big-n"]], text(big));
+  // A long number gets a smaller size, so that it stays on one line.
+  let fig = el("span", [["class", [...big].length >= 9 ? "big-n big-n-long" : "big-n"]], text(big));
   if (!isEmpty(unit)) fig = concat([fig, text(" "), el("span", [["class", unitClass]], unit)]);
   const body: Html[] = [el("p", [["class", "big"]], fig)];
   if (cheaper !== null) body.push(el("p", [["class", "big-x"]], text(cheaper)));
@@ -611,7 +612,7 @@ function patchEnter(c: Json, cfg: SiteConfig, agentPrompt: string, lines: string
   const id = `prompt-${slug}`;
   body.push(el("pre", [["class", "code"], ["id", id], ["tabindex", "0"]], text(agentPrompt)), copyButton(id, "Copy prompt"));
 
-  const lead = `You'll need git, the GitHub CLI (signed in) and Rust. ${prompt.whereToRun(cfg, "page")}`;
+  const lead = `You'll need ${prompt.needs(slug)} ${prompt.whereToRun(cfg, "page")}`;
   const hid = `byhand-${slug}`;
   const hand = concat([
     el("summary", [], text("By hand")),

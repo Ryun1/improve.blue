@@ -1,0 +1,5 @@
+# Where CI runs this challenge's `cb preflight` (scripts/ci/check-challenges.sh has the format).
+# In every CI run: it adds under a minute (20 s on a 4-core aarch64 machine). The slow part, up to
+# 21 minutes to build the judge when it is not prebuilt, is setup.sh, which CI runs anyway before
+# the judge's tests; preflight finds that build in the cache. The job's limit is 120 minutes.
+preflight = "ci"

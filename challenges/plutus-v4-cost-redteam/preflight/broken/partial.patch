@@ -1,0 +1,13 @@
+Challenge: plutus-v4-cost-redteam
+Builds-on: baseline
+Summary: broken: the baseline without its last hex digit
+
+diff --git a/program.flat.hex b/program.flat.hex
+--- a/program.flat.hex
++++ b/program.flat.hex
+@@ -401,4 +401,4 @@
+ 8c71f708d3f475ce31e12af7063b85f8a5aea06f3953a41f900ad61d788dbbc57f81ed511ea95bb0
+ 0fcc2fea296600f442fbc2de8206a14f30abd03dc41fea0873827c844fe2b6682710419e04d11df3
+ 833b819f83dff036b063781df62dff04f986738938e35c9247e0535481802bdd2b7b0afec259025d
+-927778f73847b026db23e39635413d418ff116f029
++927778f73847b026db23e39635413d418ff116f02

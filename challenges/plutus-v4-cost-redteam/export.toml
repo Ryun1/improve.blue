@@ -1,0 +1,4 @@
+# Files of the record anyone can fetch on their own, and notices shipped with it. The program is
+# hex in lines, as submitted: whoever reads it drops the white space.
+files   = ["program.flat.hex"]
+notices = []

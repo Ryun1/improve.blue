@@ -273,17 +273,22 @@ while todo:
 # library, say). Where such a package is needed, stage 2 builds what is left.
 outside = {u["pkg-name"] for u in units if u["type"] == "configured" and u["style"] != "local"}
 unneeded = {u["pkg-name"] for i, u in by_id.items() if i not in needed}
-print("\n".join(sorted(outside - unneeded)))
+for name in sorted(outside - unneeded):
+    print(name)
 PY
 mapfile -t external <"$work/external"
 [ "${#external[@]}" -gt 0 ] || die "cabal's plan has no package from outside the project"
 
-# Stage 1: packages from outside the project, $jobs side by side. cabal gives --ghc-options
-# to the project's own packages only, so each GHC here compiles one module at a
-# time. The option stays because both stages must have the same configuration.
-"$cabal" build -v1 -j"$jobs" "${in_project[@]}" "${external[@]}"
-# Stage 2: the project's packages, one at a time, $jobs modules side by side.
-"$cabal" build -v1 -j1 "${in_project[@]}" "${targets[@]}"
+# Stage 1: the packages named above, most of those from outside the project, $jobs
+# side by side. cabal gives --ghc-options to the project's own packages only, so
+# -j$jobs does not reach the GHCs here. The option stays because both stages must
+# have the same configuration.
+"$cabal" build -v1 -j"$jobs" "${in_project[@]}" "${external[@]}" ||
+    die "stage 1 of the build failed: packages from outside the project (cabal's reason is above)"
+# Stage 2: what is left, one package at a time: a few from outside the project, and
+# the project's own, whose modules GHC compiles $jobs side by side.
+"$cabal" build -v1 -j1 "${in_project[@]}" "${targets[@]}" ||
+    die "stage 2 of the build failed: the project's own packages, or one that stage 1 left (cabal's reason is above)"
 for b in plutus-executables:uplc admit:admit; do
     built=$("$cabal" list-bin -v0 "${in_project[@]}" "${b%:*}:exe:${b#*:}")
     strip -o "$bin/${b#*:}" "$built"

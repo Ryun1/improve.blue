@@ -277,8 +277,10 @@ export class Scale {
     return out;
   }
 
-  /** A tick's label: decimals from the step, scientific when that would be long. */
+  /** A tick's label: decimals from the step, millions ("150M") from a step of 100,000, scientific when
+   * that would be long. */
   label(v: number): string {
+    if (this.step >= 1e5 && Math.abs(v) < 1e15) return `${rustFixed(v / 1e6, this.step >= 1e6 ? 0 : 1)}M`;
     const raw = fmax(-Math.floor(Math.log10(this.step) + 1e-9), 0);
     const dec = Number.isNaN(raw) ? 0 : Math.trunc(raw);
     if (dec > 9 || Math.abs(v) >= 1e15) return rustExp(v, 2);

@@ -131,10 +131,18 @@ dispatch Preflight after the merge. A challenge's `ci.toml` says when its
 `cb preflight` runs elsewhere, and why: `preflight = "rehearsal"`
 (aiken-lms: the rehearsal's R01 runs it in the same CI run) or `"manual"`
 (plutus-ml-dsa-44 and plutus-falcon-512: only the Preflight workflow does);
-without the file, the script runs it. For the `"manual"` ones, dispatch
+without the file, or with `"ci"` (plutus-v4-cost-redteam), the script runs
+it. For the `"manual"` ones, dispatch
 Preflight (`gh workflow run preflight.yml -f slug=<slug>`) after any change
 to the judge, before relying on it: no pull request runs their
 `cb preflight`.
+
+The script knows two kinds of judge. One with `judge/Cargo.toml` is Rust: it
+is formatted, linted, built and tested with cargo. One without it, and with an
+executable `judge/test.sh`, is not (plutus-v4-cost-redteam's is Haskell and
+Python): the script fetches its pinned prebuilt judge, runs the challenge's
+`setup.sh`, which builds the judge if there was none to fetch, and then
+`judge/test.sh`, whose exit status decides. A judge with neither file fails.
 
 Never change `challenges/<slug>/baseline/`: every landed patch applies to
 it, and `cb work --from`, `cb score --against-record` and the landing gate
@@ -147,7 +155,8 @@ challenge, a judge that was built beforehand: its source key and the sha256
 of its archive, an asset of this repository's release `judge-<slug>-<key>`.
 `scripts/ci/get-judge.sh` downloads it, checks the sha256 and puts it in the
 judge's cache, and `setup.sh` then installs it instead of building (about a
-minute less per job).
+minute less per job, and about 21 minutes for plutus-v4-cost-redteam, which
+must not be open without one: "plutus-v4-cost-redteam", below).
 
 The pin only saves time. `setup.sh` computes the key from the sources it
 finds, so a stale pin (the judge has changed since) is ignored, and a
@@ -266,6 +275,39 @@ is left out with a `web: warning:` line in the Site run's log, and the page
 is the plain closed one. To reopen a challenge, set `status = "open"`: the
 file is not read until it closes again.
 
+## plutus-v4-cost-redteam
+
+Its entries are scripts made to be slow, so it has rules of its own.
+
+**Opening it.** Pin its prebuilt judge first ("Prebuilt judges", above). Built
+from source, the judge takes about 21 minutes on a GitHub runner. That fits
+in Submission's 45-minute score job and in Accept's 75, but every entry would
+wait for it in each of its three scoring runs. In the pull request that opens
+it, change "not open yet" in the root README's table, the status line in its
+own README, and "More than one challenge" below.
+
+**After a change to its judge.** Only `judge/build.sh` and `judge/haskell/`
+are in the judge's source key. A change to either leaves the pin behind, so set
+`status = "draft"` in the same pull request, publish and pin the new judge, and
+open the challenge again in the pull request with the pin. The gate refuses
+entries in between, and the site does not list a draft. Let Accept finish
+first: `cb pending plutus-v4-cost-redteam` prints no `pending` ids. A change to
+`judge/judge.py` alone keeps the key and needs no new pin.
+
+**Closing it.** Close it before a hard fork to protocol version 12 is
+enacted on mainnet: from then on mainnet runs the new builtins, and an entry
+would be public while nodes can be given it. Nothing closes it by itself.
+`judge/cost-model/check-koios.sh` fails once mainnet reports version 12, but
+only the Preflight workflow runs it, when you dispatch it, and by then it is
+late: watch for the hard fork proposal. It has no demo in `outcomes/`, so it
+gets no `closing.toml` ("Closing a challenge", above), and its page is the
+plain closed one.
+
+**Private reports.** Its rules send any script that is cheap on today's mainnet
+and slow to evaluate to private vulnerability reporting
+([SECURITY.md](SECURITY.md)). If one arrives in a public pull request or issue
+all the same, do not discuss there what makes it slow.
+
 ## The site
 
 The pages of improve.blue are built by `web/`, not by cb. `scripts/ci/site.sh`
@@ -318,8 +360,9 @@ against cb; nothing runs it. Every page of `web/` differs from cb's since it loa
 
 ## More than one challenge
 
-The repository has seven challenges: aiken-lms and plutus-slh-dsa, closed
-on 2026-12-21, and the open plutus-falcon-512, plutus-ml-dsa-44,
+The repository has eight challenges: plutus-v4-cost-redteam, a draft, not
+yet open; aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21; and the open plutus-falcon-512, plutus-ml-dsa-44,
 slhdsa128s-verify, slhdsa-shake128s-verify and mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
@@ -360,10 +403,11 @@ is shared, or still written for one challenge:
   side (`scripts/ci/check-challenges.sh --shard I/8`, I = 1 to 8). Leg I
   takes the challenges at positions
   I-1, I+7, ... of `challenges/*/`, so a new challenge always lands in some
-  leg; with seven challenges each leg has at most one (the eighth has none
-  yet), and the job takes as long as
+  leg; with eight challenges each leg has one, so the next challenge needs a
+  ninth, and the job takes as long as
   the slowest judge (about 17 minutes on 2026-12-11; plutus-falcon-512's leg
-  is estimated at about 20), not all of them in a
+  is estimated at about 20; plutus-v4-cost-redteam's builds its judge in about
+  21 when none is pinned), not all of them in a
   row. With three legs, mldsa44-verify's arrival put aiken-lms and
   plutus-slh-dsa in one leg (21 minutes), and with four legs
   plutus-falcon-512's arrival would have done the same: add a leg to the
@@ -451,7 +495,11 @@ is shared, or still written for one challenge:
   `judge/differential/`). For any other challenge, Accept's differential
   job writes `not_applicable` and the record job accepts that only when the
   challenge has no `judge/differential/` on `main`; Preflight lists the
-  `fetch-uplc`, `run-ci`, `diff-*` and `koios` steps as skipped. Such a
+  `fetch-uplc`, `run-ci`, `diff-*` and `koios` steps as skipped (`koios` runs
+  where there is a `judge/cost-model/check-koios.sh`). Such a
   challenge's verify runs its own reference and oracle on every case.
+  plutus-v4-cost-redteam is a UPLC challenge without one: its judge evaluates
+  with the Haskell `uplc` itself. Its Preflight does run `koios`, which asks
+  only whether mainnet is still below protocol version 12.
 - The daily limit counts an account's Submission runs across all
   challenges.

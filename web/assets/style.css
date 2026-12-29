@@ -266,6 +266,7 @@ details.more > summary { cursor: pointer; color: var(--accent); margin: var(--s1
 .board { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: var(--s3) var(--s4); align-self: center; display: flex; flex-direction: column; justify-content: center; }
 .big { margin: 0; line-height: 1; }
 .big-n { font: 700 clamp(3.25rem, 8vw, 5.25rem)/1 var(--sans); font-stretch: 85%; letter-spacing: -.02em; color: var(--good); font-variant-numeric: tabular-nums; }
+.big-n-long { font-size: clamp(2.5rem, 5.4vw, 4.25rem); }
 .big-u { font: 650 var(--t2) var(--sans); color: var(--ink); white-space: nowrap; }
 .big-label { display: block; margin-top: var(--s1); font: 400 var(--t0) var(--sans); color: var(--dim); }
 .big-x { margin: var(--s2) 0 0; font: 700 clamp(2rem, 5vw, 3rem)/1.05 var(--sans); font-stretch: 85%; letter-spacing: -.01em; color: var(--ink); font-variant-numeric: tabular-nums; }

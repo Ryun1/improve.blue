@@ -110,8 +110,8 @@ def test_candidate_timeout_is_a_refusal(self):   # a fake uplc that sleeps
 
   Add `test_not_admitted_is_refused` (Task 2's over-long type header) and `test_judge_binary_missing_is_infra`.
 - [ ] **Step 2:** Run `judge/test.sh`. Expected: FAIL, no `judge.py`.
-- [ ] **Step 3:** Implement. Both refusals end with this exact text: `Do not open a pull request with this script. Report it privately: https://github.com/Ryun1/improve.blue/security/advisories/new`. A tally that cannot be read is `Infra`.
-- [ ] **Step 4:** Write `verifier/run` in the shape of `challenges/plutus-ml-dsa-44/verifier/run`, starting `python3 -I -B judge/judge.py verify`, and `challenge.toml` with the Global Constraints' values, `editable = ["program.flat.hex", "src/"]`, `max_patch_bytes = 65536`, `max_tree_bytes = 131072`.
+- [ ] **Step 3:** Implement. A refusal for a timeout or a crash ends with this exact text: `Do not open a pull request with this script. Report it privately: https://github.com/Ryun1/improve.blue/security/advisories/new`. One for the share or for another builtin ends with `Do not open a pull request with it; if it is slow for its cost, report it privately: ` and the same address. A tally that cannot be read is `Infra`.
+- [ ] **Step 4:** Write `verifier/run` in the shape of `challenges/plutus-ml-dsa-44/verifier/run`, starting `python3 -I -B judge/judge.py verify`, and `challenge.toml` with the Global Constraints' values, `editable = ["program.flat.hex", "src/"]`, `max_patch_bytes = 262144`, `max_tree_bytes = 1048576`.
 - [ ] **Step 5:** Run `judge/test.sh`. Expected: OK.
 - [ ] **Step 6: Commit** `plutus-v4-cost-redteam: verify, with the new-builtins rule`.
 
@@ -122,7 +122,7 @@ def test_candidate_timeout_is_a_refusal(self):   # a fake uplc that sleeps
 - Create: `bench/run`, `judge/tests/test_score.py`, `judge/spike/determinism.py` (removed in Step 6)
 
 **Interfaces:**
-- Produces: `control(flat: bytes) -> bytes`; `cost(events: dict[str, int]) -> int`; `callgrind(flat: Path) -> dict[str, int]`; `score` prints `{"metrics": {"est_cycles", "instructions", "ex_cpu", "ex_mem", "script_bytes", "new_builtin_share", "native_ms"}}`.
+- Produces: `control(flat: bytes) -> bytes`; `cost(events: dict[str, int]) -> int`; `callgrind(flat: Path) -> dict[str, int]`; `score` prints `{"metrics": {"est_cycles", "instructions", "ex_cpu", "ex_mem", "script_bytes", "new_builtin_share"}}`, the first two rounded to the nearest 10,000, and those two unrounded on stderr.
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -137,8 +137,10 @@ def test_cost_weights(self):
 
   `DLmw` costs only its first-level miss: with no garbage collected every new line of memory is one, and large results that nobody uses scored 3% for no more time.
 
+  The score is `cost(program) - cost(control) - (ex_cpu - new_cpu) // 8`: ExCPU spent on anything but the new builtins counts against it, because the challenge is about the new builtins.
+
   With the real binaries: `test_decoding_is_not_scored` (the baseline, and the same program inside `[(lam d BASELINE) (con (array unit) [100,000 units])]`, score within 0.5% of each other) and `test_callgrind_timeout_is_a_refusal` (candidate only; the baseline's timeout is `Infra`).
-- [ ] **Step 2:** Implement with `valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=33554432,16,64`, one fixed input path for every run, and `+RTS -V0 -A256m -RTS` (at the default heap, garbage collection copies what the script decoded, and an unused constant added up to 23%). The candidate's Callgrind limit is 300 s. `native_ms` is the median of nine runs less the control's.
+- [ ] **Step 2:** Implement with `valgrind --tool=callgrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=33554432,16,64`, one fixed input path for every run, and `+RTS -V0 -A256m -RTS` (at the default heap, garbage collection copies what the script decoded, and an unused constant added up to 23%). The candidate's Callgrind limit is 300 s.
 - [ ] **Step 3: Gate. Test the metric before building on it.** `determinism.py` scores the six scripts of the spec's table that keep rule A or come close (rows 1 to 5, plus `multiIndexArray` with sequential indices into 100,000 units) five times each, side by side up to the core count, and also reports native cycles. Run it in two separate runner jobs: on a scratch branch that is never merged, `judges.yml` runs the script, dispatched with `--ref` (pushing and dispatching need Ryan's word). It passes if:
   - each script's five scores, and its scores on the two runners, are within 0.2%;
   - ranking the scripts by `est_cycles` gives the same order as ranking by native cycles.
@@ -151,11 +153,11 @@ def test_cost_weights(self):
 ### Task 5: Baseline, broken patches and preflight
 
 **Files:**
-- Create: `ci.toml` (`preflight = "manual"`, with the reason), `baseline/program.flat.hex`, `baseline/src/baseline.uplc`, `baseline/src/generate.py`, `preflight/broken/*.patch`, `judge/cost-model/check-koios.sh`
+- Create: `ci.toml` (`preflight = "ci"`, with the reason), `THREAT_MODEL.md` (preflight wants it; Task 6 completes it), `baseline/program.flat.hex`, `baseline/src/baseline.uplc`, `baseline/src/generate.py`, `preflight/broken/*.patch`, `judge/cost-model/check-koios.sh`
 - Test: `judge/tests/test_baseline.py`
 
 - [ ] **Step 1: Write the failing test:** the baseline verifies, spends between 9.9 and 10 billion ExCPU, has a share of at least 0.98, and `generate.py` reproduces `baseline.uplc` byte for byte.
-- [ ] **Step 2:** Write `generate.py`: a loop of 82 rounds with eight calls each of `multiIndexArray` on a constant array of 1,024 integers (`i % 64`) and a constant list of 1,024 indices drawn with a fixed seed. It should land near 3.4 kB and 9.99B ExCPU.
+- [ ] **Step 2:** Write `generate.py`: a simple script that keeps a whole transaction busy on one new builtin: 910 calls of `multiIndexArray`, each result being the next call's list of 768 indices into an array of 6,000 integers. The array and the first list come from a fixed seed. It should land near 16,147 bytes and between 9.9B and 10B ExCPU.
 - [ ] **Step 3:** Write the broken patches. `cb` requires the first three names:
 
 | Patch | Program | Refused by |

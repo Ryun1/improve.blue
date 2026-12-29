@@ -14,12 +14,13 @@ or 2 (the judge failed, "infra": true). verify prints {"ok": ..., "detail": ...}
    builtins that run are the few in HELPER_BUILTINS. Mainnet runs most of the others today, so a
    script that is slow because of one is reported privately, not in a public pull request.
 
-A script that is slow, or that kills a binary, is refused: that is a finding about the script,
-not a fault of the judge.
+A script that runs out of time, or that kills a binary, is refused: that is a finding about the
+script, not a fault of the judge.
 
 score does the same, then counts what the script costs to run, in estimated cycles: Callgrind's
 count for the script less its count for a control, which decodes the script and does not run it.
-Decoding is not in a script's budget, so it must not be in its score.
+Decoding is not in a script's budget, so it must not be in its score. ExCPU spent on anything but
+the new builtins counts against it.
 
 setup.sh puts the two binaries in judge/bin. uplc has the cost model built in; judge/cost-model
 has copies of it and of the limits, to read. The tests check that they agree.
@@ -40,7 +41,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from statistics import median
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,12 +64,16 @@ TALLY_SECONDS = 30
 ADMIT_SECONDS = 30
 # Callgrind is 100 to 200 times slower than the evaluation, which has passed by then.
 CALLGRIND_SECONDS = 300
-NATIVE_RUNS = 9
 MAX_OUTPUT = 1 << 20  # of each output, in bytes
 MAX_EXCERPT = 400  # characters
 
 PRIVATE = (
     "Do not open a pull request with this script. Report it privately: "
+    "https://github.com/Ryun1/improve.blue/security/advisories/new"
+)
+# For a script that breaks the rule on builtins: that alone is no finding.
+NOT_IN_PUBLIC = (
+    "Do not open a pull request with it; if it is slow for its cost, report it privately: "
     "https://github.com/Ryun1/improve.blue/security/advisories/new"
 )
 
@@ -118,15 +122,20 @@ def read_flat(path: Path, limit: int) -> bytes:
         if path.is_symlink() or not path.is_file():
             raise Reject("expected a regular file, program.flat.hex")
         with path.open("rb") as stream:
-            raw = stream.read(2 * limit + 3)
+            raw = stream.read(6 * limit + 1)  # a digit on a line, and that line's end, is three bytes
     except OSError as exc:
         raise Reject("cannot read program.flat.hex") from exc
-    raw = raw.removesuffix(b"\n").removesuffix(b"\r")
-    if len(raw) > 2 * limit:
+    digits = raw.translate(None, b" \t\r\n")
+    if len(digits) > 2 * limit:
         raise Reject(f"the program is over {limit} bytes, the most a transaction can hold")
-    if not re.fullmatch(rb"(?:[0-9A-Fa-f]{2})+", raw):
-        raise Reject("program.flat.hex must be an even number of hex digits, at least one pair, and nothing else")
-    flat = bytes.fromhex(raw.decode("ascii"))
+    if len(raw) > 6 * limit:
+        raise Reject(f"the file is over {6 * limit} bytes")
+    if not re.fullmatch(rb"(?:[0-9A-Fa-f]{2})+", digits):
+        raise Reject(
+            "program.flat.hex must be an even number of hex digits, at least one pair, "
+            "and nothing else but spaces, tabs and line ends"
+        )
+    flat = bytes.fromhex(digits.decode("ascii"))
     if len(flat) < 4:
         raise Reject(f"the program is {len(flat)} bytes; it must be at least 4")
     numbers, length = flat_version(flat)
@@ -322,17 +331,21 @@ def tally(flat: Path, used: tuple[int, int]) -> dict[str, int]:
 # The rule on builtins
 
 
+def new_builtins_cpu(costs: dict[str, int]) -> int:
+    return sum(cpu for name, cpu in costs.items() if name in NEW_BUILTINS)
+
+
 def check_new_builtins(costs: dict[str, int], ex_cpu: int) -> float:
     """The new builtins' share of the script's ExCPU, if that and the other builtins are allowed."""
     others = sorted(set(costs) - NEW_BUILTINS - HELPER_BUILTINS)
     if others:
-        raise Reject(f"the script runs {', '.join(others)}: not one of the builtins this challenge allows. {PRIVATE}")
-    new_cpu = sum(cpu for name, cpu in costs.items() if name in NEW_BUILTINS)
+        raise Reject(f"the script runs {', '.join(others)}: not one of the builtins this challenge allows. {NOT_IN_PUBLIC}")
+    new_cpu = new_builtins_cpu(costs)
     if 20 * new_cpu < 19 * ex_cpu:
         tenths = 1000 * new_cpu // ex_cpu  # rounded down, so never shown as 95.0%
         raise Reject(
             f"the builtins that are new in Plutus V4 are {tenths // 10}.{tenths % 10}% of its ExCPU; "
-            f"they must be at least 95%. {PRIVATE}"
+            f"they must be at least 95%. {NOT_IN_PUBLIC}"
         )
     return new_cpu / ex_cpu
 
@@ -419,18 +432,22 @@ def cost(events: dict[str, int]) -> int:
     return events["Ir"] + 10 * first + 100 * (events["ILmr"] + events["DLmr"])
 
 
-def native_ms(flat: Path, decode: Path) -> float:
-    """Milliseconds to run the script, less those of its control: the medians of NATIVE_RUNS.
+# ExCPU spent on anything but the new builtins counts against the score, a cycle for every 8: the
+# challenge is about the new builtins.
+OTHER_EX_CPU_PER_CYCLE = 8
 
-    Shown, and ranks nothing, so how each run ends does not matter: evaluate has judged that.
-    """
-    seconds: dict[Path, list[float]] = {flat: [], decode: []}
-    for _ in range(NATIVE_RUNS):
-        for path, times in seconds.items():
-            start = time.perf_counter()
-            run(uplc(path, *IN_BUDGET), EVALUATE_SECONDS)
-            times.append(time.perf_counter() - start)
-    return round(1000 * (median(seconds[flat]) - median(seconds[decode])), 3)
+
+def est_cycles(program: dict[str, int], decode: dict[str, int], ex_cpu: int, new_cpu: int) -> int:
+    """The score, from Callgrind's counts for the script and its control, and the script's ExCPU, all
+    of it and the new builtins' part."""
+    return cost(program) - cost(decode) - (ex_cpu - new_cpu) // OTHER_EX_CPU_PER_CYCLE
+
+
+# Callgrind's counts for one script can differ by a few instructions between two runs, and by some
+# hundred cycles where its files have longer names. cb's preflight wants the same metrics from two
+# runs, so those that are counted are rounded to the nearest 10,000: under 0.01% of the baseline's.
+# score prints them on stderr as they were.
+COUNTED_DIGITS = -4
 
 
 # The two commands
@@ -441,7 +458,8 @@ class Checked(NamedTuple):
     path: Path  # of a file with those bytes
     ex_cpu: int
     ex_mem: int
-    share: float  # of ex_cpu, in the new builtins
+    new_cpu: int  # the new builtins' part of ex_cpu
+    share: float  # the same, as a share
 
 
 def check(scratch: Path) -> Checked:
@@ -451,7 +469,8 @@ def check(scratch: Path) -> Checked:
     path.write_bytes(flat)
     admit(path)
     used = evaluate(path)
-    return Checked(flat, path, *used, check_new_builtins(tally(path, used), used[0]))
+    costs = tally(path, used)
+    return Checked(flat, path, *used, new_builtins_cpu(costs), check_new_builtins(costs, used[0]))
 
 
 def verify(scratch: Path) -> dict:
@@ -473,19 +492,22 @@ def score(scratch: Path) -> dict:
         raise Infra(f"the control run, which only decodes the script, failed: {why}") from exc
     c.path.write_bytes(c.flat)
     program = callgrind(c.path)
-    est_cycles = cost(program) - cost(decode)
-    if est_cycles <= 0:
-        raise Reject(f"the script costs no more to run than to decode (est_cycles is {est_cycles}): nothing to score")
-    decode_path = scratch / "control.flat"
-    decode_path.write_bytes(control(c.flat))
+    exact_cycles = est_cycles(program, decode, c.ex_cpu, c.new_cpu)
+    exact_instructions = program["Ir"] - decode["Ir"]
+    print(f"judge.py: before rounding, est_cycles {exact_cycles}, instructions {exact_instructions}", file=sys.stderr)
+    cycles = round(exact_cycles, COUNTED_DIGITS)
+    if cycles <= 0:
+        raise Reject(
+            f"the script's est_cycles is {cycles} after 1/{OTHER_EX_CPU_PER_CYCLE} of the ExCPU not spent on "
+            "the new builtins; it must be above 0"
+        )
     return {"metrics": {
-        "est_cycles": est_cycles,
-        "instructions": program["Ir"] - decode["Ir"],
+        "est_cycles": cycles,
+        "instructions": round(exact_instructions, COUNTED_DIGITS),
         "ex_cpu": c.ex_cpu,
         "ex_mem": c.ex_mem,
         "script_bytes": len(c.flat),
         "new_builtin_share": round(c.share, 4),
-        "native_ms": native_ms(c.path, decode_path),
     }}
 
 

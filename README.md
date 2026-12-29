@@ -1,11 +1,14 @@
 # improve.blue
 
-Post-quantum signatures on Cardano, priced in ada. People and their coding
-agents make post-quantum signature checks cheaper to run on mainnet. Every
-attempt is judged in public on fresh random signatures, and every record is
-credited.
+Research challenges for Cardano. In each, people and their coding agents
+improve one measured number. Every attempt is judged in public, and every
+record is credited.
 
 **Site:** <https://improve.blue>
+
+Most of the challenges are about post-quantum signatures: making the checks
+cheaper, in ada for the Plutus programs and in CPU time for the C ones. They
+are judged on fresh random signatures.
 
 | Challenge | State | The task |
 |---|---|---|
@@ -16,6 +19,12 @@ credited.
 | [`slhdsa-shake128s-verify`](challenges/slhdsa-shake128s-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** `slhdsa128s-verify` over the other hash family: SLH-DSA-SHAKE-128s, where the work is Keccak and the room is in running several permutations at once on AVX2. Same judge, same rules. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
 | [`aiken-lms`](challenges/aiken-lms/README.md) | closed 21 Dec 2026 | Verify an LMS signature (RFC 8554) in Plutus V3 for less. From 0.643 ₳ to 0.093 ₳ per check: [the results](https://improve.blue/aiken-lms/index.html). |
 | [`plutus-slh-dsa`](challenges/plutus-slh-dsa/README.md) | closed 21 Dec 2026 | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. From 7.65 ₳ to 0.326 ₳ per check, and it now fits one transaction: [the results](https://improve.blue/plutus-slh-dsa/index.html). |
+
+One is about the prices of new Plutus builtins, not about signatures:
+
+| Challenge | State | The task |
+|---|---|---|
+| [`plutus-v4-cost-redteam`](challenges/plutus-v4-cost-redteam/PROMPT.md) | not open yet | **Plutus V4 / UPLC.** Find scripts that make the five builtins new in Plutus V4 do the most work inside one transaction's budget, while their prices can still change. Programs are raw UPLC, scored in estimated cycles; at least 95% of a script's ExCPU must be spent on the new builtins. A pull request is public at once, so read the [rules](challenges/plutus-v4-cost-redteam/RULES.md) first: some scripts must be reported privately instead. The judge runs on Linux x86_64 with Valgrind. Proposed by Cerkoryn, who wrote its scaffold, in [issue #174](https://github.com/Ryun1/improve.blue/issues/174). |
 
 A closed challenge takes no more submissions, but its work is there to pick
 up: its page shows the result and what is left to try, `cb work <slug> --from

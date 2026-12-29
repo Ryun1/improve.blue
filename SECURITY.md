@@ -27,6 +27,13 @@ Report privately anything that could:
   compiled or while it runs;
 - make `scripts/get-cb.sh` run a `cb` other than the pinned one.
 
+Report privately, too, **a script that is cheap on today's mainnet and slow
+to evaluate**: one that a Cardano node would run now, and that keeps it busy
+for longer than its price covers. The challenge plutus-v4-cost-redteam looks
+for such scripts only among builtins that mainnet does not run yet, and its
+judge refuses the others ([its rules](challenges/plutus-v4-cost-redteam/RULES.md)).
+Send the script and how you measured it.
+
 A problem in `cb` itself can be reported here too; it comes from the
 builder, <https://github.com/Ryun1/auto-research-challenge-builder>, and
 will be followed up there.
@@ -127,7 +134,8 @@ submission.
   promoted without a differential that ran and agreed. The C challenges
   are not Plutus challenges and have no Haskell differential: Accept records
   it as not applicable, and their judges compare the submission's own paths
-  with each other inside verify.
+  with each other inside verify. plutus-v4-cost-redteam has none either: its
+  judge evaluates with the Haskell `uplc` itself.
 - **The differential job is not sandboxed.** Accept's `differential` job
   evaluates the landed program with both evaluators (the judge's and
   Haskell `uplc`) as the runner's own user (which has passwordless sudo on
@@ -161,5 +169,6 @@ what it does not:
 - plutus-falcon-512: [`challenges/plutus-falcon-512/THREAT_MODEL.md`](challenges/plutus-falcon-512/THREAT_MODEL.md)
 - plutus-ml-dsa-44: [`challenges/plutus-ml-dsa-44/THREAT_MODEL.md`](challenges/plutus-ml-dsa-44/THREAT_MODEL.md)
 - plutus-slh-dsa: [`challenges/plutus-slh-dsa/THREAT_MODEL.md`](challenges/plutus-slh-dsa/THREAT_MODEL.md)
+- plutus-v4-cost-redteam: [`challenges/plutus-v4-cost-redteam/THREAT_MODEL.md`](challenges/plutus-v4-cost-redteam/THREAT_MODEL.md)
 - slhdsa128s-verify: [`challenges/slhdsa128s-verify/THREAT_MODEL.md`](challenges/slhdsa128s-verify/THREAT_MODEL.md)
 - slhdsa-shake128s-verify: [`challenges/slhdsa-shake128s-verify/THREAT_MODEL.md`](challenges/slhdsa-shake128s-verify/THREAT_MODEL.md)

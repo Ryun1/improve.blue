@@ -13,7 +13,7 @@ test("missing_file_is_empty", () => {
 });
 
 test("accepts_the_shipped_files", () => {
-  for (const s of ["aiken-lms", "plutus-falcon-512", "plutus-ml-dsa-44", "plutus-slh-dsa"])
+  for (const s of ["aiken-lms", "plutus-falcon-512", "plutus-ml-dsa-44", "plutus-slh-dsa", "plutus-v4-cost-redteam"])
     assert.deepEqual(loadExportConfig(real(s)), { files: ["program.flat.hex"], notices: [] });
   for (const s of ["mldsa44-verify", "slhdsa128s-verify", "slhdsa-shake128s-verify"])
     assert.deepEqual(loadExportConfig(real(s)), { files: [], notices: ["NOTICE"] });

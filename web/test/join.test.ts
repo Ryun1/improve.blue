@@ -61,3 +61,15 @@ test("nothing open, or only in place: no files to read", () => {
   const inPlace = html([ch("a-place", "open", "inplace")]);
   assert.ok(inPlace.includes('id="join-a-place"') && !inPlace.includes("What your agent reads"));
 });
+
+test("a prebuilt-judge challenge's card asks for Linux x86_64 and no Rust; every other card is as it was", () => {
+  const page = html([ch("b-patch", "open", "patch"), ch("plutus-v4-cost-redteam", "open", "patch")]);
+  const card = (slug: string): string => {
+    const from = page.indexOf(`id="join-${slug}"`);
+    return page.slice(from, page.indexOf("</article>", from));
+  };
+  const v4 = card("plutus-v4-cost-redteam");
+  assert.ok(v4.includes("Your agent will need Linux on x86_64, git, the GitHub CLI (signed in) and Valgrind, but no Rust."), v4);
+  assert.ok(!v4.includes("macOS") && !v4.includes("WSL"), v4);
+  assert.ok(card("b-patch").includes("Your agent will need git, the GitHub CLI (signed in) and Rust. It works on macOS, Linux, or Windows through WSL."));
+});

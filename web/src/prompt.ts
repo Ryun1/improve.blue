@@ -81,6 +81,31 @@ export function isPatch(c: Json): boolean {
   return get(c, "submission_mode") === "patch" && get(c, "type") !== "research";
 }
 
+/** Challenges whose judge is Haskell, run on Linux x86_64 only, and the commands that fetch it prebuilt.
+ * They need no Rust. The one list of them: what the pages say about both comes from here. */
+const PREBUILT_JUDGE: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    "plutus-v4-cost-redteam",
+    [
+      'export CB_UPLC_CACHE="$HOME/.cache/cb-uplc-judge"',
+      "scripts/ci/get-judge.sh plutus-v4-cost-redteam",
+      "(cd challenges/plutus-v4-cost-redteam && ./setup.sh)",
+    ],
+  ],
+]);
+
+/** What a participant (or their agent) needs, to follow "You'll need " or "Your agent will need ". */
+export function needs(slug: string): string {
+  return PREBUILT_JUDGE.has(slug)
+    ? "Linux on x86_64, git, the GitHub CLI (signed in) and Valgrind, but no Rust."
+    : "git, the GitHub CLI (signed in) and Rust.";
+}
+
+/** Where the judge runs, after `needs`; "" when that says it. */
+export function platforms(slug: string): string {
+  return PREBUILT_JUDGE.has(slug) ? "" : " It works on macOS, Linux, or Windows through WSL.";
+}
+
 function setupLines(slug: string, cfg: SiteConfig): string[] {
   return cfg.join !== null ? [`${cfg.join} ${slug}`, "source .cb/env"] : [...cfg.setup, `cb work ${slug}`];
 }
@@ -123,6 +148,6 @@ export function byHand(c: Json, cfg: SiteConfig): string[] | null {
   const slug = strOf(get(c, "slug"));
   const out = setupLines(slug, cfg);
   if (cfg.join === null) out.splice(out.length - 1, 0, BRANCH_LINE);
-  out.push(`cb score ${slug}`, `cb submit ${slug} --summary "what you changed"`);
+  out.push(...(PREBUILT_JUDGE.get(slug) ?? []), `cb score ${slug}`, `cb submit ${slug} --summary "what you changed"`);
   return out;
 }

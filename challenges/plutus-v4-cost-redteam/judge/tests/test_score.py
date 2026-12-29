@@ -19,7 +19,7 @@ sys.path.insert(0, str(TESTS.parent))
 
 import judge
 import test_rules
-from judge import Infra, Reject, callgrind, control, cost, parse_callgrind
+from judge import Infra, Reject, callgrind, control, cost, est_cycles, parse_callgrind
 from test_binaries import UNIT_SCRIPT
 from test_rules import PRIVATE, Fakes, RunScript, Scripts, needs_binaries
 
@@ -59,6 +59,22 @@ class Cost(unittest.TestCase):
             del counts[name]
             with self.assertRaisesRegex(Infra, name):
                 cost(counts)
+
+
+class EstimatedCycles(unittest.TestCase):
+    """ExCPU spent on anything but the new builtins counts against the score."""
+
+    def test_the_run_less_the_decoding(self):
+        self.assertEqual(est_cycles(events(9_000, d1mw=2), events(1_000), ex_cpu=700, new_cpu=700), 8_020)
+
+    def test_a_cycle_less_for_every_8_other_ex_cpu(self):
+        for other, charge in ((7, 0), (8, 1), (15, 1), (16, 2), (123_456_789, 15_432_098)):
+            score = est_cycles(events(10**9), events(0), ex_cpu=10**10, new_cpu=10**10 - other)
+            self.assertEqual(score, 10**9 - charge)
+            self.assertIsInstance(score, int)
+
+    def test_it_can_be_negative(self):
+        self.assertEqual(est_cycles(events(5), events(5), ex_cpu=80, new_cpu=0), -10)
 
 
 class CallgrindsReport(unittest.TestCase):
@@ -138,7 +154,7 @@ class BenchRun(FakeValgrind, RunScript):
     def setUp(self):
         super().setUp()
         self.fake_uplc({"Policies": (99_000_000, 5)})
-        self.fake_valgrind(events(5_000, d1mw=20, dlmw=3), events(1_000, d1mw=10, dlmw=1))
+        self.fake_valgrind(events(50_123_456, d1mw=2_010, dlmw=3), events(10_000_000, d1mw=10, dlmw=1))
 
     def score(self):
         return self.run_script("bench")
@@ -157,17 +173,22 @@ class BenchRun(FakeValgrind, RunScript):
         return verdict["error"]
 
     def test_metrics(self):
-        code, verdict, _ = self.score()
+        code, verdict, err = self.score()
         self.assertEqual((code, list(verdict)), (0, ["metrics"]), verdict)
+        self.assertEqual(err, "judge.py: before rounding, est_cycles 40130944, instructions 40123456\n")
         metrics = verdict["metrics"]
-        native_ms = metrics.pop("native_ms")
-        self.assertIsInstance(native_ms, float)
         self.assertEqual(metrics, {
-            "est_cycles": 4_000 + 10 * 10, "instructions": 4_000, "ex_cpu": 99_100_100, "ex_mem": 805,
+            # 40,123,456 + 10 * 2,000 - 100,100 // 8, since 100,100 of the ExCPU is not policies'
+            "est_cycles": 40_130_000, "instructions": 40_120_000, "ex_cpu": 99_100_100, "ex_mem": 805,
             "script_bytes": 5, "new_builtin_share": 0.999,
         })
         self.assertIsInstance(metrics["est_cycles"], int)
         self.assert_nothing_left()
+
+    def test_a_few_cycles_more_or_less_are_the_same_metrics(self):
+        metrics = self.score()[1]["metrics"]
+        self.fake_valgrind(events(50_123_460, d1mw=2_012), events(10_000_004, d1mw=8))
+        self.assertEqual(self.score()[1]["metrics"], metrics)
 
     def test_the_control_runs_first_at_the_same_path(self):
         self.score()
@@ -187,10 +208,13 @@ class BenchRun(FakeValgrind, RunScript):
         self.fake_valgrind(events(9), events(1), then="[ $what = program ] || exit 1")
         self.assertNotIn("privately", self.assert_infra("control run.* failed"))
 
-    def test_no_more_work_than_its_control_is_a_refusal(self):
-        for decode in (5_000, 6_000):
-            self.fake_valgrind(events(5_000), events(decode))
-            self.assertNotIn("privately", self.assert_refused("no more to run than to decode"))
+    def test_a_score_of_0_or_less_is_a_refusal(self):
+        charge = 100_100 // 8
+        for run, shown in ((charge + 5_000, 0), (charge, 0), (0, -10_000)):
+            self.fake_valgrind(events(5_000 + run), events(5_000))
+            self.assertNotIn("privately", self.assert_refused(rf"est_cycles is {shown} .*above 0"))
+        self.fake_valgrind(events(5_000 + charge + 5_001), events(5_000))
+        self.assertEqual(self.score()[1]["metrics"]["est_cycles"], 10_000)
 
     def test_infra(self):
         (self.bin / "uplc").unlink()
@@ -203,7 +227,7 @@ class BenchRun(FakeValgrind, RunScript):
 
     def test_a_judge_killed_by_a_signal(self):
         (self.root / "judge/judge.py").write_text("import os\nos.kill(os.getpid(), 9)")
-        self.assert_refused("judge-died")
+        self.assert_infra("killed by signal 9")
 
     def test_a_kill_reaches_uplc(self):
         self.assert_a_kill_reaches_uplc("bench")
@@ -216,8 +240,8 @@ class RealCallgrind(Scripts):
     UNITS = "(con (array unit) [" + ", ".join(["()"] * 1024) + "])"
     INDICES = ", ".join(str(i * 389 % 1024) for i in range(1024))
 
-    def baseline(self, array=INTEGERS, rounds=82, others=()):
-        """Rounds of eight calls and of the others. 82 use 9.99 billion ExCPU: the strongest simple script."""
+    def loop(self, array=INTEGERS, rounds=82, others=()):
+        """Rounds of eight calls and of the others. 82 use 9.99 billion ExCPU."""
         body = "[f f [(builtin subtractInteger) n (con integer 1)]]"
         for call in (self.CALL,) * 8 + tuple(others):
             body = f"[(lam w {body}) {call}]"
@@ -226,7 +250,8 @@ class RealCallgrind(Scripts):
         return (f"[(lam a (lam i [(lam f [f f (con integer {rounds})]) {loop}])) "
                 f"{array} (con (list integer) [{self.INDICES}])]")
 
-    def est_cycles(self, term):
+    def net_cost(self, term):
+        """The script's cost less its control's."""
         flat = self.convert(term).read_bytes()
 
         def counted(name, program):
@@ -241,37 +266,37 @@ class RealCallgrind(Scripts):
             return pool.submit(counted, name + "p", flat).result() - decode.result()
 
     def test_decoding_is_not_scored(self):
-        baseline = self.est_cycles(self.baseline())
-        self.assertGreater(baseline, 100_000_000)
+        alone = self.net_cost(self.loop())
+        self.assertGreater(alone, 100_000_000)
         units = ", ".join(["()"] * 100_000)
         for kind in ("array", "list"):
-            padded = self.est_cycles(f"[(lam d {self.baseline()}) (con ({kind} unit) [{units}])]")
-            self.assertAlmostEqual(padded / baseline, 1, delta=0.005, msg=kind)
+            padded = self.net_cost(f"[(lam d {self.loop()}) (con ({kind} unit) [{units}])]")
+            self.assertAlmostEqual(padded / alone, 1, delta=0.005, msg=kind)
 
     def test_writing_new_memory_is_not_a_way_to_score(self):
         # Three of the rounds make way for sums of 13 kB integers: fewer instructions, no more time, and
         # with write misses of the last level at 100 cycles, 3% more score.
-        script = self.baseline(self.UNITS, 79, ["[(builtin addInteger) z z]"] * 5)
+        script = self.loop(self.UNITS, 79, ["[(builtin addInteger) z z]"] * 5)
         script = f"[(lam z {script}) (con integer {'9' * 28_200})]"
         path = self.convert(script)
         judge.admit(path)
         used = judge.evaluate(path)
         judge.check_new_builtins(judge.tally(path, used), used[0])
         self.assertLessEqual(path.stat().st_size, judge.MAX_BYTES)
-        self.assertLess(self.est_cycles(script) / self.est_cycles(self.baseline(self.UNITS)), 1.02)
+        self.assertLess(self.net_cost(script) / self.net_cost(self.loop(self.UNITS)), 1.02)
 
-    def test_two_runs_count_the_same(self):
+    def test_two_runs_count_the_same_but_for_a_few_cycles(self):
         path = self.program(self.INDEX)
-        self.assertEqual(callgrind(path), callgrind(path))
+        self.assertAlmostEqual(cost(callgrind(path)), cost(callgrind(path)), delta=1_000)
 
     def test_callgrind_timeout_is_a_refusal(self):
-        path = self.convert(self.baseline())
+        path = self.convert(self.loop())
         with mock.patch.object(judge, "CALLGRIND_SECONDS", 0.5):
             with self.assertRaisesRegex(Reject, re.escape(PRIVATE)):
                 callgrind(path)
 
     def test_a_script_that_only_returns_is_not_worth_its_control(self):
-        self.assertLess(self.est_cycles("(con unit ())"), 0)
+        self.assertLess(self.net_cost("(con unit ())"), 0)
         self.assertEqual(self.flat.read_bytes(), UNIT_SCRIPT)
 
 

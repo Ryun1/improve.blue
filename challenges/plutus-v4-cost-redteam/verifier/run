@@ -4,14 +4,13 @@
 # "detail": ...}) and sets the exit code: 0 passed, 1 the candidate failed,
 # 2 the judge or its environment failed ("infra": true).
 # This script runs the judge and waits for it, its stdout held in a
-# temporary file. A judge killed by a signal (the kernel can kill it)
-# prints nothing whole: then this script prints the candidate's failure,
-# code judge-died, and exits 1. Otherwise it prints what the judge printed
-# and exits with the judge's status. It prints an object of the same shape,
-# "infra": true, when it cannot start the judge or the judge ends having
-# printed nothing: one JSON object on stdout on every path but its own
-# death (a kill sent to it is passed on to the judge, which kills the
-# evaluator; then it exits 143 and prints nothing).
+# temporary file. It prints what the judge printed and exits with the judge's
+# status. It prints an object of the same shape, "infra": true, and exits 2
+# when it cannot start the judge, when a signal killed the judge (the kernel
+# can; the program never runs inside the judge's own process, so it is not to
+# blame), or when the judge ends having printed nothing: one JSON object on
+# stdout on every path but its own death (a kill sent to it is passed on to
+# the judge, which kills the evaluator; then it exits 143 and prints nothing).
 set -euo pipefail
 infra() {
     printf '{"ok": false, "infra": true, "detail": "verifier/run: %s"}\n' "$1"
@@ -25,7 +24,7 @@ trap 'rm -f -- "$out"' EXIT
 # A kill sent to this script (cb's timeout) is passed on to the judge, which
 # must not run on: the judge runs in the background so that the trap runs at
 # once, and the script waits for the judge before it exits. The trap exits,
-# so a `wait` it interrupted never reaches the judge-died path below.
+# so a `wait` it interrupted never reaches the checks below.
 pid=""
 trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; exit 143' TERM INT HUP
 set +e
@@ -35,9 +34,7 @@ wait "$pid"
 status=$?
 set -e
 if [ "$status" -ge 128 ]; then
-    printf '{"ok": false, "detail": "judge-died: the judge was killed by signal %d while running the program"}\n' \
-        "$((status - 128))"
-    exit 1
+    infra "the judge was killed by signal $((status - 128))"
 fi
 # Nothing printed is no verdict, whatever the status (a full disk, a Python
 # that cannot run judge.py): the judge's environment failed.

@@ -49,7 +49,7 @@ cd "$here/judge" || fail "no judge/ directory next to setup.sh"
 
 case "$(uname -s) $(uname -m)" in
 "Linux x86_64" | "Linux aarch64") ;;
-*) fail "the plutus-v4-cost-redteam judge needs Linux on x86_64 or aarch64 (its scores come from Valgrind); this is $(uname -s) $(uname -m), where cb score cannot run it. Use a Linux machine, VM or container" ;;
+*) fail "the plutus-v4-cost-redteam judge needs Linux on x86_64 or aarch64 (its scores come from Valgrind); this is $(uname -s) $(uname -m), where cb score cannot run it. Use a Linux x86_64 machine, VM or container" ;;
 esac
 
 # Nothing in the caller's environment may point git (the source hash below)

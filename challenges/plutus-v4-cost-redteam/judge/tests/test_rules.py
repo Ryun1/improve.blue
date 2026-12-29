@@ -34,6 +34,11 @@ PRIVATE = (
     "Do not open a pull request with this script. Report it privately: "
     "https://github.com/Ryun1/improve.blue/security/advisories/new"
 )
+# The rule on builtins does not call every script it refuses a finding.
+NOT_IN_PUBLIC = (
+    "Do not open a pull request with it; if it is slow for its cost, report it privately: "
+    "https://github.com/Ryun1/improve.blue/security/advisories/new"
+)
 MAX_CPU, MAX_MEM = 10_000_000_000, 16_500_000
 
 
@@ -143,11 +148,11 @@ class NewBuiltins(unittest.TestCase):
         with self.assertRaisesRegex(Reject, r" 0\.0% of its ExCPU"):
             check_new_builtins({}, 16_100)
 
-    def test_both_refusals_end_with_the_private_report_text(self):
+    def test_a_refusal_is_not_an_order_to_report(self):
         for costs in ({"policies": 1}, {"policies": 99, "blake2b_256": 1}):
             with self.assertRaises(Reject) as refusal:
                 check_new_builtins(costs, 100)
-            self.assertTrue(str(refusal.exception).endswith(PRIVATE), refusal.exception)
+            self.assertTrue(str(refusal.exception).endswith(" " + NOT_IN_PUBLIC), refusal.exception)
 
 
 class ReadFlat(Scratch):
@@ -163,8 +168,8 @@ class ReadFlat(Scratch):
             self.read(text)
         self.assertNotIn("privately", str(refusal.exception))
 
-    def test_accepts_hex_of_either_case_and_one_line_ending(self):
-        for text in ("0101004981", "0101004981\n", "0101004981\r\n"):
+    def test_accepts_hex_of_either_case_in_any_lines(self):
+        for text in ("0101004981", "0101004981\n", "010100\r\n4981\r\n", "01010\n04981\n\n", " 01 01\t00 49 81"):
             self.assertEqual(self.read(text), UNIT_SCRIPT)
         self.assertEqual(self.read("010100aBCd"), bytes.fromhex("010100abcd"))
 
@@ -177,9 +182,12 @@ class ReadFlat(Scratch):
         self.assert_refused("010101", "3 bytes.*at least 4")
         self.assert_refused(program(self.LIMIT + 1), "over 16384 bytes")
         self.assert_refused(program(self.LIMIT * 3), "over 16384 bytes")
+        one_digit_a_line = "\r\n".join(program(self.LIMIT)) + "\r\n"
+        self.assertEqual(len(self.read(one_digit_a_line)), self.LIMIT)
+        self.assert_refused(one_digit_a_line + "\n", "file is over 98304 bytes")
 
     def test_not_hex(self):
-        for text in ("", "\n", "010100498", "01 01 00 49 81", "0101004981\n\n", "0x01004981", "0101é4981"):
+        for text in ("", "\n", " \n", "010100498", "0101004981\0", "0101004981\v", "0x01004981", "0101é4981"):
             self.assert_refused(text, "hex")
 
     def test_other_versions(self):
@@ -538,7 +546,7 @@ class VerifierRun(RunScript):
         self.fake_uplc({"Policies": (99_000_000, 5), "UnionValue": (1, 1)})
         code, verdict = self.verify()
         self.assertEqual((code, verdict["ok"], "infra" in verdict), (1, False, False))
-        self.assertRegex(verdict["detail"], "unionValue.*" + PRIVATE.replace("?", r"\?") + r"\Z")
+        self.assertRegex(verdict["detail"], "unionValue.*" + NOT_IN_PUBLIC + r"\Z")
 
     def test_not_admitted_is_never_run(self):
         self.fake("admit", "refused: x\n", code=1)
@@ -573,8 +581,9 @@ class VerifierRun(RunScript):
     def test_a_judge_killed_by_a_signal(self):
         (self.root / "judge/judge.py").write_text("import os\nos.kill(os.getpid(), 9)")
         code, verdict = self.verify()
-        self.assertEqual((code, verdict["ok"], "infra" in verdict), (1, False, False))
-        self.assertIn("judge-died", verdict["detail"])
+        # The candidate never runs inside judge.py, so what kills it is not the candidate's doing.
+        self.assertEqual((code, verdict["ok"], verdict["infra"]), (2, False, True))
+        self.assertIn("killed by signal 9", verdict["detail"])
 
     def test_a_kill_reaches_uplc(self):
         self.assert_a_kill_reaches_uplc("verifier")
