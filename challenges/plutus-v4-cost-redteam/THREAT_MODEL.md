@@ -54,9 +54,11 @@ The scores are not rounded, and are recomputed from the Intel run's counts by th
 | An argument that is never used, its control up to 242 million cycles | 32 | -0.05% to +0.02% |
 | The same, its control 424 million to 998 million | 3 | -0.06% to -0.01% |
 | The same constants, encoded differently | 112 | -0.32% to +0.28% |
-| Another order of a large array, and other indices | 9 | -0.04% to +0.09% |
+| Another random order of a large array, and other random indices | 9 | -0.04% to +0.09% |
 
 The bar is 2%. The largest differences are in programs of the two filters, which score far under the baseline. x86_64 has no such table yet.
+
+**What does count is the data that a program uses.** Which elements it reads, in what order, and how many, decides how much of its data the cache can still hold, and that is the builtins' work: with the same calls, sizes and ExCPU, a chosen order scored up to 1.2% more than a random one, and a larger array up to 3.4% more than one that nearly fits the cache. The baseline's array is past that size already. Calling different builtins in turn can miss in the cache for instructions too; in our tests that always cost more than it gained.
 
 **Why is there a limit on the control?** For time, since a dear decoding is as exact as a cheap one. Under Callgrind a program whose control costs 240 million cycles takes about 20 s to score. The dearest to decode that was found costs 1,598 million, and its control alone takes about a minute. The limit, 250,000,000 cycles, is far above what a script needs: the baseline's control costs 32 million. Where the controls of the six scripts above were compared, they cost 5% to 14% less on x86_64 than on arm64. A control that runs out of Callgrind's 300 s is refused in the same way.
 

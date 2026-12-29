@@ -34,7 +34,8 @@ an issue or a fork.
   ([SCORING.md](SCORING.md)).
 - **Where data lies in memory hardly matters.** In the simulated caches any
   line can stand anywhere. What is left moved no score by more than 0.5% in
-  our measurements ([THREAT_MODEL.md](THREAT_MODEL.md)).
+  our measurements. How much data a script reads, and in what order, does
+  count ([THREAT_MODEL.md](THREAT_MODEL.md)).
 - **The score is counted, not timed**, with a simulated cache of a fixed size,
   and a script cannot tell that it is being measured.
 - **A script cannot print a result of its own making.** The judge reads the

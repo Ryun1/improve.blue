@@ -41,7 +41,9 @@ the builtins, not for a choice of addresses
 **There is no second or last level in the score.** A node has them, and data
 that has to come from memory costs it more than 10 cycles. A last level with
 room for all that a script allocates would only miss where memory is used for
-the first time, and those misses say nothing of the builtins.
+the first time, and those misses say nothing of the builtins. So a script
+whose data has to come from memory scores no more than one whose data stays
+in a node's larger caches, though a node may take longer over it.
 
 The work is counted, not timed, so a busy machine does not change it.
 

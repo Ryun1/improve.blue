@@ -124,6 +124,8 @@ def test_candidate_timeout_is_a_refusal(self):   # a fake uplc that sleeps
 **Interfaces:**
 - Produces: `control(flat: bytes) -> bytes`; `cost(events: dict[str, int]) -> int`; `callgrind(flat: Path) -> dict[str, int]`; `score` prints `{"metrics": {"est_cycles", "instructions", "ex_cpu", "ex_mem", "script_bytes", "new_builtin_share"}}`, the first two rounded to the nearest 10,000, and those two unrounded on stderr.
 
+**Superseded on 2026-12-29:** the weights, the cache options and `-A256m` below are the first version's. `SCORING.md` and `judge/judge.py` in the challenge have the present ones.
+
 - [ ] **Step 1: Write the failing tests:**
 
 ```python
