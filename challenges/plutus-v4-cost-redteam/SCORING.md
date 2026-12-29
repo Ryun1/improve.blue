@@ -6,17 +6,16 @@ evaluator do, in estimated cycles. Higher is better.
 ## The formula
 
 ```text
-cost(run)  = Ir + 10 × (I1mr + D1mr + D1mw) + 100 × (ILmr + DLmr)
+cost(run)  = Ir + 10 × (I1mr + D1mr + D1mw)
 est_cycles = cost(program) − cost(control) − (ex_cpu − new_cpu) ÷ 8
 ```
 
 The division is rounded down, and the score to the nearest 10,000.
 
 - **`cost`** is an estimate of cycles from Callgrind's counts for one run of
-  the evaluator: 1 for each instruction (`Ir`), 10 for each miss of a
-  first-level cache (`I1mr` for instructions, `D1mr` and `D1mw` for reads
-  and writes of data), and 100 for each read that misses the last level too
-  (`ILmr`, `DLmr`).
+  the evaluator: 1 for each instruction (`Ir`), and 10 for each miss of a
+  cache (`I1mr` for instructions, `D1mr` and `D1mw` for reads and writes of
+  data).
 - **`program`** is your script, run within a transaction's budget.
 - **`control`** is the same script, decoded and never run. It takes off the
   work of starting the evaluator and of decoding the script (below).
@@ -29,14 +28,20 @@ refused.
 
 ## The simulated cache
 
-Callgrind simulates the processor's caches, always with the same sizes, so
-the cache of the machine that scores does not matter:
+Callgrind simulates two caches, always with the same sizes, so the cache of
+the machine that scores does not matter: 32 KiB for instructions and 32 KiB
+for data, both in lines of 64 bytes.
 
-| Cache | Size | Ways | Line |
-|---|---|---|---|
-| First level, instructions | 32 KiB | 8 | 64 bytes |
-| First level, data | 32 KiB | 8 | 64 bytes |
-| Last level | 32 MiB | 16 | 64 bytes |
+**Any line can stand anywhere in them** (they are fully associative), which is
+not so in a processor. What a cache still holds then depends on how much was
+used since, and hardly on where it lies in memory: a score is for the work of
+the builtins, not for a choice of addresses
+([THREAT_MODEL.md](THREAT_MODEL.md) has the measurements).
+
+**There is no second or last level in the score.** A node has them, and data
+that has to come from memory costs it more than 10 cycles. A last level with
+room for all that a script allocates would only miss where memory is used for
+the first time, and those misses say nothing of the builtins.
 
 The work is counted, not timed, so a busy machine does not change it.
 
@@ -51,11 +56,9 @@ judge wraps the script so that it is decoded in the same way and never run:
 
 It counts that run as it counts the script's, and subtracts it.
 
-Decoding also decides where the script's data lies and what the simulated
-cache still holds, which a subtraction cannot take off. The dearer the
-decoding, the more that matters. So **a script whose control costs over
-250,000,000 estimated cycles is refused**, and has to be made cheaper to
-decode. The baseline's control costs about 34,000,000
+**A script whose control costs over 250,000,000 estimated cycles is refused**,
+and has to be made cheaper to decode: it would take minutes to score. The
+baseline's control costs about 32,000,000 on arm64, and less on x86_64
 ([THREAT_MODEL.md](THREAT_MODEL.md) has the measurements).
 
 ## What is not counted
@@ -63,8 +66,8 @@ decode. The baseline's control costs about 34,000,000
 - **Garbage collection is not counted.** The scored runs give the evaluator
   1 GiB for new memory (`+RTS -V0 -A1g`), over twice what any script found
   makes it allocate. The judge does not take that for granted: it reads the
-  evaluator's own count, from a run of its own, and refuses a script if garbage was collected in its
-  run, or in its control's, before the end.
+  evaluator's own count, from a run of its own, and refuses a script if
+  garbage was collected in its run, or in its control's, before the end.
 - `est_cycles` is an estimate made to compare scripts with each other. It is
   not a node's time.
 - **The price of the work is not in the score.** `est_cycles` counts work, not

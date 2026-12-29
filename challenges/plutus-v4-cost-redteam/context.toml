@@ -73,7 +73,7 @@ judge_note = "Yes, at one commit: the judge runs the Haskell evaluator of Inters
 [scoring]
 formula = "est_cycles = cycles(script) - cycles(control) - ExCPU not on the new builtins / 8"
 explain = [
-  "Cycles are estimated from Callgrind's counts: 1 for an instruction, 10 for a miss of a first-level cache, and 100 for a read that misses the last level too. The cache is simulated, so the machine's own does not matter.",
+  "Cycles are estimated from Callgrind's counts: 1 for an instruction and 10 for a miss of a 32 KiB cache. The cache is simulated, so the machine's own does not matter, and where data lies in memory hardly does.",
   "The control is the same script, decoded and never run. Decoding is not in a script's budget, so it is not in its score. A script whose control costs over 250,000,000 cycles is refused.",
   "ExCPU spent on anything but the five new builtins counts against the score, because the challenge is about the new builtins. A script must score above 0.",
 ]

@@ -19,9 +19,10 @@ script, not a fault of the judge.
 
 score does the same, then counts what the script costs to run, in estimated cycles: Callgrind's
 count for the script less its count for a control, which decodes the script and does not run it.
-Decoding is not in a script's budget, so it must not be in its score. A script whose control costs
-too much, or that has garbage collected in either run, is refused: what the control takes off would
-not be exact. ExCPU spent on anything but the new builtins counts against the score.
+Decoding is not in a script's budget, so it must not be in its score. A script that has garbage
+collected in either run is refused, since that would count, and so is one whose control costs too
+much, since it would take minutes to score. ExCPU spent on anything but the new builtins counts
+against the score.
 
 setup.sh puts the two binaries in judge/bin. uplc has the cost model built in; judge/cost-model
 has copies of it and of the limits, to read. The tests check that they agree.
@@ -65,7 +66,7 @@ TALLY_SECONDS = 30
 ADMIT_SECONDS = 30
 # The same evaluation again, with more memory.
 COLLECTIONS_SECONDS = 30
-# Callgrind is 100 to 200 times slower than the evaluation, which has passed by then.
+# Callgrind is some hundred times slower than the evaluation, which has passed by then.
 CALLGRIND_SECONDS = 300
 MAX_OUTPUT = 1 << 20  # of each output, in bytes
 MAX_EXCERPT = 400  # characters
@@ -83,6 +84,10 @@ NOT_IN_PUBLIC = (
 
 class Reject(Exception):
     """The candidate fails: exit 1."""
+
+
+class OutOfTime(Reject):
+    """A run under Callgrind takes too long."""
 
 
 class Infra(Exception):
@@ -367,12 +372,14 @@ def control(flat: bytes) -> bytes:
     return flat[:3] + CONTROL + flat[3:]
 
 
-# A simulated cache, so the machine's own does not matter: 32 KiB, 8-way, for instructions and for
-# data, and a last level of 32 MiB, 16-way, all with lines of 64 bytes. No options from files, and
-# no debugger's pipes, which a run that is killed would leave in /tmp.
+# A simulated cache, so the machine's own does not matter: 32 KiB for instructions and 32 KiB for
+# data, in lines of 64 bytes. Each is a single set of 512 lines, so a miss says how much a script uses
+# in turn, and not which addresses that has. Callgrind wants a last level too, whose misses do not
+# count (cost). No options from files, and no debugger's pipes, which a run that is killed would leave
+# in /tmp.
 CALLGRIND = (
     "--tool=callgrind", "--command-line-only=yes", "--vgdb=no", "--quiet", "--cache-sim=yes",
-    "--I1=32768,8,64", "--D1=32768,8,64", "--LL=33554432,16,64",
+    "--I1=32768,512,64", "--D1=32768,512,64", "--LL=33554432,16,64",
 )
 # GHC collects garbage each time it has allocated this much, and each time copies what the script
 # decoded, which would then be in the score. No script of 16,384 bytes was found that allocates over
@@ -409,7 +416,7 @@ def callgrind(flat: Path) -> dict[str, int]:
     script = uplc(Path(flat.name), *IN_BUDGET, rts=SCORED_RTS)
     r = run([valgrind, *CALLGRIND, f"--callgrind-out-file={out.name}", *script], CALLGRIND_SECONDS, flat.parent)
     if r.timed_out:
-        raise Reject(f"the script takes over {CALLGRIND_SECONDS} s under Callgrind. {PRIVATE}")
+        raise OutOfTime(f"the script takes over {CALLGRIND_SECONDS} s under Callgrind. {PRIVATE}")
     if r.code != 0:
         raise Reject(f"the script passes, but not under Callgrind ({how_it_ended(r)}). {PRIVATE}")
     try:
@@ -446,22 +453,21 @@ def collections(flat: Path) -> int:
         raise Infra("uplc wrote no report of its garbage collections") from exc
 
 
-CACHE_MISSES = ("I1mr", "D1mr", "D1mw", "ILmr", "DLmr", "DLmw")
+CACHE_MISSES = ("I1mr", "D1mr", "D1mw")
 
 
 def cost(events: dict[str, int]) -> int:
-    """Estimated cycles: one for an instruction, 10 for a miss of a first-level cache, 100 for a
-    read that misses the last level too.
+    """Estimated cycles: one for an instruction and 10 for a miss of a first-level cache.
 
-    KCachegrind's estimate, but for writes that miss the last level (DLmw), which cost only their
-    first-level miss. With no garbage collected, every new line of memory is one, and a processor
-    does not wait for those: at 100 cycles, a script could trade work for large results and score more.
+    KCachegrind's estimate, without its 100 for a miss of the last level. A last level large enough for
+    all that a script allocates misses only where memory is touched for the first time. That is
+    allocation, which a processor does not wait for, or the evaluator's own code and data, and
+    which of those the control has touched already depends on where the script's data lies.
     """
     missing = [name for name in ("Ir", *CACHE_MISSES) if name not in events]
     if missing:
         raise Infra(f"Callgrind's report has no {', '.join(missing)}")
-    first = events["I1mr"] + events["D1mr"] + events["D1mw"]
-    return events["Ir"] + 10 * first + 100 * (events["ILmr"] + events["DLmr"])
+    return events["Ir"] + 10 * sum(events[name] for name in CACHE_MISSES)
 
 
 # ExCPU spent on anything but the new builtins counts against the score, a cycle for every 8: the
@@ -475,9 +481,8 @@ def est_cycles(program: dict[str, int], decode: dict[str, int], ex_cpu: int, new
     return cost(program) - cost(decode) - (ex_cpu - new_cpu) // OTHER_EX_CPU_PER_CYCLE
 
 
-# Decoding also decides where the script's data lies and what is still in the simulated cache, which
-# a subtraction cannot take off. The dearer the decoding, the more it matters: THREAT_MODEL.md has
-# the measurements behind this limit.
+# This bounds how long a score takes. A script at the limit takes about 20 s, the dearest to decode
+# that was found costs over six times as much, and Callgrind's time is limited too (THREAT_MODEL.md).
 MAX_CONTROL_CYCLES = 250_000_000
 
 
@@ -533,6 +538,10 @@ def score(scratch: Path) -> dict:
     c.path.write_bytes(control(c.flat))
     try:
         decode, decode_collections = callgrind(c.path), collections(c.path)
+    except OutOfTime as exc:
+        raise Reject(
+            f"decoding the script takes over {CALLGRIND_SECONDS} s under Callgrind: make the script cheaper to decode"
+        ) from exc
     except Reject as exc:
         why = str(exc).removesuffix(f" {PRIVATE}")
         raise Infra(f"the control run, which only decodes the script, failed: {why}") from exc

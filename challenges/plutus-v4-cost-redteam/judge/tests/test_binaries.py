@@ -16,7 +16,7 @@ BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin")
 VERSION = b"\x01\x01\x00"  # 1.1.0
 # Flat's tags: terms in 4 bits, a type's names in 4 bits each after a 1 bit.
 LAM, APPLY, CON, BUILTIN = "0010", "0011", "0100", "0111"
-UNI_UNIT, UNI_LIST, UNI_APPLY = 3, 5, 7
+UNI_INTEGER, UNI_UNIT, UNI_LIST, UNI_APPLY, UNI_ARRAY = 0, 3, 5, 7, 12
 
 
 def flat(term_bits):

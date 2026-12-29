@@ -88,13 +88,13 @@ A submission is `program.flat.hex` plus `src/` for reading. Verify, in order:
 
 **Score:** `est_cycles`, higher is better, bar 2%:
 
-    cost(p)    = Ir + 10 * (I1mr + D1mr + D1mw) + 100 * (ILmr + DLmr)
+    cost(p)    = Ir + 10 * (I1mr + D1mr + D1mw)
     est_cycles = cost(program) - cost(control) - (ex_cpu - new_cpu) // 8
 
-Callgrind counts these with a fixed simulated cache (32 KiB 8-way L1s, 32 MiB 16-way last level,
-64-byte lines), so the runner's own cache does not matter. The weights are KCachegrind's usual
-estimate, but for `DLmw`, which costs only its first-level miss: with no garbage collected every new line of
-memory is such a miss, and at 100 cycles large results that nobody uses scored 3% for no more time.
+Callgrind counts these with fixed simulated caches (32 KiB for instructions and 32 KiB for data, fully
+associative, 64-byte lines), so the runner's own cache does not matter, and the place of data in memory hardly does.
+The weights are KCachegrind's usual estimate, without its 100 cycles for a miss of the last level: one
+with room for all that a script allocates misses only where memory is touched for the first time.
 The scored runs use `+RTS -V0 -A1g`, so that no garbage is collected: at GHC's default each
 collection copies what the script decoded, and an unused constant added up to 23% to the score. The
 judge reads GHC's own count of collections, and refuses a script if either run had one before its end.
@@ -105,8 +105,8 @@ because the challenge is about the new builtins.
 The control decodes the same script and never runs it: insert bytes `32 11 61` after the
 3-byte version, giving `[(lam d (delay (delay (error)))) (delay PROGRAM)]`. Those are 24 bits, so
 byte-aligned constants stay aligned. Tested on five scripts: it runs, is charged 64,100 ExCPU and
-removes the decoding. A script whose control costs over 250,000,000 cycles is refused: the dearer the
-decoding, the less exact the subtraction.
+removes the decoding. A script whose control costs over 250,000,000 cycles is refused, because
+it would take minutes to score.
 
 `instructions`, `ex_cpu`, `ex_mem`, `script_bytes` and `new_builtin_share` are shown and rank nothing.
 `est_cycles` and `instructions` are rounded to the nearest 10,000, because `cb preflight` needs

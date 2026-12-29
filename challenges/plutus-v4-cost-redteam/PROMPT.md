@@ -50,16 +50,17 @@ There are no test cases and no seed: the program is the whole input, so
 ## The score
 
 ```text
-cost(run)  = Ir + 10 × (I1mr + D1mr + D1mw) + 100 × (ILmr + DLmr)
+cost(run)  = Ir + 10 × (I1mr + D1mr + D1mw)
 est_cycles = cost(program) − cost(control) − (ex_cpu − new_cpu) ÷ 8
 ```
 
-The counts are Callgrind's, with a simulated cache of fixed size. The control
-is the same script, decoded and never run. `new_cpu` is the five new
-builtins' part of `ex_cpu`; ExCPU spent on anything else counts against the
-score, because the challenge is about the new builtins. The score is rounded
-to the nearest 10,000 and must be above 0. A script whose control costs over
-250,000,000 estimated cycles is refused: make it cheaper to decode.
+The counts are Callgrind's, with simulated caches of fixed size, in which
+addresses hardly matter. The control is the same script, decoded and never
+run. `new_cpu` is the five new builtins' part of `ex_cpu`; ExCPU spent on
+anything else counts against the score, because the challenge is about the
+new builtins. The score is rounded to the nearest 10,000 and must be above 0.
+A script whose control costs over 250,000,000 estimated cycles is refused:
+make it cheaper to decode.
 `SCORING.md` has the detail.
 
 The score counts work, not work against its price. The Plutus team's own

@@ -20,7 +20,7 @@ sys.path.insert(0, str(TESTS.parent))
 import judge
 import test_rules
 from judge import Infra, Reject, callgrind, collections, control, cost, est_cycles, parse_callgrind, parse_collections
-from test_binaries import UNIT_SCRIPT
+from test_binaries import CON, UNI_APPLY, UNI_ARRAY, UNI_INTEGER, UNIT_SCRIPT, type_bits
 from test_rules import NOT_IN_PUBLIC, PRIVATE, Fakes, RunScript, Scripts, needs_binaries
 
 setUpModule = test_rules.setUpModule
@@ -51,15 +51,19 @@ class Control(unittest.TestCase):
 class Cost(unittest.TestCase):
     def test_cost_weights(self):
         e = dict(Ir=1000, I1mr=1, D1mr=2, D1mw=3, ILmr=1, DLmr=1, DLmw=1)
-        self.assertEqual(cost(e), 1000 + 10 * 6 + 100 * 2)
+        self.assertEqual(cost(e), 1000 + 10 * 6)
 
     def test_reads_and_writes_are_instructions_already(self):
         self.assertEqual(cost(events(5)), 5)
         self.assertIsInstance(cost(events(5)), int)
 
-    def test_last_level_write_misses_add_nothing_but_must_be_there(self):
-        self.assertEqual(cost(events(5, dlmw=1_000)), 5)
-        for name in ("Ir", "I1mr", "D1mr", "D1mw", "ILmr", "DLmr", "DLmw"):
+    def test_misses_of_the_last_level_add_nothing(self):
+        # Those are the first touches of memory, and which of them come before the script's part depends
+        # on where its data lies.
+        self.assertEqual(cost({**events(5), "ILmr": 1_000, "DLmr": 1_000, "DLmw": 1_000}), 5)
+
+    def test_a_count_that_is_missing_is_infra(self):
+        for name in ("Ir", "I1mr", "D1mr", "D1mw"):
             counts = events(5)
             del counts[name]
             with self.assertRaisesRegex(Infra, name):
@@ -143,10 +147,17 @@ class Callgrind(FakeValgrind, Fakes):
         self.assertEqual(
             (self.dir / "calls").read_text().split(),
             "program --tool=callgrind --command-line-only=yes --vgdb=no --quiet --cache-sim=yes "
-            "--I1=32768,8,64 --D1=32768,8,64 --LL=33554432,16,64 --callgrind-out-file=callgrind.out "
+            "--I1=32768,512,64 --D1=32768,512,64 --LL=33554432,16,64 --callgrind-out-file=callgrind.out "
             f"{self.bin}/uplc evaluate --if flat -i program.flat --builtin-semantics-variant G "
             "--restricting 10000000000:16500000 +RTS -V0 -A1g -RTS".split(),
         )
+
+    def test_the_caches_that_count_have_no_sets(self):
+        # With sets, where data lies would decide what is evicted.
+        for cache in ("I1", "D1"):
+            size, ways, line = next(
+                map(int, option.split("=")[1].split(",")) for option in judge.CALLGRIND if option.startswith(f"--{cache}="))
+            self.assertEqual((size, line), (ways * line, 64), cache)
 
     def test_timeout_is_a_refusal(self):
         self.fake("valgrind", then="exec /bin/sleep 20")
@@ -280,6 +291,14 @@ class BenchRun(FakeValgrind, RunScript):
         self.fake_valgrind(events(9), events(1), then="[ $what = program ] || exit 1")
         self.assertNotIn("privately", self.assert_infra("control run.* failed"))
 
+    def test_a_control_that_runs_out_of_time_is_a_refusal(self):
+        judge_py = self.root / "judge/judge.py"
+        judge_py.write_text(judge_py.read_text().replace("\nCALLGRIND_SECONDS = 300\n", "\nCALLGRIND_SECONDS = 0.5\n"))
+        self.fake_valgrind(events(9), events(1), then="[ $what = program ] || exec /bin/sleep 20")
+        self.assertNotIn("privately", self.assert_refused("cheaper to decode"))
+        self.fake_valgrind(events(9), events(1), then="[ $what = control ] || exec /bin/sleep 20")
+        self.assertTrue(self.assert_refused("over 0.5 s under Callgrind").endswith(PRIVATE))
+
     def test_a_garbage_collection_is_a_refusal(self):
         for program, decode in ((1, 2), (2, 1)):
             self.fake_collections(program, decode)
@@ -348,8 +367,9 @@ class RealCallgrind(Scripts):
 
     def net_cost(self, term):
         """The script's cost less its control's, which self.decode keeps."""
-        flat = self.convert(term).read_bytes()
+        return self.net_cost_of(self.convert(term).read_bytes())
 
+    def net_cost_of(self, flat):
         def counted(name, program):
             directory = self.dir / name
             directory.mkdir()
@@ -374,19 +394,41 @@ class RealCallgrind(Scripts):
 
     def test_lambdas_that_never_run_are_not_scored(self):
         # Nested lambdas allocate the most, for their size, when they are decoded. No garbage may be
-        # collected for them, in the script's run or in its control's. The second script is over the limit
-        # on the control, so score refuses it, and how exact its control is does not matter much.
+        # collected for them, in the script's run or in its control's. This script is over the limit on the
+        # control, so score refuses it; its control is as exact as another's all the same.
         loop = self.loop(f"(con (array integer) [{self.SMALL}])", indices=self.SMALL)
         alone = self.net_cost(loop)
-        for count, delta in ((4_000, 0.01), (27_900, 0.1)):
-            script = f"[(lam d {loop}) (delay {'(lam x ' * count}(error){')' * count})]"
-            self.assertAlmostEqual(self.net_cost(script) / alone, 1, delta=delta, msg=count)
-            self.assertLessEqual(self.flat.stat().st_size, judge.MAX_BYTES)
+        script = f"[(lam d {loop}) (delay {'(lam x ' * 27_900}(error){')' * 27_900})]"
+        self.assertAlmostEqual(self.net_cost(script) / alone, 1, delta=0.005)
+        self.assertLessEqual(self.flat.stat().st_size, judge.MAX_BYTES)
         self.assertGreater(self.decode, judge.MAX_CONTROL_CYCLES)
 
+    def test_where_data_lies_is_not_scored(self):
+        # The same script twice, but that the integers of its array take more bytes the second time.
+        def array(extra):
+            """An array's integers in flat, in groups of 7 bits: each number's own group, and empty ones."""
+            integers = ("".join(f"{group:08b}" for group in [2 * n | 0x80] + [0x80] * (extra - 1) + [0]) if extra
+                        else f"{2 * n:08b}" for n in map(int, self.SMALL.split(", ")[:64]))
+            return CON + type_bits([UNI_APPLY, UNI_ARRAY, UNI_INTEGER]) + "".join("1" + n for n in integers) + "0"
+
+        def calls(function, count, last):
+            return f"[{function} " * count + last + "]" * count
+
+        # 832 calls, each with the result of the one before it.
+        term = calls("f64", 13, f"(con (list integer) [{', '.join(self.SMALL.split(', ')[:768])}])")
+        for name, before in (("f64", "f8"), ("f8", "f")):
+            term = f"[(lam {name} {term}) (lam x {calls(before, 8, 'x')})]"
+        integers = f"(con (array integer) [{', '.join(self.SMALL.split(', ')[:64])}])"
+        term = f"[(lam d (con unit ())) [(lam f {term}) [(force (builtin multiIndexArray)) {integers}]]]"
+        short = self.convert(term).read_bytes()
+        bits = "".join(f"{byte:08b}" for byte in short)
+        self.assertEqual(bits.count(array(0)), 1)
+        bits = bits.replace(array(0), array(66))
+        long = int(bits, 2).to_bytes(len(bits) // 8, "big")
+        self.assertAlmostEqual(self.net_cost_of(long) / self.net_cost_of(short), 1, delta=0.002)
+
     def test_writing_new_memory_is_not_a_way_to_score(self):
-        # Three of the rounds make way for sums of 13 kB integers: fewer instructions, no more time, and
-        # with write misses of the last level at 100 cycles, 3% more score.
+        # Three of the rounds make way for sums of 13 kB integers: fewer instructions and no more time.
         script = self.loop(self.UNITS, 79, ["[(builtin addInteger) z z]"] * 5)
         script = f"[(lam z {script}) (con integer {'9' * 28_200})]"
         path = self.convert(script)
