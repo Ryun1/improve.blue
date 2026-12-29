@@ -30,7 +30,7 @@
 # and for scripts/dev/publish-judge.sh:
 #   api repos/*/actions/runs/N --jq Q
 #                                 prints what Q makes of $STUB_DIR/run-N.json (exit 1 if there is none)
-#   run download N --repo R --name judge --dir D
+#   run download N --repo R --name judge|toolchain --dir D
 #                                 copies what is in $STUB_DIR/artifact-N/ to D
 #   release create TAG FILE --repo R --target SHA --latest=false --title T --notes X
 #                                 copies FILE into $STUB_DIR/release-TAG/ (exit 1 if there is one)
@@ -144,8 +144,8 @@ case "${1:-} ${2:-}" in
     jq -r "$4" "$dir/run-$n.json"
     ;;
   "run download")
-    [ $# -eq 9 ] && number "$3" && [ "$4" = --repo ] && [ "$6 $7" = '--name judge' ] && [ "$8" = --dir ] ||
-      unexpected "$@"
+    [ $# -eq 9 ] && number "$3" && [ "$4" = --repo ] && [ "$6" = --name ] && [ "$8" = --dir ] || unexpected "$@"
+    case $7 in judge | toolchain) ;; *) unexpected "$@" ;; esac
     cp -R "$dir/artifact-$3/." "$9"
     ;;
   "release create")

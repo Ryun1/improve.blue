@@ -56,42 +56,16 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# read_pin <file>: sets key and expected from SLUG's line (empty if there is none). Fails on any
-# line that is not blank, a comment or a pin, and on a second line for SLUG.
-key='' expected=''
-read_pin() {
-  local line s k h
-  while IFS= read -r line || [ -n "$line" ]; do
-    case $line in '' | '#'*) continue ;; esac
-    s=${line%% *}
-    h=${line##* }
-    k=${line#* }
-    k=${k%% *}
-    [ "$line" = "$s $k $h" ] && valid "$s" "$RE_SLUG" && valid "$k" "$RE_KEY" && valid "$h" "$RE_HASH" || return 1
-    [ "$s" = "$slug" ] || continue
-    [ -z "$key" ] || return 1
-    key=$k
-    expected=$h
-  done <"$1"
-}
-
-# cpu_has <flag>...: the CPU's flags, in the file below, list each of them as a word.
-cpu_has() {
-  local flags f
-  flags=$(grep -m 1 '^flags[[:space:]]*:' "$cpuinfo" 2>/dev/null) || return 1
-  for f in "$@"; do
-    case " ${flags#*:} " in *" $f "*) ;; *) return 1 ;; esac
-  done
-}
-
 platform=${JUDGES_PLATFORM:-$(uname -s) $(uname -m)}
 [ "$platform" = 'Linux x86_64' ] || skip "prebuilt judges are for Linux x86_64 only"
 cpuinfo=${JUDGES_CPUINFO:-/proc/cpuinfo}
-cpu_has adx bmi2 || skip "this CPU lacks ADX or BMI2, which a prebuilt judge may use"
+cpu_has "$cpuinfo" adx bmi2 || skip "this CPU lacks ADX or BMI2, which a prebuilt judge may use"
 pin=${JUDGES_PIN:-$here/../../judges.pin}
 [ -f "$pin" ] || skip "no judges.pin"
-read_pin "$pin" || give_up "judges.pin is malformed"
-[ -n "$key" ] || skip "judges.pin pins no judge for $slug"
+pin_key='' pin_sha256='' # read_pin sets them
+read_pin "$pin" "$slug" || give_up "judges.pin is malformed"
+[ -n "$pin_key" ] || skip "judges.pin pins no judge for $slug"
+key=$pin_key
 
 if [ -d "challenges/$slug/judge/ckit" ]; then
   root=${CB_PQV_CACHE:-}
@@ -118,7 +92,7 @@ curl -fsSL --proto '=https,file' --proto-redir '=https' --connect-timeout 10 --m
 
 # 2. The pinned bytes, before anything reads them.
 got=$(sha256_of "$archive") || got=''
-[ "$got" = "$expected" ] || give_up "the archive's sha256 is not the pinned one"
+[ "$got" = "$pin_sha256" ] || give_up "the archive's sha256 is not the pinned one"
 
 # 3. Its members, before anything is extracted: names (-P: as stored, a leading / included), then
 # types. Both tars escape a newline in a name, so a member is one line in each list. Their errors

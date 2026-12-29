@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Publish the judge that a Judges run built, and pin it in judges.pin.
+# Publish the judge that a Judges run built, and pin it in judges.pin; or, for a challenge with
+# a toolchain (a packages.txt), its toolchain, pinned in toolchains.pin.
 #
 #   scripts/dev/publish-judge.sh <slug> <run id>
 #
@@ -18,9 +19,14 @@
 #     If that fails, the line to add by hand is printed.
 # Open a pull request with that diff.
 #
+# A toolchain goes the same way: the artifact is `toolchain`, the file and the release are
+# toolchain-<slug>-<key> (.tar.zst), and it is get-toolchain.sh that must accept it. That unpacks
+# it into a temporary directory (several GB), and refuses it if the sources in this checkout have
+# another key than those it was built from.
+#
 # Everything read from the API and the artifact is untrusted: each value is checked against a
 # strict pattern before it is used, and never printed if it does not match.
-# Override for tests: JUDGES_PIN (default <repo>/judges.pin).
+# Overrides for tests: JUDGES_PIN, TOOLCHAINS_PIN (default <repo>/judges.pin, toolchains.pin).
 set -euo pipefail
 root=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -37,13 +43,18 @@ slug=$1
 run=$2
 valid "$slug" "$RE_SLUG" || die "malformed slug"
 valid "$run" "$RE_NUM" || die "malformed run id"
-pin=${JUDGES_PIN:-$root/judges.pin}
+if has_toolchain "$root/challenges/$slug"; then
+  kind=toolchain title=Toolchain ext=tar.zst pin=${TOOLCHAINS_PIN:-$root/toolchains.pin}
+else
+  kind=judge title=Judge ext=tar.gz pin=${JUDGES_PIN:-$root/judges.pin}
+fi
 [ -f "$pin" ] || die "no $pin"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/publish-judge.XXXXXX")
 tmp=$(CDPATH='' cd -- "$tmp" && pwd) # absolute, for the file:// URL below
 new=$pin.new.$$
-trap 'rm -rf "$tmp"; rm -f "$new"' EXIT
+# chmod: a toolchain may hold read-only directories.
+trap 'chmod -R u+rwx "$tmp" || true; rm -rf "$tmp"; rm -f "$new"' EXIT
 
 # 1. The run. @tsv escapes tabs and newlines, so one value cannot spill into another.
 gh api "repos/$REPO/actions/runs/$run" \
@@ -60,16 +71,16 @@ valid "$sha" "$RE_SHA" || die "run $run has no commit id"
 
 # 2. The artifact.
 mkdir "$tmp/artifact"
-gh run download "$run" --repo "$REPO" --name judge --dir "$tmp/artifact" ||
+gh run download "$run" --repo "$REPO" --name "$kind" --dir "$tmp/artifact" ||
   die "could not download the artifact of run $run"
 [ "$(find "$tmp/artifact" -mindepth 1 | wc -l | tr -d ' ')" = 1 ] ||
   die "the artifact of run $run is not exactly one file"
 file=$(find "$tmp/artifact" -mindepth 1 -type f)
-key=${file##*/"judge-$slug-"}
-key=${key%.tar.gz}
-name=judge-$slug-$key
-valid "$key" "$RE_KEY" && [ "$file" = "$tmp/artifact/$name.tar.gz" ] ||
-  die "the artifact of run $run is not named judge-$slug-<key>.tar.gz"
+key=${file##*/"$kind-$slug-"}
+key=${key%".$ext"}
+name=$kind-$slug-$key
+valid "$key" "$RE_KEY" && [ "$file" = "$tmp/artifact/$name.$ext" ] ||
+  die "the artifact of run $run is not named $kind-$slug-<key>.$ext"
 sum=$(sha256_of "$file")
 valid "$sum" "$RE_HASH" || die "no sha256 for the archive"
 
@@ -80,20 +91,28 @@ awk -v slug="$slug" -v line="$slug $key $sum" '
   END { if (!done) print line }' "$pin" >"$new"
 # This machine's CPU does not matter here, so the script gets one that passes.
 echo 'flags : adx bmi2' >"$tmp/cpuinfo"
-JUDGES_PIN=$new JUDGES_CPUINFO=$tmp/cpuinfo JUDGES_URL_BASE=file://$tmp/artifact JUDGES_PLATFORM='Linux x86_64' \
-  CB_UPLC_CACHE=$tmp/cache CB_PQV_CACHE=$tmp/cache \
-  "$root/scripts/ci/get-judge.sh" "$slug" >"$tmp/log" || true
-[ -d "$tmp/cache/$key/bin" ] || die "a scoring job would not use it: $(cat "$tmp/log")"
+if [ "$kind" = toolchain ]; then
+  (cd "$root" && HOME=$tmp/home TOOLCHAINS_HOME=$tmp/home TOOLCHAINS_PIN=$new TOOLCHAINS_CPUINFO=$tmp/cpuinfo \
+    TOOLCHAINS_URL_BASE=file://$tmp/artifact TOOLCHAINS_PLATFORM='Linux x86_64' \
+    scripts/ci/get-toolchain.sh "$slug") >"$tmp/log" || true
+  accepted=$tmp/home/.cache/cb-$slug
+else
+  JUDGES_PIN=$new JUDGES_CPUINFO=$tmp/cpuinfo JUDGES_URL_BASE=file://$tmp/artifact JUDGES_PLATFORM='Linux x86_64' \
+    CB_UPLC_CACHE=$tmp/cache CB_PQV_CACHE=$tmp/cache \
+    "$root/scripts/ci/get-judge.sh" "$slug" >"$tmp/log" || true
+  accepted=$tmp/cache/$key/bin
+fi
+[ -d "$accepted" ] || die "a scoring job would not use it: $(cat "$tmp/log")"
 
 # 4. The release.
 gh release create "$name" "$file" --repo "$REPO" --target "$sha" --latest=false \
-  --title "Judge $key for $slug" \
-  --notes "Prebuilt judge for challenges/$slug, built by Judges run $run; sha256 $sum. Scoring jobs use it while judges.pin pins it." ||
-  die "could not create release $name (is there one already?); judges.pin is unchanged"
+  --title "$title $key for $slug" \
+  --notes "Prebuilt $kind for challenges/$slug, built by Judges run $run; sha256 $sum. Scoring jobs use it while ${kind}s.pin pins it." ||
+  die "could not create release $name (is there one already?); ${kind}s.pin is unchanged"
 
 # 5. The pin.
 mv -f -- "$new" "$pin" ||
   die "$name is published, but $pin could not be written: put this line there by hand, in place of $slug's if it has one: $slug $key $sum"
 echo "published $name, built by run $run, dispatched at commit $sha"
-echo "judges.pin: $slug $key $sum"
-echo "now open a pull request with the judges.pin diff"
+echo "${kind}s.pin: $slug $key $sum"
+echo "now open a pull request with the ${kind}s.pin diff"

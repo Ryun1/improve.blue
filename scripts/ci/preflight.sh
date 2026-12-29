@@ -6,7 +6,8 @@
 # RUNNER_TEMP (off a runner it falls back to TMPDIR) and GITHUB_STEP_SUMMARY.
 # Working directory: anywhere in a checkout of main; it runs from the repository root.
 #
-# The steps, in order; every one runs, whatever happened to the ones before:
+# First, scripts/ci/get-toolchain.sh unpacks a Haskell challenge's pinned toolchain, if there is
+# one. Then the steps, in order; every one runs, whatever happened to the ones before:
 #   cb-preflight   cb preflight SLUG --out preflight-out         preflight-out/SLUG.json
 #   setup          (cd challenges/SLUG && ./setup.sh)           (builds judge/bin/)
 #   fetch-uplc     judge/differential/fetch-uplc.sh RUNNER_TEMP/uplc   fetch-uplc.json
@@ -179,6 +180,7 @@ step() {
   row "$name" "$shown" "$rc" "$what"
 }
 
+"$here/get-toolchain.sh" "$SLUG"
 step cb-preflight "cb preflight $SLUG" s_cb_preflight
 step setup "challenges/$SLUG/setup.sh" s_setup
 # The Haskell differential (judge/differential/) compares a Rust evaluator with the Haskell one.

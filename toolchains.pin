@@ -1,0 +1,9 @@
+# Prebuilt Haskell toolchains pinned by this repository. One line per challenge with a toolchain
+# (a packages.txt):
+#   <slug> <key> <sha256>
+# <key> is what toolchain_key (scripts/ci/lib.sh) prints for challenges/<slug>/; <sha256> is that
+# of the release asset toolchain-<slug>-<key>.tar.zst (release toolchain-<slug>-<key>).
+# scripts/ci/get-toolchain.sh checks it before a scoring job unpacks the archive. A challenge with
+# no line, or whose sources now have another key, builds its toolchain from source: far slower,
+# never wrong. scripts/dev/publish-judge.sh writes these lines (MAINTAINING.md, "Prebuilt
+# toolchains"); review each as a change to the judge.

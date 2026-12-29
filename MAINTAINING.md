@@ -192,11 +192,11 @@ After a change to a judge is merged:
 3. Open a pull request with the `judges.pin` diff. Its sha256 must be the one
    the run's log prints.
 
-When the scoring image changes, remove every pin in the same pull request,
-and publish again after the merge. A Plutus judge rebuilt for the new image
-has the same key, so its release's name is taken: once no pin names it,
-delete the old release and its tag first, with
-`gh release delete judge-<slug>-<key> --cleanup-tag`.
+When the scoring image changes, remove every pin (`toolchains.pin`'s too) in
+the same pull request, and publish again after the merge. A Plutus judge or
+a toolchain rebuilt for the new image has the same key, so its release's name
+is taken: once no pin names it, delete the old release and its tag first,
+with `gh release delete judge-<slug>-<key> --cleanup-tag` (or `toolchain-…`).
 
 The keys of the C challenges (`mldsa44-verify`, `slhdsa128s-verify`,
 `slhdsa-shake128s-verify`) also cover the versions of gcc, clang, the linker
@@ -205,6 +205,46 @@ change here: when their score jobs' logs show `cargo` again, publish new ones.
 
 Never put a judge in `actions/cache`: any job that can write that cache
 could replace the judge.
+
+## Prebuilt toolchains
+
+An entry to a Haskell challenge is compiled in the scoring job, which needs
+GHC, the built dependencies and a warm build: more than it has time to make.
+A challenge has such a toolchain when it has a `packages.txt`, and
+`toolchains.pin` names a prebuilt one as `judges.pin` names a judge: its key
+and the sha256 of its archive, an asset of the release
+`toolchain-<slug>-<key>`. `scripts/ci/get-toolchain.sh` checks the sha256 and
+unpacks the archive to `~/.cache/cb-<slug>/` before `setup.sh` first runs,
+in scoring jobs, in CI's challenges job and in Preflight. What is said above
+of a pinned judge holds here too, with these differences:
+
+- the key is over `setup.sh`, `build.sh`, `packages.txt`, `harness/` and
+  `baseline/`. A pinned toolchain with another key than the sources have is
+  left out with a warning, and `setup.sh` builds one;
+- the archive holds GHC's symlinks, so its members are not checked: the
+  sha256 alone decides, and a `toolchains.pin` diff is reviewed as a change
+  to the judge;
+- it works only in a runner's home directory, since GHC's package database
+  holds absolute paths, and needs room: the unpacked size and 2 GiB more;
+- a release asset must be smaller than 2 GiB. `build-toolchain.sh` fails if
+  the archive is not.
+
+`setup.sh` leaves `ghc/`, `cabal/`, `lib/`, `plutus/` and, last of all, `KEY`
+in that directory. `KEY` holds what this prints in the challenge's directory
+(the function `toolchain_key` in `lib.sh`, which every CI script reads):
+
+```bash
+find setup.sh build.sh packages.txt harness baseline -type f ! -name .DS_Store \
+  -exec shasum -a 256 {} + | LC_ALL=C sort | shasum -a 256 | cut -c1-16
+```
+
+To publish and pin one, follow the three steps above: for such a challenge
+the Judges workflow builds the toolchain and no judge, and
+`scripts/dev/publish-judge.sh <slug> <run id>` publishes it and rewrites
+`toolchains.pin`. It needs `zstd` and room to unpack the archive once. Run it
+in a clean checkout: the key is over the files that are there, so an
+untracked one under `harness/` or `baseline/` changes it, and the script then
+refuses the archive.
 
 ## Bumping cb
 

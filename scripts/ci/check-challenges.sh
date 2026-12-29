@@ -7,7 +7,8 @@
 # are both). With an executable judge/test.sh and no Cargo.toml it is not: from the repository
 # root, scripts/ci/get-judge.sh seeds the pinned prebuilt judge, then, from challenges/<slug>/,
 # `./setup.sh` installs its binaries and `./judge/test.sh` tests them (exit 0 passes). A judge
-# with neither fails.
+# with neither fails. For either kind, scripts/ci/get-toolchain.sh unpacks a Haskell challenge's
+# pinned toolchain before its setup.sh first runs (cb preflight runs it too).
 #
 # For a Rust judge, in judge/: `rustup toolchain install` (what rust-toolchain.toml
 # names), `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`,
@@ -114,6 +115,7 @@ for dir in challenges/*/; do
   judge=challenges/$slug/judge
   if [ -f "$judge/Cargo.toml" ]; then
     echo "=== $slug: judge"
+    "$here/get-toolchain.sh" "$slug" || die "$slug: get-toolchain.sh failed"
     in_judge rustup toolchain install
     in_judge cargo fmt --all --check
     in_judge cargo clippy --locked --all-targets -- -D warnings
@@ -122,6 +124,7 @@ for dir in challenges/*/; do
   elif [ -f "$judge/test.sh" ] && [ -x "$judge/test.sh" ]; then
     echo "=== $slug: judge"
     "$here/get-judge.sh" "$slug" || die "$slug: get-judge.sh failed"
+    "$here/get-toolchain.sh" "$slug" || die "$slug: get-toolchain.sh failed"
     (cd "challenges/$slug" && ./setup.sh) || die "$slug: setup.sh failed"
     (cd "challenges/$slug" && ./judge/test.sh) || die "$slug: judge/test.sh failed"
   else

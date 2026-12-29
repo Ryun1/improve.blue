@@ -51,7 +51,7 @@ timeline() {
   local start=$timeline_start last='' now
   while sleep 5; do
     now=$(ps -e -o comm= 2>/dev/null | sed 's#.*/##' |
-      grep -xE 'curl|setup\.sh|build\.sh|apt-get|dpkg|rustup|cargo|rustc|cc|cc1|gcc|gcc-[0-9]+|clang|clang-[0-9]+|ld|valgrind.*|memcheck.*|verify|bench|uplc-judge|wrapper-cases|cases' |
+      grep -xE 'curl|setup\.sh|build\.sh|apt-get|dpkg|rustup|cargo|rustc|zstd|tar|cc|cc1|gcc|gcc-[0-9]+|clang|clang-[0-9]+|ld|valgrind.*|memcheck.*|verify|bench|uplc-judge|wrapper-cases|cases' |
       LC_ALL=C sort -u | tr '\n' ' ') || now=''
     if [ "$now" != "$last" ]; then
       printf 'score.sh: +%ss %s\n' "$((SECONDS - start))" "${now:-(no judge process)}" >&2
@@ -77,6 +77,7 @@ score() {
 timeline &
 timeline_pid=$!
 "$here/get-judge.sh" "$slug" # the pinned prebuilt judge, if there is one; else setup.sh builds
+"$here/get-toolchain.sh" "$slug" # and a Haskell challenge's pinned toolchain, likewise
 score
 if [ "$mode" != pr ] && [ -f score.json ] && [ "$(jq -r '.status' score.json)" = infra_failed ]; then
   warn "infra_failed; scoring once more from scratch"

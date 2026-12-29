@@ -21,7 +21,8 @@ trap 'rm -rf "$BASE"' EXIT
 
 # Nothing from the caller's environment steers the scripts under test.
 unset GITHUB_ACTIONS GITHUB_OUTPUT GITHUB_STEP_SUMMARY RUNNER_TEMP CB_REHEARSAL CB_UPLC_CACHE CB_PQV_CACHE STUB_DIR FAKE \
-  JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO \
+  JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO TOOLCHAINS_PIN TOOLCHAINS_URL_BASE \
+  TOOLCHAINS_PLATFORM TOOLCHAINS_CPUINFO TOOLCHAINS_HOME TOOLCHAINS_MAX_BYTES TOOLCHAINS_STALL_SECS \
   BASELINE PR HEAD_SHA AUTHOR LOGIN LOGIN_ID ARTIFACTS CONCLUSION SLUG ID STAGE LANDING BY \
   BY_ID RUNS DIFFERENTIAL SHA REPO HEAD_OWNER HEAD_BRANCH BASE_REF ACTOR CAP
 export PATH="$STUB:$PATH"
@@ -1219,6 +1220,446 @@ test_built_judge_round_trips() {
   expect "with what was built" test "$(cat "uplc/$K1/bin/ref/gcc")" = gcc
 }
 
+# ---------------------------------------------------------------- get-toolchain.sh
+
+# any_zstd: a zstd on PATH, for this machine's scripts and tests alike: the real one if it is
+# installed (it is on a runner), else a stand-in that calls gzip.
+any_zstd() {
+  if command -v zstd >/dev/null 2>&1; then return; fi
+  mkdir -p zstd-bin
+  cat >zstd-bin/zstd <<'SH'
+#!/bin/sh
+case " $* " in
+  *' -dc '*) for f; do :; done; exec gzip -dc <"$f" ;;
+  *) exec gzip -c ;;
+esac
+SH
+  chmod 755 zstd-bin/zstd
+  export PATH="$PWD/zstd-bin:$PATH"
+}
+# toolchain_env: a machine that a pinned toolchain is for, with the home directory ./home.
+toolchain_env() {
+  mkdir -p home
+  scoring_cpu
+  export HOME=$PWD/home TOOLCHAINS_HOME=$PWD/home TOOLCHAINS_PLATFORM='Linux x86_64' \
+    TOOLCHAINS_CPUINFO=$PWD/cpuinfo TOOLCHAINS_PIN=$PWD/toolchains.pin TOOLCHAINS_URL_BASE=file://$PWD/rel
+  any_zstd
+}
+# toolchain_sources [dir]: <dir>/challenges/toy (default ./challenges/toy), the files a
+# toolchain's key covers.
+toolchain_sources() {
+  local c=${1:-.}/challenges/toy
+  mkdir -p "$c/harness/src" "$c/baseline"
+  printf '#!/bin/sh\nexit 0\n' >"$c/setup.sh"
+  printf '#!/bin/sh\nexit 0\n' >"$c/build.sh"
+  chmod 755 "$c/setup.sh" "$c/build.sh"
+  echo 'pkg pkg src' >"$c/packages.txt"
+  echo 'main = pure ()' >"$c/harness/src/Main.hs"
+  echo 'module Value where' >"$c/baseline/Value.hs"
+}
+# key_of [dir]: toy's toolchain key, by lib.sh.
+key_of() { bash -c '. "$1/lib.sh" && toolchain_key "$2"' - "$CI" "${1:-.}/challenges/toy"; }
+# toolchain_dir <dir> <key>: a small toolchain, with what a real one has: executables, a
+# symlink, a read-only file, and times of a fraction of a second, which cabal compares.
+toolchain_dir() {
+  mkdir -p "$1"/ghc/bin "$1"/cabal/store "$1"/lib "$1"/plutus/dist-cand
+  printf '#!/bin/sh\necho ghc\n' >"$1/ghc/bin/ghc-9.6.7"
+  chmod 755 "$1/ghc/bin/ghc-9.6.7"
+  ln -s ghc-9.6.7 "$1/ghc/bin/ghc"
+  echo registered >"$1/cabal/store/package.db"
+  chmod 444 "$1/cabal/store/package.db"
+  echo blst >"$1/lib/libblst.a"
+  echo object >"$1/plutus/dist-cand/Value.o"
+  perl -MTime::HiRes=utime -e 'utime(1700000000.25, 1700000000.25, $ARGV[0]) or exit 1' "$1/plutus/dist-cand/Value.o"
+  printf '%s\n' "$2" >"$1/KEY"
+}
+mtime_of() { perl -MTime::HiRes=stat -e 'printf "%.2f\n", (stat $ARGV[0])[9]' "$1"; }
+# toolchain_release: toy's sources, and ./pack (made here unless the test made it) as the release
+# asset for their key TK, pinned.
+toolchain_release() {
+  toolchain_env
+  [ -d challenges/toy ] || toolchain_sources
+  TK=$(key_of)
+  [ -d pack ] || toolchain_dir pack "$TK"
+  TA=rel/toolchain-toy-$TK.tar.zst
+  mkdir -p rel
+  COPYFILE_DISABLE=1 tar --format=posix -C pack -cf - . | zstd -q -c >"$TA"
+  pin_toolchain
+}
+# pin_toolchain: ./toolchains.pin pins the archive as it is now.
+pin_toolchain() {
+  printf '# a comment\n\nother %s %064d\ntoy %s %s\n' "$K2" 0 "$TK" "$(shasum -a 256 <"$TA" | cut -c1-64)" >toolchains.pin
+}
+# get_toolchain: get-toolchain.sh toy, its output in ./log; a non-zero exit is reported with it.
+get_toolchain() {
+  local rc=0
+  "$CI/get-toolchain.sh" toy >log 2>&1 || rc=$?
+  [ "$rc" = 0 ] || {
+    echo "get-toolchain.sh exited $rc: $(cat log)"
+    return 1
+  }
+}
+
+test_toolchain_key_covers_its_sources() {
+  local f before after
+  toolchain_sources
+  before=$(key_of)
+  expect "16 hex digits: '$before'" test "$(printf '%s' "$before" | grep -cE '^[0-9a-f]{16}$')" = 1
+  # What a challenge's setup.sh runs to write KEY (MAINTAINING.md).
+  after=$(cd challenges/toy && find setup.sh build.sh packages.txt harness baseline -type f ! -name .DS_Store \
+    -exec shasum -a 256 {} + | LC_ALL=C sort | shasum -a 256 | cut -c1-16)
+  expect "the documented command's" test "$after" = "$before"
+  echo x >challenges/toy/README.md
+  expect "not another file's" test "$(key_of)" = "$before"
+  for f in setup.sh build.sh packages.txt harness/src/Main.hs baseline/Value.hs; do
+    cp "challenges/toy/$f" saved
+    echo '# changed' >>"challenges/toy/$f"
+    expect "$f changes it" test "$(key_of)" != "$before"
+    cat saved >"challenges/toy/$f"
+  done
+  mv challenges/toy/harness/src/Main.hs challenges/toy/harness/src/Other.hs
+  expect "a renamed file changes it" test "$(key_of)" != "$before"
+  mv challenges/toy/harness/src/Other.hs challenges/toy/harness/src/Main.hs
+  expect "back to the first" test "$(key_of)" = "$before"
+  ln -s Main.hs challenges/toy/harness/src/Link.hs
+  if key_of; then
+    echo "a symlink among the sources gave a key"
+    return 1
+  fi
+  mv challenges/toy/harness/src/Link.hs elsewhere
+  mv challenges/toy/harness elsewhere-too
+  if key_of 2>/dev/null; then
+    echo "no harness/ gave a key"
+    return 1
+  fi
+}
+
+test_get_toolchain_unpacks_the_pinned_archive() {
+  local d=home/.cache/cb-toy
+  toolchain_release
+  (umask 077 && get_toolchain)
+  expect "no warning: $(cat log)" hasnt log '^::warning::'
+  expect "ghc runs through its symlink" test "$("$d/ghc/bin/ghc")" = ghc
+  expect "which is still one" test -L "$d/ghc/bin/ghc"
+  expect "the key" test "$(cat "$d/KEY")" = "$TK"
+  expect "the time cabal compares" test "$(mtime_of "$d/plutus/dist-cand/Value.o")" = 1700000000.25
+  expect "its owner may write in every directory" test -z "$(find "$d" -type d ! -perm -700 -print)"
+  expect "nothing beside it" test "$(ls -A home/.cache)" = cb-toy
+}
+
+# Each archive is refused for its own reason, and leaves nothing behind.
+test_get_toolchain_refuses_a_bad_archive() {
+  local c want
+  # zstd and tar log each run.
+  mkdir spy
+  any_zstd
+  for c in zstd tar; do
+    printf '#!/bin/sh\necho %s >>"%s/spied"\nexec "%s" "$@"\n' "$c" "$PWD" "$(command -v "$c")" >"spy/$c"
+  done
+  chmod 755 spy/*
+  for c in missing hash truncated truncated-pinned not-zstd other-key no-ghc; do
+    [ ! -d pack ] || mv pack "pack.before-$c"
+    toolchain_release
+    case $c in
+      missing) mv "$TA" elsewhere && want='download failed' ;;
+      hash) echo x >>"$TA" && want='sha256' ;;
+      truncated | truncated-pinned)
+        head -c 200 "$TA" >short && mv short "$TA" && want='sha256'
+        [ "$c" = truncated ] || want='cannot be read'
+        ;;
+      not-zstd) echo garbage >"$TA" && want='cannot be read' ;;
+      other-key)
+        echo "$K2" >pack/KEY
+        toolchain_release && want='not a toolchain'
+        ;;
+      no-ghc)
+        mv pack/ghc "ghc.$c"
+        toolchain_release && want='not a toolchain'
+        ;;
+    esac
+    case $c in truncated-pinned | not-zstd) pin_toolchain ;; esac
+    : >spied
+    PATH=$PWD/spy:$PATH get_toolchain
+    expect "$c: a warning saying '$want', got: $(cat log)" has log "^::warning::.*$want"
+    expect "$c: there is no toolchain" test ! -e home/.cache/cb-toy
+    expect "$c: nor anything beside it" nothing_in home/.cache
+    case $c in
+      hash | truncated) expect "$c: nothing read the archive" test ! -s spied ;;
+      other-key) expect "$c: the spies work" test -s spied ;;
+    esac
+  done
+}
+
+# stalling_server <n>: serves ./rel over https on localhost, with a certificate that curl trusts
+# here. Its first <n> answers stop halfway and stay open for 8 s; the later ones are whole. Each
+# request is a line in ./requests. Points TOOLCHAINS_URL_BASE at it; the server is SERVER_PID.
+stalling_server() {
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+    -keyout server.key -out server.crt >/dev/null 2>&1
+  cat >server.py <<'PY'
+import http.server, os, ssl, sys, time
+
+stalls = int(sys.argv[1])
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    seen = 0
+
+    def do_GET(self):
+        Handler.seen += 1
+        stall = Handler.seen <= stalls
+        with open("requests", "a") as f:
+            f.write(self.path + "\n")
+        with open("rel/" + os.path.basename(self.path), "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data[: len(data) // 2] if stall else data)
+        self.wfile.flush()
+        if stall:
+            time.sleep(8)
+
+    def log_message(self, *args):
+        pass
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+server.daemon_threads = True
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain("server.crt", "server.key")
+server.socket = context.wrap_socket(server.socket, server_side=True)
+with open("port.new", "w") as f:
+    f.write(str(server.server_address[1]))
+os.rename("port.new", "port")
+server.serve_forever()
+PY
+  : >requests
+  python3 -I server.py "$1" >server.log 2>&1 &
+  SERVER_PID=$!
+  local i=0
+  while [ ! -s port ]; do
+    i=$((i + 1))
+    [ "$i" -le 100 ] || { cat server.log && return 1; }
+    sleep 0.1
+  done
+  TOOLCHAINS_URL_BASE=https://localhost:$(cat port)
+  export TOOLCHAINS_URL_BASE CURL_CA_BUNDLE=$PWD/server.crt
+}
+
+# A download that stalls is given up early, which leaves time to try again.
+test_get_toolchain_retries_a_stalled_download() {
+  toolchain_release
+  stalling_server 1
+  trap 'kill "$SERVER_PID"' EXIT
+  TOOLCHAINS_STALL_SECS=1 get_toolchain
+  expect "no warning, got: $(cat log)" hasnt log '^::warning::'
+  expect "unpacked" test -x home/.cache/cb-toy/ghc/bin/ghc
+  expect "asked twice" test "$(wc -l <requests | tr -d ' ')" = 2
+}
+
+test_get_toolchain_needs_the_disk_space() {
+  toolchain_release
+  mkdir bin
+  # df -Pk, with a space in the file system's name, as macOS has.
+  printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "a disk 9999999999 1 ${FREE_KB} 1%% /"\n' >bin/df
+  chmod 755 bin/df
+  FREE_KB=2000000 PATH=$PWD/bin:$PATH get_toolchain
+  expect "a warning, got: $(cat log)" has log '^::warning::.*not enough free disk space'
+  expect "nothing unpacked" nothing_in home/.cache
+  FREE_KB=unknown PATH=$PWD/bin:$PATH get_toolchain
+  expect "no answer from df: a warning, got: $(cat log)" has log '^::warning::.*free disk space'
+  expect "no answer from df: nothing unpacked" nothing_in home/.cache
+  FREE_KB=3000000 PATH=$PWD/bin:$PATH get_toolchain
+  expect "with enough: unpacked" test -x home/.cache/cb-toy/ghc/bin/ghc
+}
+
+test_get_toolchain_without_a_pin_does_nothing() {
+  local c
+  for c in no-packages no-file comments another-slug platform cpu home; do
+    toolchain_release
+    # A download would fail, with a warning.
+    export TOOLCHAINS_URL_BASE=file://$PWD/none
+    case $c in
+      no-packages) mv challenges/toy/packages.txt saved ;;
+      no-file) mv toolchains.pin elsewhere ;;
+      comments) printf '# toy %s\n' "$TK" >toolchains.pin ;;
+      another-slug) sed 's/^toy /toy-2 /' toolchains.pin >other.pin && mv other.pin toolchains.pin ;;
+      platform) export TOOLCHAINS_PLATFORM='Darwin arm64' ;;
+      cpu) printf 'flags\t\t: fpu avx2 bmi2\n' >cpuinfo ;;
+      home) export TOOLCHAINS_HOME=/home/runner ;;
+    esac
+    get_toolchain
+    if [ "$c" = no-packages ]; then
+      expect "$c: says nothing" test ! -s log
+      mv saved challenges/toy/packages.txt
+    else
+      expect "$c: says why" has log '^::notice::'
+      expect "$c: no warning" hasnt log '^::warning::'
+    fi
+    expect "$c: nothing unpacked" test ! -e home/.cache
+  done
+}
+
+test_get_toolchain_keeps_an_existing_directory() {
+  toolchain_release
+  mkdir -p home/.cache/cb-toy
+  echo "$TK" >home/.cache/cb-toy/KEY
+  # A download would fail, with a warning.
+  TOOLCHAINS_URL_BASE=file://$PWD/none get_toolchain
+  expect "the same key: says so" has log '^::notice::.*already there'
+  expect "the same key: nothing downloaded" hasnt log '^::warning::'
+  # Another key's is somebody's: it stays too, but not in silence.
+  echo "$K2" >home/.cache/cb-toy/KEY
+  get_toolchain
+  expect "another key: a warning" has log '^::warning::.*another key'
+  expect "another key: unchanged" test "$(cat home/.cache/cb-toy/KEY)" = "$K2"
+  expect "only KEY in it" test "$(ls -A home/.cache/cb-toy)" = KEY
+  expect "nothing beside it" test "$(ls -A home/.cache)" = cb-toy
+}
+
+test_get_toolchain_ignores_a_stale_or_malformed_pin() {
+  toolchain_release
+  echo 'x = 1' >>challenges/toy/harness/src/Main.hs
+  get_toolchain
+  expect "stale: a warning, got: $(cat log)" has log '^::warning::.*other sources'
+  expect "stale: nothing unpacked" test ! -e home/.cache
+  toolchain_release
+  echo garbage >>toolchains.pin
+  get_toolchain
+  expect "malformed: a warning" has log '^::warning::.*toolchains.pin is malformed'
+  expect "malformed: nothing unpacked" test ! -e home/.cache
+}
+
+test_get_toolchain_refuses_bad_arguments() {
+  local args
+  toolchain_release
+  for args in '' 'Toy' '../toy' 'toy x'; do
+    # shellcheck disable=SC2086 # split on purpose
+    if "$CI/get-toolchain.sh" $args >log 2>&1; then
+      echo "accepted: '$args'"
+      return 1
+    fi
+    expect "'$args': an error line" has log '^::error::'
+  done
+  expect "nothing unpacked" test ! -e home/.cache
+}
+
+# The repository's own toolchains.pin is where the script looks, and parses.
+test_get_toolchain_reads_the_repository_pin() {
+  expect "toolchains.pin" test -f "$ROOT/toolchains.pin"
+  toolchain_release
+  unset TOOLCHAINS_PIN
+  get_toolchain
+  expect "no toolchain pinned for toy" has log '^::notice::.*pins no toolchain for toy'
+}
+
+test_score_gets_the_toolchain_first() {
+  fake_dir
+  echo '{"status":"valid","value":1,"reason":null}' >fake/score.json
+  toolchain_release
+  # cb, which notes the toolchain that is there when it runs.
+  mkdir bin
+  printf '#!/bin/sh\ncat "$HOME/.cache/cb-toy/KEY" >"%s/seen" 2>/dev/null\nexec "%s" "$@"\n' "$PWD" "$FAKE_CB" >bin/cb
+  chmod 755 bin/cb
+  export CB_BIN=$PWD/bin/cb
+  "$CI/score.sh" baseline toy >log 2>&1
+  expect "it is there when cb score runs" test "$(cat seen)" = "$TK"
+  # An archive it refuses costs the prebuilt toolchain, never the score.
+  mv home/.cache elsewhere
+  echo x >>"$TA"
+  "$CI/score.sh" baseline toy >log 2>&1
+  expect "a warning" has log '^::warning::get-toolchain.sh: '
+  expect "no toolchain" test ! -s seen
+  expect "scored all the same" has log '^{"status":"valid","value":1,"reason":null}$'
+}
+
+# ---------------------------------------------------------------- build-toolchain.sh
+
+# toolchain_source: ./challenges/toy, whose setup.sh leaves a toolchain in $HOME/.cache/cb-toy,
+# with the KEY $SAYS (default: the right one; empty: none), as a real one does.
+toolchain_source() {
+  toolchain_env
+  toolchain_sources
+  cat >challenges/toy/setup.sh <<'SH'
+#!/bin/sh
+d=$HOME/.cache/cb-toy
+if [ ! -d "$d" ]; then
+  mkdir -p "$(dirname "$d")"
+  cp -Rp ../../pack "$d"
+fi
+key=$(find setup.sh build.sh packages.txt harness baseline -type f ! -name .DS_Store -exec shasum -a 256 {} + |
+  LC_ALL=C sort | shasum -a 256 | cut -c1-16)
+echo "${SAYS-$key}" >"$d/KEY"
+exit "${EXIT_SETUP:-0}"
+SH
+  TK=$(key_of)
+  TA=toolchain-out/toolchain-toy-$TK.tar.zst
+  toolchain_dir pack "$TK"
+  git init -q .
+  git add challenges
+  git commit -q -m toolchain
+}
+build_toolchain() { SLUG=toy COPYFILE_DISABLE=1 "$CI/build-toolchain.sh" >log 2>&1; }
+
+test_build_toolchain_packs_what_setup_left() {
+  local c rc
+  toolchain_source
+  build_toolchain || { cat log && return 1; }
+  expect "only the archive" test "$(ls -A toolchain-out)" = "${TA##*/}"
+  expect "prints the key, the commit and the sha256" has log \
+    "$TK.*commit $(git rev-parse HEAD).*$(shasum -a 256 <"$TA" | cut -c1-64)"
+  # A scoring job accepts it.
+  mv toolchain-out rel
+  TA=rel/${TA##*/}
+  pin_toolchain
+  mv home/.cache built
+  get_toolchain
+  expect "get-toolchain.sh accepts it: $(cat log)" test "$(home/.cache/cb-toy/ghc/bin/ghc)" = ghc
+  expect "with the times setup.sh left" test \
+    "$(mtime_of home/.cache/cb-toy/plutus/dist-cand/Value.o)" = "$(mtime_of built/cb-toy/plutus/dist-cand/Value.o)"
+  expect "and a mode it left" test ! -w home/.cache/cb-toy/cabal/store/package.db -o "$(id -u)" = 0
+  # What it refuses to pack.
+  for c in setup no-key other-key no-lib home too-big; do
+    [ ! -e home/.cache ] || mv home/.cache "cache.$c"
+    rc=0
+    case $c in
+      setup) EXIT_SETUP=1 build_toolchain || rc=$? ;;
+      no-key) SAYS='' build_toolchain || rc=$? ;;
+      other-key) SAYS=$K2 build_toolchain || rc=$? ;;
+      no-lib)
+        mv pack/lib lib
+        build_toolchain || rc=$?
+        mv lib pack/lib
+        ;;
+      home) TOOLCHAINS_HOME=/home/runner build_toolchain || rc=$? ;;
+      too-big)
+        TOOLCHAINS_MAX_BYTES=100 build_toolchain || rc=$?
+        expect "$c: says the limit" has log '^::error::.*2 GiB'
+        ;;
+    esac
+    expect "$c: dies (got $rc)" test "$rc" = 1
+    expect "$c: an error line" has log '^::error::'
+    expect "$c: no archive" nothing_in toolchain-out
+  done
+}
+
+# Without packages.txt there is no toolchain; with it, no judge archive: one of the two scripts
+# builds, the other passes.
+test_build_toolchain_and_build_judge_share_the_challenges() {
+  toolchain_source
+  SLUG=toy "$CI/build-judge.sh" >log 2>&1 || { cat log && return 1; }
+  expect "packages.txt: no judge archive" test ! -e judge-out
+  expect "packages.txt: says why" has log '^::notice::.*build-toolchain.sh'
+  expect "packages.txt: setup.sh did not run" test ! -e home/.cache
+  mv challenges/toy/packages.txt elsewhere
+  build_toolchain || { cat log && return 1; }
+  expect "no packages.txt: no toolchain archive" test ! -e toolchain-out
+  expect "no packages.txt: says why" has log '^::notice::.*no packages.txt'
+  expect "no packages.txt: setup.sh did not run" test ! -e home/.cache
+  local rc=0
+  SLUG=../toy "$CI/build-toolchain.sh" >log 2>&1 || rc=$?
+  expect "a bad slug dies (got $rc)" test "$rc" = 1
+}
+
 # ---------------------------------------------------------------- publish-judge.sh
 
 # judges_run: what GitHub holds after Judges run 77 for toy (run-77.json and artifact-77/ in the
@@ -1347,6 +1788,58 @@ test_publish_judge_refuses_bad_arguments() {
     expect "'$args': says why" has log '^publish-judge.sh: \(usage\|malformed\)'
   done
   expect "gh never ran" test ! -s stub/gh.log
+}
+
+# toolchain_run: Judges run 77 built a toolchain for toy, which has packages.txt in ./repo, the
+# checkout that publish-judge.sh runs from; ./toolchains.pin pins toy's previous one.
+toolchain_run() {
+  judges_run
+  mkdir -p repo/scripts/ci repo/scripts/dev
+  cp "$CI"/*.sh repo/scripts/ci/
+  cp "$ROOT/scripts/dev/publish-judge.sh" repo/scripts/dev/
+  toolchain_env
+  toolchain_sources repo
+  TK=$(key_of repo)
+  mv pack judge-pack
+  toolchain_dir pack "$TK"
+  mv stub/artifact-77 judge-artifact
+  mkdir stub/artifact-77
+  TA=stub/artifact-77/toolchain-toy-$TK.tar.zst
+  COPYFILE_DISABLE=1 tar --format=posix -C pack -cf - . | zstd -q -c >"$TA"
+  printf '# a comment\ntoy %s %064d\ntoy-2 %s %064d\n' "$K2" 2 "$K2" 3 >toolchains.pin
+  cp toolchains.pin toolchains.before
+}
+publish_toolchain() {
+  # What this machine is does not matter: publish-judge.sh says what a scoring job's is.
+  env -u TOOLCHAINS_HOME -u TOOLCHAINS_PLATFORM -u TOOLCHAINS_CPUINFO -u TOOLCHAINS_URL_BASE \
+    TMPDIR="$PWD/tmp" JUDGES_PIN="$PWD/judges.pin" TOOLCHAINS_PIN="$PWD/toolchains.pin" \
+    repo/scripts/dev/publish-judge.sh toy 77 >log 2>&1
+}
+
+test_publish_judge_publishes_a_toolchain() {
+  local t rc=0
+  toolchain_run
+  t=toolchain-toy-$TK
+  publish_toolchain || { cat log && return 1; }
+  expect "the toolchain artifact" has stub/gh.log '^gh run download 77 .*--name toolchain '
+  expect "the release: tag, target, not latest" has stub/gh.log \
+    "^gh release create $t .*/$t.tar.zst --repo Ryun1/improve.blue --target $A --latest=false --title "
+  expect "with the artifact's bytes" cmp "$TA" "stub/release-$t/$t.tar.zst"
+  sed "s/^toy .*/toy $TK $(shasum -a 256 <"$TA" | cut -c1-64)/" toolchains.before >want
+  expect "only toy's line changed" cmp want toolchains.pin
+  expect "judges.pin is unchanged" cmp pin.before judges.pin
+  expect "nothing unpacked in the home directory" test ! -e home/.cache
+  expect "no temporary files left" nothing_in tmp
+  # Its sources have changed since the run: no scoring job would use it.
+  cp toolchains.before toolchains.pin
+  mv "stub/release-$t" elsewhere
+  : >stub/gh.log
+  echo '# changed' >>repo/challenges/toy/build.sh
+  publish_toolchain || rc=$?
+  expect "changed sources: exit 1 (got $rc)" test "$rc" = 1
+  expect "changed sources: says why, got: $(cat log)" has log 'a scoring job would not use it.*other sources'
+  expect "changed sources: no release" hasnt stub/gh.log '^gh release'
+  expect "changed sources: the pin is unchanged" cmp toolchains.before toolchains.pin
 }
 
 # ---------------------------------------------------------------- land.sh
@@ -3031,6 +3524,20 @@ test_preflight_says_why_no_differential_runs() {
     repo/preflight-out/summary.md
 }
 
+# cb preflight runs setup.sh too, so the toolchain comes before every step.
+test_preflight_gets_the_toolchain_first() {
+  fake_dir
+  preflight_repo
+  local calls=$PWD/calls
+  mkdir bin
+  printf '#!/bin/sh\n[ -d challenges/toy ] || exit 9\necho "get-toolchain.sh $*" >>"%s"\n' "$calls" >repo/scripts/ci/get-toolchain.sh
+  printf '#!/bin/sh\necho "cb $1" >>"%s"\n' "$calls" >bin/cb
+  printf '#!/bin/sh\necho setup.sh >>"%s"\n' "$calls" >repo/challenges/toy/setup.sh
+  chmod 755 bin/cb
+  CB_BIN=$PWD/bin/cb run_preflight
+  expect "in this order" test "$(cat calls)" = "$(printf '%s\n' 'get-toolchain.sh toy' 'cb preflight' setup.sh)"
+}
+
 # ---------------------------------------------------------------- rehearse.sh setup
 
 # rehearsal_checkout <mode>: ./co, a checkout holding rehearse.sh, the stub gh and a draft
@@ -3161,7 +3668,7 @@ test_check_challenges_refuses_unknown_arguments() {
 
 # challenges_copy: ./repo, for running check-challenges.sh over every real challenge without
 # running anything of theirs (a setup.sh may build for a long time). It has the real scripts/ci,
-# but a stub get-judge.sh; rehearse.sh, which the "rehearsal" mode reads; and for each
+# but stubs of get-judge.sh and get-toolchain.sh; rehearse.sh, which the "rehearsal" mode reads; and for each
 # challenges/<slug>/ its ci.toml, an empty judge/Cargo.toml or a stub judge/test.sh, whichever it
 # has, and a stub setup.sh. While no real challenge has a test.sh judge, the copy gets one more,
 # zz-not-rust. ./bin has rustup, cargo and cb. Every stub logs to ./calls; setup.sh and test.sh
@@ -3175,7 +3682,9 @@ challenges_copy() {
     printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$tool" "$calls" >"bin/$tool"
   done
   chmod +x bin/*
-  printf '#!/bin/sh\necho "get-judge.sh $*" >>"%s"\n' "$calls" >repo/scripts/ci/get-judge.sh
+  for tool in get-judge get-toolchain; do
+    printf '#!/bin/sh\necho "%s.sh $*" >>"%s"\n' "$tool" "$calls" >"repo/scripts/ci/$tool.sh"
+  done
   # stub <file>: a script that logs its name and directory.
   stub() {
     printf '#!/bin/sh\necho "%s $PWD" >>"%s"\n' "$(basename "$1")" "$calls" >"$1"
@@ -3249,7 +3758,7 @@ test_check_challenges_runs_preflight_where_ci_toml_says() {
 # challenge that rehearse.sh does not rehearse: nothing would run its preflight.
 test_check_challenges_refuses_a_bad_ci_toml() {
   mkdir -p bin repo/scripts/ci repo/scripts/dev repo/challenges/{one,two}/judge
-  cp "$CI/check-challenges.sh" "$CI/lib.sh" repo/scripts/ci/
+  cp "$CI/check-challenges.sh" "$CI/get-toolchain.sh" "$CI/lib.sh" repo/scripts/ci/
   echo 'SLUG=one' >repo/scripts/dev/rehearse.sh
   touch repo/challenges/one/judge/Cargo.toml repo/challenges/two/judge/Cargo.toml
   for tool in rustup cargo cb; do
@@ -3305,8 +3814,8 @@ test_check_challenges_refuses_a_bad_ci_toml() {
 }
 
 # toy_repo: ./repo, a copy of the script with one challenge, toy, whose judge is judge/test.sh
-# (no Cargo.toml). get-judge.sh, setup.sh, test.sh, rustup, cargo and cb log to ./calls;
-# get-judge.sh fails unless run from the root, setup.sh and test.sh unless run from toy's
+# (no Cargo.toml). get-judge.sh, get-toolchain.sh, setup.sh, test.sh, rustup, cargo and cb log to
+# ./calls; the first two fail unless run from the root, setup.sh and test.sh unless run from toy's
 # directory, and test.sh exits ${EXIT_TEST:-0}. get-judge.sh and setup.sh write the
 # CB_UPLC_CACHE they see to ./cache-get-judge and ./cache-setup.
 toy_repo() {
@@ -3319,11 +3828,12 @@ toy_repo() {
   done
   printf '#!/bin/sh\n[ -d challenges/toy ] || exit 9\necho "get-judge.sh $*" >>"%s"\necho "${CB_UPLC_CACHE:-}" >"%s"\n' \
     "$calls" "$PWD/cache-get-judge" >repo/scripts/ci/get-judge.sh
+  printf '#!/bin/sh\n[ -d challenges/toy ] || exit 9\necho "get-toolchain.sh $*" >>"%s"\n' "$calls" >repo/scripts/ci/get-toolchain.sh
   printf '#!/bin/sh\n[ -f challenge.toml ] || exit 9\necho setup.sh >>"%s"\necho "${CB_UPLC_CACHE:-}" >"%s"\n' \
     "$calls" "$PWD/cache-setup" >repo/challenges/toy/setup.sh
   printf '#!/bin/sh\n[ -f challenge.toml ] || exit 9\necho test.sh >>"%s"\nexit ${EXIT_TEST:-0}\n' "$calls" \
     >repo/challenges/toy/judge/test.sh
-  chmod +x bin/* repo/scripts/ci/get-judge.sh repo/challenges/toy/setup.sh repo/challenges/toy/judge/test.sh
+  chmod +x bin/* repo/scripts/ci/get-*.sh repo/challenges/toy/setup.sh repo/challenges/toy/judge/test.sh
   : >calls
 }
 # check_toy: runs the script in ./repo; sets rc, output in ./out.
@@ -3335,14 +3845,14 @@ check_toy() {
   set -e
 }
 
-# A judge that is not Rust: its pinned binaries, setup.sh, its own test.sh, then cb preflight.
+# A judge that is not Rust: its pinned binaries and toolchain, setup.sh, its own test.sh, then cb preflight.
 test_check_challenges_runs_test_sh() {
   toy_repo
   local rc
   check_toy
   expect "passes (got $rc)" test "$rc" = 0
   expect "the calls, in order, and no cargo" test "$(cat calls)" = \
-    "$(printf '%s\n' 'get-judge.sh toy' setup.sh test.sh 'cb preflight toy --out preflight-out')"
+    "$(printf '%s\n' 'get-judge.sh toy' 'get-toolchain.sh toy' setup.sh test.sh 'cb preflight toy --out preflight-out')"
   expect "its judge is checked" has out '^=== toy: judge$'
   # On a runner the judge cache is under RUNNER_TEMP, for the seeding and for the setup.
   GITHUB_ACTIONS=true RUNNER_TEMP=$PWD/runner check_toy
@@ -3352,7 +3862,7 @@ test_check_challenges_runs_test_sh() {
   printf 'preflight = "manual"\n' >repo/challenges/toy/ci.toml
   check_toy
   expect "manual: passes (got $rc)" test "$rc" = 0
-  expect "manual: no cb preflight" test "$(cat calls)" = "$(printf '%s\n' 'get-judge.sh toy' setup.sh test.sh)"
+  expect "manual: no cb preflight" test "$(cat calls)" = "$(printf '%s\n' 'get-judge.sh toy' 'get-toolchain.sh toy' setup.sh test.sh)"
 }
 
 # A judge/test.sh that is not executable counts as none.
@@ -3388,6 +3898,7 @@ test_check_challenges_prefers_cargo_toml_to_test_sh() {
   check_toy
   expect "passes (got $rc)" test "$rc" = 0
   expect "cargo tests the judge" has calls '^cargo test '
+  expect "the toolchain, before cb preflight runs setup.sh" test "$(grep -E '^(get-toolchain|cb )' calls | head -n 1)" = 'get-toolchain.sh toy'
   expect "test.sh does not run" hasnt calls '^test\.sh$'
   expect "nor get-judge.sh" hasnt calls '^get-judge\.sh'
 }

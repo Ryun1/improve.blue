@@ -23,7 +23,8 @@ RE_FLAG='^(true|false)$'
 # Not in the table: an entry's status as cb record writes it, and owner/name.
 RE_STATUS='^[a-z_]{1,40}$'
 RE_REPO='^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
-# A judge's source key, as setup.sh prints it, and a sha256 (judges.pin).
+# The source key of a judge (as setup.sh prints it) or of a toolchain, and a sha256 (judges.pin,
+# toolchains.pin).
 RE_KEY='^[0-9a-f]{16}$'
 RE_HASH='^[0-9a-f]{64}$'
 # The sourcing scripts read these; shellcheck cannot see that.
@@ -88,6 +89,60 @@ sha256_of() {
     sha256sum <"$1" | cut -c1-64
   fi
 }
+
+# read_pin <file> <slug>: sets pin_key and pin_sha256 from the slug's line of judges.pin or
+# toolchains.pin (empty if there is none). Fails on any line that is not blank, a comment or a
+# pin, and on a second line for the slug.
+read_pin() {
+  local line s k h
+  pin_key='' pin_sha256=''
+  : "$pin_key" "$pin_sha256" # the sourcing scripts read these
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in '' | '#'*) continue ;; esac
+    s=${line%% *}
+    h=${line##* }
+    k=${line#* }
+    k=${k%% *}
+    [ "$line" = "$s $k $h" ] && valid "$s" "$RE_SLUG" && valid "$k" "$RE_KEY" && valid "$h" "$RE_HASH" || return 1
+    [ "$s" = "$2" ] || continue
+    [ -z "$pin_key" ] || return 1
+    pin_key=$k
+    pin_sha256=$h
+  done <"$1"
+}
+
+# cpu_has <cpuinfo file> <flag>...: the CPU's flags, in that file, list each of them as a word.
+cpu_has() {
+  local flags f
+  flags=$(grep -m 1 '^flags[[:space:]]*:' "$1" 2>/dev/null) || return 1
+  shift
+  for f in "$@"; do
+    case " ${flags#*:} " in *" $f "*) ;; *) return 1 ;; esac
+  done
+}
+
+# has_toolchain <challenge dir>: its entries are Haskell, compiled with a toolchain that its
+# setup.sh leaves in $HOME/.cache/cb-<slug>. A packages.txt, the cabal packages to build, is the
+# one sign of that.
+has_toolchain() { [ -f "$1/packages.txt" ]; }
+
+# toolchain_key <challenge dir>: prints the key of its toolchain, the first 16 hex digits of the
+# sha256 over the names and contents of what decides one. Its setup.sh writes the same to KEY
+# with a copy of this pipeline (MAINTAINING.md, "Prebuilt toolchains"). Fails if a source is
+# missing, or is a symlink, whose target the key would not name.
+toolchain_key() {
+  (
+    cd "$1" || exit 1
+    set -- setup.sh build.sh packages.txt harness baseline
+    links=$(find "$@" -type l) && [ -z "$links" ] || exit 1
+    find "$@" -type f ! -name .DS_Store -exec shasum -a 256 {} + | LC_ALL=C sort | shasum -a 256 | cut -c1-16
+  )
+}
+
+# toolchain_home: this is the home directory that toolchains are built for. GHC's package
+# database holds absolute paths, so one works nowhere else. TOOLCHAINS_HOME: for tests and
+# scripts/dev/publish-judge.sh only.
+toolchain_home() { [ "${HOME:-}" = "${TOOLCHAINS_HOME:-/home/runner}" ]; }
 
 # is_patch_mode <challenge.toml>: has a [submissions] table with mode = "patch" (or 'patch':
 # TOML allows both quote styles). A file it cannot read is an error that ends the script, never

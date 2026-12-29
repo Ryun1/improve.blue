@@ -13,6 +13,9 @@
 #
 # It always builds: the cache is an empty directory of its own, never one that a pinned judge or
 # an earlier build may have filled. The archive holds bin/, as in a cache entry (get-judge.sh).
+#
+# A challenge with a toolchain (a packages.txt) has no judge archive, and this exits 0: what its
+# setup.sh builds is in the toolchain, which build-toolchain.sh packs.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -21,6 +24,11 @@ here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 need SLUG "$RE_SLUG"
 runner_hygiene
 [ -x "challenges/$SLUG/setup.sh" ] || die "no challenges/$SLUG/setup.sh"
+
+if has_toolchain "challenges/$SLUG"; then
+  note "$SLUG has a toolchain, for build-toolchain.sh to pack, and no judge archive"
+  exit 0
+fi
 
 commit=$(git rev-parse HEAD) || die "not in a git checkout"
 valid "$commit" "$RE_SHA" || die "git gave no commit id"

@@ -1,5 +1,8 @@
-# Builds one challenge's judge from main and keeps it as an artifact. Nothing is published here:
-# a maintainer's scripts/dev/publish-judge.sh makes the release and pins its sha256 in judges.pin.
+# Builds one challenge's judge from main and keeps it as an artifact; for a Haskell challenge (one
+# with a packages.txt), its toolchain instead. Nothing is published here: a maintainer's
+# scripts/dev/publish-judge.sh makes the release and pins its sha256 in judges.pin or
+# toolchains.pin. Of the two scripts, the one that is not for the challenge writes nothing and the
+# other fails if it has no archive to show, so an upload that finds no file is no error.
 # The image must be the one that scores (submission.yml, accept.yml): a prebuilt judge that cannot
 # run there would not fall back to a build.
 name: Judges
@@ -27,4 +30,12 @@ jobs:
         with:
           name: judge
           path: judge-out/
-          if-no-files-found: error
+          if-no-files-found: ignore
+      - run: scripts/ci/build-toolchain.sh
+        env:
+          SLUG: ${{ inputs.slug }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: toolchain
+          path: toolchain-out/
+          if-no-files-found: ignore

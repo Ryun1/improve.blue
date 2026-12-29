@@ -4,9 +4,10 @@ Two promises: **a wrong verifier can't take the record**, and **nothing from
 your pull request runs in a job that holds a secret or can push.** This page
 is the plain-language front of [THREAT_MODEL.md](THREAT_MODEL.md), which has
 the detail, and of [SECURITY.md](../../SECURITY.md), which has the trust
-model. Unlike the other challenges here, a submission is C and assembly that the
-judge compiles and runs: the second promise rests on the build sandbox and the
-unprivileged judge, below.
+model. As in the other C challenges, slhdsa128s-verify and
+slhdsa-shake128s-verify, and unlike in the Plutus ones, a submission is C and
+assembly that the judge compiles and runs: the second promise rests on the build
+sandbox and the unprivileged judge, below.
 
 ## Can a wrong verifier win?
 
