@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Tests of scripts/ci/evaluator.sh and of the Haskell package's cabal file that need no GHC, no
 # judge and no network: the judge step on a small made-up challenge, the uplc step on made-up builds,
-# the search for instructions an
-# old CPU lacks on made-up disassemblies, and the cabal file's lists and flags against c/Makefile's.
+# the search for instructions an old CPU lacks on made-up disassemblies, and the cabal file's lists and flags against c/Makefile's.
 # Runs on macOS bash 3.2 and Linux bash 5.
 set -euo pipefail
 root=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -138,25 +137,43 @@ echo "\$call" | sed 's|evaluator\.[A-Za-z0-9]*/||g' >>"$base/calls"
 SH
   chmod +x "$lib/../plutus/$f.sh"
 done
+# npm and node are made up too: they log their arguments that are not options.
+mkdir "$base/fake"
+for f in npm node; do
+  cat >"$base/fake/$f" <<SH
+#!/bin/sh
+call="$f"
+for a; do case \$a in --*) ;; */*/*) call="\$call \${a#"\${a%/*/*}"/}" ;; *) call="\$call \$a" ;; esac; done
+echo "\$call" | sed 's|evaluator\.[A-Za-z0-9]*/||g' >>"$base/calls"
+[ "\$(tail -n 1 "$base/calls")" != "\$FAIL" ]
+SH
+  chmod +x "$base/fake/$f"
+done
 uplc() { # <name> <the call that fails>
   : >"$base/calls"
   mkdir "$base/$1"
   rc=0
-  (cd "$base/$1" && FAIL=${2:-} "$repo/scripts/ci/evaluator.sh" uplc) >"$base/$1.log" 2>&1 || rc=$?
+  (cd "$base/$1" && PATH=$base/fake:$PATH FAIL=${2:-} "$repo/scripts/ci/evaluator.sh" uplc) >"$base/$1.log" 2>&1 || rc=$?
 }
-builds='build patched plutus,build --unpatched unpatched plutus,'
+npm='npm ci repo/outcomes'
+builds="$npm,build patched plutus,build --unpatched unpatched plutus,"
+compare='node src/compare.ts patched/uplc'
 uplc tools
 expect "the uplc step passes (got $rc)" test "$rc" = 0
-expect "both builds in one WORK, and then the tests" test "$(tr '\n' ',' <"$base/calls")" = "${builds}test patched/uplc unpatched/uplc,"
+expect "both builds in one WORK, then the tests, then the comparison" test "$(tr '\n' ',' <"$base/calls")" = "${builds}test patched/uplc unpatched/uplc,$compare,"
 expect "it leaves nothing for an upload" test ! -e "$base/tools/evaluator-out"
 uplc nopatched 'build patched plutus'
 expect "a failed build fails it (got $rc)" test "$rc" = 1
-expect "with nothing after it" test "$(cat "$base/calls")" = 'build patched plutus'
+expect "with nothing after it" test "$(tail -n 1 "$base/calls")" = 'build patched plutus'
 uplc nounpatched 'build --unpatched unpatched plutus'
 expect "so does the other build (got $rc)" test "$rc" = 1
 expect "with no test after it" test "$(tr '\n' ',' <"$base/calls")" = "$builds"
 uplc notests 'test patched/uplc unpatched/uplc'
 expect "so do failed tests (got $rc)" test "$rc" = 1
+uplc nocompare "$compare"
+expect "so does a comparison that comes out otherwise (got $rc)" test "$rc" = 1
+uplc nonpm "$npm"
+expect "without its packages nothing is built (got $rc)" test "$rc $(cat "$base/calls")" = "1 $npm"
 
 ### The search for instructions of AVX and later
 

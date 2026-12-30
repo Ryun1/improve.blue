@@ -7,7 +7,19 @@
 name: Evaluator
 on:
   pull_request:
-    paths: ["outcomes/mldsa44-verify/**", "scripts/ci/evaluator.sh", ".github/workflows/evaluator.yml"]
+    # What the jobs read of this outcome, of the demo whose contracts and contexts it runs again, and of their library.
+    paths:
+      - "outcomes/mldsa44-verify/**"
+      - "outcomes/plutus-ml-dsa-44/contracts/build/**"
+      - "outcomes/plutus-ml-dsa-44/results/*.json"
+      - "outcomes/plutus-ml-dsa-44/src/**"
+      - "outcomes/plutus-ml-dsa-44/verifier/program.flat.hex"
+      - "outcomes/lib/contracts/**"
+      - "outcomes/lib/src/**"
+      - "outcomes/package-lock.json"
+      - "challenges/plutus-ml-dsa-44/judge/wrapper/wrapper.uplc"
+      - "scripts/ci/evaluator.sh"
+      - ".github/workflows/evaluator.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,4 +68,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+          package-manager-cache: false
       - run: scripts/ci/evaluator.sh uplc

@@ -138,7 +138,19 @@ FILES = {
     'workflow_dispatch' => { 'inputs' => { 'slug' => { 'description' => 'challenges/<slug>', 'required' => true } } }
   }],
   'evaluator.yml' => ['Evaluator', {
-    'pull_request' => { 'paths' => ['outcomes/mldsa44-verify/**', 'scripts/ci/evaluator.sh', '.github/workflows/evaluator.yml'] },
+    'pull_request' => { 'paths' => [
+      'outcomes/mldsa44-verify/**',
+      'outcomes/plutus-ml-dsa-44/contracts/build/**',
+      'outcomes/plutus-ml-dsa-44/results/*.json',
+      'outcomes/plutus-ml-dsa-44/src/**',
+      'outcomes/plutus-ml-dsa-44/verifier/program.flat.hex',
+      'outcomes/lib/contracts/**',
+      'outcomes/lib/src/**',
+      'outcomes/package-lock.json',
+      'challenges/plutus-ml-dsa-44/judge/wrapper/wrapper.uplc',
+      'scripts/ci/evaluator.sh',
+      '.github/workflows/evaluator.yml'
+    ] },
     'workflow_dispatch' => nil
   }],
   'ci.yml' => ['CI', {
