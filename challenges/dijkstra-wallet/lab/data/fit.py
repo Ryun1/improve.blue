@@ -87,6 +87,11 @@ def read_wallets(out):
     return r
 
 
+def read_accounts(out):
+    """{wallet: lovelace in its staking account}"""
+    return {a["stake_address"]: int(a["rewards_available"]) for p in glob.glob(out + "/accounts/*.json.gz") for a in load(p)}
+
+
 def read_histories(out, wallets):
     """{wallet: rebuilt steps or None}"""
     txs = {t["tx_hash"]: t for p in glob.glob(out + "/history/*.json.gz") for t in load(p)}; r = {}
@@ -196,12 +201,12 @@ def fit(out):
     live = {w: h for w, h in good.items() if w in held}; use = {w: h for w, h in live.items() if not automated(w, h)}
     held = {w: u for w, u in held.items() if w not in live or w in use}; empty = sum(not u for u, _ in wallets.values())
     n, pays, payers, near = from_windows(windows); h = from_histories(wallets, use); r = random.Random("fit")
-    groups = {c: [] for c in CLASSES}; cut = 0
+    groups = {c: [] for c in CLASSES}; cut = 0; account = read_accounts(out)
     for w in sorted(held):
         v = [shape(u) for u in held[w].values()]; c = class_of(len(v)); cut += len(v) > UTXOS_KEPT
-        groups[c].append({"addresses": len({u["address"] for u in held[w].values()}),
+        groups[c].append({"addresses": len({u["address"] for u in held[w].values()}), "account": two_digits(account[w]),
                           "utxos": sorted([two_digits(a), k, p] for a, k, p in r.sample(v, min(len(v), UTXOS_KEPT)))})
-    for g in groups.values(): g.sort(key=lambda x: (len(x["utxos"]), x["utxos"]))
+    for g in groups.values(): g.sort(key=lambda x: (len(x["utxos"]), x["utxos"], x["account"], x["addresses"]))
     pool = {c: sorted([two_digits(a), k, p] for a, k, p in r.sample(v, min(len(v), POOL_KEPT))) for c, v in h["pool"].items()}
     def yes(c): return round(ratio(c[True], c[True] + c[False]), 3)
     def by_class(f): return ", ".join("%s %s" % (c, f(c)) for c in CLASSES)
@@ -230,6 +235,8 @@ def fit(out):
                        % (len(windows), len(blocks), sum(map(len, windows)), day(min), day(max), pays, payers),
             "wallets": "%d wallets picked at random from those payers; %d held nothing, %d sign more than %d transactions a day and are left out; the other %d (%s) are listed. Of the %d with more than %d UTxOs a random %d are listed"
                        % (len(wallets), empty, len(live) - len(use), MOST_PER_DAY, len(held), by_class(lambda c: len(groups[c])), cut, UTXOS_KEPT, UTXOS_KEPT),
+            "accounts": "what each of those wallets could withdraw from its staking account, asked a day after its UTxOs; it is empty in %s"
+                        % by_class(lambda c: "%d%%" % round(100 * ratio(sum(not w["account"] for w in groups[c]), len(groups[c])))),
             "histories": "last 60 transactions of %d wallets; %d did not fit their UTxOs, %d hold nothing now, %d sign more than %d transactions a day; the other %d (%s) made %d plain payments (%s)"
                          % (len(all_h), len(all_h) - len(good), len(good) - len(live), len(live) - len(use), MOST_PER_DAY, len(use), by_class(lambda c: h["wallets"][c]), paid, by_class(lambda c: h["paid"][c])),
             "arrivals_per_payment": "histories: UTxOs received in transactions that the wallet did not sign / its payments, all wallets of a class together, by the class it is in now. %d%% come from script transactions such as exchange orders being filled"

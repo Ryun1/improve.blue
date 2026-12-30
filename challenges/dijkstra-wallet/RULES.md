@@ -35,7 +35,7 @@ make, unless its own earlier choices stand in the way.
 
 ## The game
 
-- A wallet starts with UTxOs, then lives through steps. In each step UTxOs from
+- A wallet starts with UTxOs and often something in its account, then lives through steps. In each step UTxOs from
   others arrive, the account is credited, and payments are asked for, one at a
   time.
 - Every transaction takes effect before the next payment is asked for. **Your own

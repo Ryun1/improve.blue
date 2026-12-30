@@ -35,7 +35,7 @@ tokens are not in it.
 **How much ADA a wallet has is not in it either**, because a fee depends on how long a
 transaction is, not on how much it moves. But it matters to a strategy: with little ADA,
 much of it is locked beside tokens, and payments take more of what is left. So the score's
-file shows the cost by the ADA that wallets start with, and the what-if table has a row
+file shows the cost by the ADA that wallets start with, in UTxOs and in the account, and the what-if table has a row
 for the poorest quarter.
 
 ## A run
@@ -67,7 +67,7 @@ a record that fails now and then ended the run, nobody could be compared with it
 ## Luck
 
 A run's wallets are a draw, and `cost_ratio` moves with it: over twenty runs of
-3,000 wallets the planner's had a mean of 1.063 and a standard deviation of 0.23%. What decides a record is
+3,000 wallets the planner's had a mean of 1.061 and a standard deviation of 0.22%. What decides a record is
 the ratio of two entries on the same wallets. Two that choose alike differ by less
 than that from run to run, and two that choose very differently by more.
 
@@ -111,7 +111,7 @@ Checked in this order:
 - `cost_small`, `cost_medium`, `cost_large`: the entry's cost by class.
   `cost_ratio_small` and so on: one big UTxO's cost over it. `cost_ratio` is made of these.
 - `cost_ada_under_100`, `cost_ada_100_to_1k`, `cost_ada_1k_to_100k`, `cost_ada_over_100k`:
-  the entry's cost by the ADA that a wallet starts with, all classes together.
+  the entry's cost by the ADA that a wallet starts with, its account included, all classes together.
   `cost_ratio_ada_under_100` and so on: one big UTxO's cost over it.
   `wallets_ada_under_100` and so on: how many wallets that is.
 - `cost_fees`, `cost_sweep`, `cost_failed`: its parts; they add up to `cost`.

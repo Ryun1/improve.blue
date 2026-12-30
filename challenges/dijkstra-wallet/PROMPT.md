@@ -39,8 +39,8 @@ and sizes, fees and minimums, ready to call, in `ledger.rs` beside it.
 - Change and deposits of your own can be used by the very next transaction,
   before anything confirms.
 - There are no nested transactions, and one transaction makes one payment.
-- A wallet has 60 to 240 payments, 1 to 8 keys and one account. You are not
-  told how many payments are left.
+- A wallet has 60 to 240 payments, 1 to 8 keys and one account, which may hold
+  something from the start. You are not told how many payments are left.
 - For each wallet you have 1,000,000,000 WebAssembly instructions, reading the
   questions included, and 256 MiB of memory. Running out, or a panic, is as bad
   as an invalid transaction. Nothing tells you how much is left, so count your

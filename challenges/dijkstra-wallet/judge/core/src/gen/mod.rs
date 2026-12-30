@@ -92,7 +92,7 @@ fn make(traffic: &Traffic, class: Class, name: &str, settings: &GenSettings) -> 
     let habits = traffic.of(class);
 
     let mut tokens = Tokens::new(traffic, class, stream("names"));
-    let (keys, mut utxos) = opening(
+    let (keys, mut utxos, mut account) = opening(
         &mut stream("wallet"),
         &habits.wallets,
         &mut tokens,
@@ -111,15 +111,15 @@ fn make(traffic: &Traffic, class: Class, name: &str, settings: &GenSettings) -> 
     };
     let mut steps = vec![Step {
         arrive: arrivals(&tokens.ids, &utxos),
-        ..Step::default()
+        credit: account,
+        payments: vec![],
     }];
-    let mut account = 0;
 
     let length = stream("length").between(least.into(), most.into());
     let (mut arrive, mut pay) = (stream("arrivals"), stream("payments"));
     let with_tokens = utxos.iter().filter(|u| !u.assets.is_empty());
     let locked = with_tokens.map(|u| u.least).sum();
-    let start = utxos.iter().map(|u| u.coin).sum();
+    let start = utxos.iter().map(|u| u.coin).sum::<u64>() + account;
     let income = Income::new(habits, start, locked, settings.account_share);
     let payments_per_step = {
         let weighted = traffic.burst.iter().map(|(k, p)| *k as f64 * p);
@@ -222,25 +222,25 @@ fn canonical(ids: &[AssetId], assets: &Held) -> Assets {
     assets
 }
 
-/// How many keys the wallet has, and its first UTxOs.
+/// How many keys the wallet has, its first UTxOs, and what is in its account.
 fn opening(
     r: &mut Stream,
     wallets: &[Wallet],
     tokens: &mut Tokens,
     settings: &GenSettings,
-) -> (u64, Vec<Coin>) {
+) -> (u64, Vec<Coin>, u64) {
     let kinds = settings.kinds;
     // Others have probably just sent nearly everything.
     let able = |w: &&Wallet| {
         let spare = |u: &Shape| u.coin as i64 - u.rough_min_ada() as i64;
-        w.utxos.iter().map(spare).sum::<i64>() >= FREE as i64
+        w.account as i64 + w.utxos.iter().map(spare).sum::<i64>() >= FREE as i64
     };
     let mut choices: Vec<&Wallet> = wallets.iter().filter(able).collect();
     if choices.is_empty() {
         choices = wallets.iter().collect();
     }
     if settings.ada == Ada::Low {
-        choices.sort_by_key(|w| w.utxos.iter().map(|u| u.coin).sum::<u64>());
+        choices.sort_by_key(|w| w.account + w.utxos.iter().map(|u| u.coin).sum::<u64>());
         choices.truncate(choices.len().div_ceil(4));
     }
     if kinds == Kinds::Many {
@@ -252,6 +252,8 @@ fn opening(
     }
     let wallet = r.choice(&choices);
     let keys = wallet.addresses.clamp(1, MOST_KEYS);
+    // Amounts are rounded to 2 digits in the file.
+    let unround = |r: &mut Stream, n: u64| (n as f64 * r.uniform(0.95, 1.05)) as u64;
     let mut utxos = vec![];
     for shape in &wallet.utxos {
         let assets = if shape.kinds > 0 && kinds != Kinds::None {
@@ -260,8 +262,7 @@ fn opening(
             vec![]
         };
         let key = r.below(keys) as u8;
-        // Coins are rounded to 2 digits in the file.
-        let coin = (shape.coin as f64 * r.uniform(0.95, 1.05)) as u64;
+        let coin = unround(r, shape.coin);
         utxos.push(Coin::new(&tokens.ids, key, coin, assets));
     }
     // There may be no such wallet in the class, or kinds that came twice.
@@ -279,8 +280,12 @@ fn opening(
             utxos.push(Coin::new(&tokens.ids, key, 0, more));
         }
     }
+    let account = match wallet.account {
+        0 => 0,
+        funds => unround(r, funds),
+    };
     tokens.started();
-    (keys, utxos)
+    (keys, utxos, account)
 }
 
 /// One payment and the books' transaction that makes it, or `None` if the books
@@ -519,7 +524,7 @@ mod tests {
     /// Wallets that mainnet did not show us, as in `lab/test_payable.py`.
     #[test]
     fn odd_wallets_can_pay() {
-        let play = |class: Class, shapes: &[(u64, u64, u64)], n: usize| {
+        let play = |class: Class, account: u64, shapes: &[(u64, u64, u64)], n: usize| {
             let mut traffic = Traffic::mainnet().clone();
             let shape = |&(coin, kinds, policies): &(u64, u64, u64)| Shape {
                 coin,
@@ -528,22 +533,25 @@ mod tests {
             };
             traffic.of_mut(class).wallets = vec![Wallet {
                 addresses: 20,
+                account,
                 utxos: shapes.iter().map(shape).cycle().take(n).collect(),
             }];
             playable(&traffic, class, &GenSettings::default(), 5);
         };
         // ADA mostly locked, tokens everywhere, a single UTxO, a rich one.
-        play(Class::Medium, &[(1_400_000, 3, 3)], 21);
-        play(Class::Medium, &[(300_000_000, 60, 20)], 6);
+        play(Class::Medium, 0, &[(1_400_000, 3, 3)], 21);
+        play(Class::Medium, 0, &[(300_000_000, 60, 20)], 6);
         for one in [
             (970_000, 0, 0),
             (90_000_000, 120, 40),
             (10u64.pow(15), 0, 0),
         ] {
-            play(Class::Small, &[one], 1);
+            play(Class::Small, 0, &[one], 1);
         }
+        // Nearly everything in the account.
+        play(Class::Small, 90_000_000, &[(970_000, 0, 0)], 1);
         // Too full of tokens to be moved at once.
-        play(Class::Large, &[(40_000_000, 100, 100)], 60);
+        play(Class::Large, 0, &[(40_000_000, 100, 100)], 60);
     }
 
     /// Whole balances of every kind, and the whole wallet's ADA often.

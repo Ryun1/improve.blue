@@ -3,7 +3,8 @@
 Lovelace per payment, lower is better: fees above the cheapest possible, the cost of sweeping up what is left, and 1 ADA for each
 payment not made; the mean of small (1-5 UTxOs at the start), medium (6-30) and large (31+) wallets. Scenarios of `gen.py`, made
 from mainnet data of 19-29 December 2026. The judge has compared class by class since 2026-12-30 (`SCORING.md`); the
-percentages here compare these means, as it did before. Intervals are 95%, from 4,000 bootstrap samples of whole wallets (`compare.py`).
+percentages here compare these means, as it did before. Since the same day wallets also start with what their real staking
+accounts held, which is not in these tables: over the same twenty seeds the planner's score went from 1.063 to 1.061 with it. Intervals are 95%, from 4,000 bootstrap samples of whole wallets (`compare.py`).
 
 ## The comparison, 2026-12-29
 

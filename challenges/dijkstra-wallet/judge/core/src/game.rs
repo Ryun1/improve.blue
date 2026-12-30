@@ -71,10 +71,12 @@ pub struct Scenario {
 }
 
 impl Scenario {
-    /// The lovelace that the wallet starts with.
+    /// The lovelace that the wallet starts with, in UTxOs and in its account.
     pub fn starts_with(&self) -> u64 {
         let first = self.steps.first();
-        first.map_or(0, |s| s.arrive.iter().map(|a| a.coin).sum())
+        first.map_or(0, |s| {
+            s.credit + s.arrive.iter().map(|a| a.coin).sum::<u64>()
+        })
     }
 }
 

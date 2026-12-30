@@ -90,7 +90,7 @@ def invented(folder):
     rows = [{**o, "stake_address": o["stake_addr"], "address": o["payment_addr"]["bech32"]} for o in [mine] + gift["outputs"] + own["outputs"]]
     put("utxos/0-0", {"wallets": [A, B, C], "tip": [{"block_height": 99}], "rows": rows, "cut": []})
     for w in (A, B): put("account_txs/" + w, [{"tx_hash": t["tx_hash"]} for t in history if any(e["stake_addr"] == w for e in t["inputs"] + t["outputs"])])
-    put("history/h", history)
+    put("history/h", history); put("accounts/0-0", [{"stake_address": w, "status": "registered", "rewards_available": str(n)} for w, n in ((A, 1_234_567), (B, 0), (C, 0))])
 
 
 class Shape:
@@ -117,6 +117,7 @@ class Shape:
         for c, ws in self.t["wallets"].items():
             for w in ws:
                 self.assertTrue(limits[c][0] <= len(w["utxos"]) <= limits[c][1]); self.assertTrue(1 <= w["addresses"])
+                self.assertTrue(w["account"] >= 0 and w["account"] == fit.two_digits(w["account"]))
         for coin, kinds, policies in [u for ws in self.t["wallets"].values() for w in ws for u in w["utxos"]] + [u for v in self.t["arrival_pool"].values() for u in v]:
             self.assertEqual(coin, fit.two_digits(coin)); self.assertTrue(coin > 0 and 0 <= policies <= kinds and (kinds == 0) == (policies == 0))
 
@@ -136,6 +137,7 @@ class Invented(Shape, unittest.TestCase):
         self.assertEqual(t["arrivals_per_payment"], {"small": .8, "medium": 0, "large": 0})
         self.assertEqual(sorted(t["arrival_pool"]["small"]), [[2 * ADA, 1, 1], [3 * ADA, 0, 0], [60 * ADA, 0, 0], [400 * ADA, 2, 1]])
         self.assertEqual((t["payees"], t["token_output"], t["no_stake_part"], t["burst"]), ({"1": 1}, 1, 1, {"1": 1}))
+        self.assertEqual(sorted(w["account"] for w in t["wallets"]["small"]), [0, 1_200_000])
         self.assertEqual((t["token_all"], t["kind_repeat"]), (.2, [1]))              # five payments of one kind, the last sends all of it
 
     def test_busy_and_own_transfers_are_no_payers(self): self.assertEqual(self.payers, {A})

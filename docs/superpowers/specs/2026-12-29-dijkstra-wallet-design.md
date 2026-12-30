@@ -139,6 +139,8 @@ An open race rewards exploiting the simulator, so these known flaws are fixed fi
 | A strategy could edit the wallet it was checked against | Entries run in their own memory and only exchange messages |
 | Shapes of 153 wallets and 605 payments from one afternoon | A larger sample over several days, with wallet histories so that token use can be fitted. Koios's public API, as before; the script is committed; the data is rounded, with no addresses or ids |
 
+Since 2026-12-30 a wallet also starts with what its real staking account held (it was always empty before).
+
 What stays a guess, because mainnet cannot show it yet, is stated on the challenge's page: how much
 arrives in accounts (15% of deposits), and the 1 ADA price of a failed payment.
 

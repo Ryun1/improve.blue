@@ -10,6 +10,7 @@ addresses and transaction ids: keep it outside the repository. `fit.py` turns it
 2. The staking wallets that made a plain payment there (see `fit.payment`) and at most 5 transactions in
    any window, in random order; wallets picked by an earlier run stay first.
 3. For the first `--wallets` of them the UTxOs, then for the first `--histories` the last 60 transactions.
+4. For the first `--wallets` what is in their staking accounts. (Asked a day after the rest, on 2026-12-30.)
 
 Every request is counted in OUTDIR/requests, tries that failed too, and none is sent past the budget.
 """
@@ -117,6 +118,12 @@ def utxos(ask, wallets):
     return {"wallets": wallets, "tip": tip, "rows": rows, "cut": [w for w in wallets if w >= last]}
 
 
+def accounts(ask, wallets):
+    """[{stake address, status, lovelace that can be withdrawn}]; None if an account is missing in the answer."""
+    x = ask("/account_info?select=stake_address,status,rewards_available", {"_stake_addresses": wallets})
+    return x if x is not None and {a["stake_address"] for a in x} == set(wallets) else None
+
+
 def collect(out, wallets, histories, budget):
     from fit import small_payers
     ask = Koios(out, budget); w = windows(ask, out)
@@ -136,6 +143,9 @@ def collect(out, wallets, histories, budget):
     hashes = [t["tx_hash"] for a in people[:histories] if os.path.exists("%s/account_txs/%s.json.gz" % (out, a)) for t in load("%s/account_txs/%s.json.gz" % (out, a))]
     tx_infos(ask, out + "/history", hashes)
     print("histories done, requests", ask.sent, flush=True)
+    have = {a["stake_address"] for p in glob.glob(out + "/accounts/*.json.gz") for a in load(p)}; first = len(have)
+    each([("%s/accounts/%d-%d.json.gz" % (out, first, i), lambda c=c: accounts(ask, c)) for i, c in enumerate(chunks([a for a in people[:wallets] if a not in have], 50))])
+    print("accounts done, requests", ask.sent, flush=True)
 
 
 if __name__ == "__main__":

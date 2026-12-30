@@ -3,7 +3,7 @@ import collections, copy, os, statistics, subprocess, sys, unittest
 import gen, sim
 from gen import CLASSES, TRAFFIC, Settings, Witness, scenario
 def traffic(**change): t = copy.deepcopy(TRAFFIC); t.update(change); return t
-def only(cls, *utxos, addresses=1): return traffic(wallets={**TRAFFIC["wallets"], cls: [{"addresses": addresses, "utxos": [list(u) for u in utxos]}]})
+def only(cls, *utxos, addresses=1, account=0): return traffic(wallets={**TRAFFIC["wallets"], cls: [{"addresses": addresses, "account": account, "utxos": [list(u) for u in utxos]}]})
 class Payable(unittest.TestCase):
     def play(self, cls, seed, settings=Settings(), traffic=TRAFFIC):
         """The books' wallet, as an ordinary strategy under the ordinary rules, makes every payment."""

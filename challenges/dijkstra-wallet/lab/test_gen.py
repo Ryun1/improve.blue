@@ -1,6 +1,6 @@
 """The generator: 200 scenarios of each class, made once."""
 import collections, functools, statistics, unittest
-import ledger
+import gen, ledger
 from gen import CLASSES, TRAFFIC, scenario
 @functools.lru_cache(None)
 def made(cls):
@@ -24,13 +24,19 @@ class Scenarios(unittest.TestCase):
     def test_shapes(self):
         for cls, (lo, hi) in CLASSES.items():
             for keys, steps, _ in made(cls):
-                self.assertTrue(lo <= len(steps[0][0]) <= hi and 1 <= keys <= 8 and steps[0][1:] == (0, []) and steps[-1][2])
+                self.assertTrue(lo <= len(steps[0][0]) <= hi and 1 <= keys <= 8 and steps[0][2] == [] and steps[-1][2])
                 for come, credit, pays in steps:
                     self.assertTrue(type(credit) is int and credit >= 0)
                     for k, c, a in come: self.assertTrue(0 <= k < keys and type(c) is int and c >= ledger.min_ada(c, a) and ledger.value_size(c, a) <= ledger.MAX_VALUE and all(q > 0 for q in a.values()))
                     for outs in pays:
                         self.assertTrue(1 <= len(outs) <= 3)
                         for o in outs: self.assertTrue(o.address in (29, 57) and o.coin >= ledger.min_ada(o.coin, o.assets, o.address) and all(q > 0 for q in o.assets.values()))
+    def test_accounts(self):
+        """As often in use at the start as on mainnet, and part of what the wallet has."""
+        for cls in CLASSES:
+            able = [w for w in TRAFFIC["wallets"][cls] if gen.able(w)]; real = statistics.mean(w["account"] > 0 for w in able)
+            self.assertLess(abs(statistics.mean(steps[0][1] > 0 for _, steps, _ in made(cls)) - real), .12, cls)
+            for _, steps, books in made(cls): self.assertEqual(books[0][0], steps[0][1] + sum(c for _, c, _ in steps[0][0]))
     def test_affordable(self):
         """After every payment the books hold the min-ADA of the tokens, packed as tightly as the limits allow, 1 ADA, and
         0.5 ADA for the fee; and no payment sends what the wallet does not hold, by a count that does not use the books."""

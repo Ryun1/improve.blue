@@ -30,9 +30,9 @@ page.
 
 ## The game
 
-A wallet starts with its UTxOs. UTxOs and deposits arrive, and 60 to 240 payments
-are asked for, one at a time. For each the strategy answers with a transaction or
-with "cannot pay". Own change and deposits can be spent by the next transaction,
+A wallet starts with its UTxOs and what is in its staking account. UTxOs and deposits
+arrive, and 60 to 240 payments are asked for, one at a time. For each the strategy
+answers with a transaction or with "cannot pay". Own change and deposits can be spent by the next transaction,
 before anything confirms, as cardano-node allows. Nested transactions (CIP-118) are
 not part of it. [RULES.md](RULES.md) has the rules, and [SCORING.md](SCORING.md)
 the score: fees above the cheapest possible, the cost of sweeping up what is left,
@@ -41,8 +41,9 @@ and 1 ADA for each payment not made.
 ## Where the wallets come from
 
 649 staking wallets and their payments, from 2,000 mainnet blocks of 19 to 29
-December 2026 and each wallet's last 60 transactions, read through Koios's public
-API. Only rounded shapes and shares are kept, with no addresses or ids.
+December 2026, each wallet's last 60 transactions and what is in its staking account,
+read through Koios's public API. Only rounded shapes, balances and shares are kept, with
+no addresses or ids.
 [lab/data/README.md](lab/data/README.md) says how each number was made, and
 [lab/gen.py](lab/gen.py) how a game is made from them.
 
@@ -83,7 +84,8 @@ on, in lovelace per payment:
 CIP-2 was not made for tokens or accounts. Its two algorithms were extended for this,
 so their numbers are ours, not its authors'. The last column compares the mean costs in
 lovelace, as the lab does. The score compares class by class, which makes the planner's
--5.7%. [lab/RESULTS.md](lab/RESULTS.md) has more.
+-5.8% over twenty runs. The table was made before wallets started with their real account
+balances; that changed little. [lab/RESULTS.md](lab/RESULTS.md) has more.
 
 **The opening record is the planner, but scores are measured against one big UTxO.** So
 the challenge opens at about 1.06, not 1.00, and nobody takes the first record by handing
@@ -91,34 +93,34 @@ in our own code. The rule is the yardstick because it is short and will not chan
 
 **The opening record under other settings**, by the judge itself (`whatif --wallets 200 --seed 501`,
 2026-12-30; lovelace per payment; the difference is averaged over the three classes, as in the score, and its
-standard error is 0.2 to 0.7 points):
+standard error is 0.2 to 1.3 points):
 
 | Setting | Planner | One big UTxO | Difference | Largest-first | Random-improve |
 |---|--:|--:|--:|--:|--:|
-| `scored` | 8,105 | 8,604 | -5.7% | 32,732 | 76,822 |
-| `chain=no` | 8,926 | 9,408 | -5.2% | 33,547 | 78,328 |
-| `deposits_at_once=no` | 8,129 | 8,656 | -6.0% | 32,732 | 76,822 |
-| `failed=0` | 7,932 | 8,560 | -7.8% | 31,386 | 75,090 |
-| `failed=200000` | 8,053 | 8,569 | -5.9% | 31,655 | 75,436 |
-| `failed=5000000` | 8,367 | 8,778 | -4.8% | 38,117 | 83,748 |
-| `account_share=0` | 8,349 | 8,859 | -5.6% | 43,002 | 76,657 |
-| `account_share=0.4` | 7,816 | 8,291 | -5.6% | 26,879 | 75,224 |
-| `payee_accounts=yes` | 8,072 | 8,570 | -5.7% | 32,772 | 76,942 |
-| `kinds=none` | 4,010 | 4,118 | -2.7% | 28,971 | 40,134 |
-| `kinds=many` | 11,905 | 13,060 | -8.6% | 52,506 | 135,051 |
-| `ada=low` | 8,171 | 9,050 | -9.9% | 50,394 | 79,259 |
-| `length=10,60` | 11,400 | 11,850 | -3.8% | 34,383 | 67,713 |
-| `length=240,480` | 7,390 | 7,811 | -5.3% | 33,504 | 87,067 |
+| `scored` | 8,098 | 8,610 | -6.0% | 31,634 | 76,124 |
+| `chain=no` | 8,964 | 9,434 | -5.0% | 32,277 | 77,535 |
+| `deposits_at_once=no` | 8,121 | 8,650 | -6.2% | 31,634 | 76,124 |
+| `failed=0` | 7,903 | 8,566 | -8.6% | 30,436 | 74,540 |
+| `failed=200000` | 8,045 | 8,575 | -6.2% | 30,676 | 74,857 |
+| `failed=5000000` | 8,360 | 8,785 | -5.2% | 36,426 | 82,463 |
+| `account_share=0` | 8,335 | 8,838 | -5.5% | 41,736 | 76,483 |
+| `account_share=0.4` | 7,789 | 8,262 | -5.7% | 26,125 | 75,893 |
+| `payee_accounts=yes` | 8,066 | 8,569 | -5.9% | 31,657 | 76,306 |
+| `kinds=none` | 4,011 | 4,120 | -2.7% | 28,721 | 38,738 |
+| `kinds=many` | 11,873 | 12,991 | -8.3% | 52,121 | 135,155 |
+| `ada=low` | 8,406 | 9,218 | -8.8% | 50,332 | 81,823 |
+| `length=10,60` | 11,361 | 11,894 | -5.5% | 34,459 | 67,701 |
+| `length=240,480` | 7,385 | 7,809 | -5.4% | 32,675 | 86,652 |
 
 [SCORING.md](SCORING.md) says what the settings are.
 
 **The room is probably in tokens.** In wallets without tokens the planner is only 2.7%
-ahead of the simple rule; in wallets with 40 kinds or more, 8.6%. A UTxO that is spent for
+ahead of the simple rule; in wallets with 40 kinds or more, 8.3%. A UTxO that is spent for
 one kind must write out all the others that lay in it again, and a UTxO for each kind
 locks ADA and has to be swept.
 
 **And in wallets with little ADA.** In the quarter of each class that starts with the
-least, the planner is 9.9% ahead, against 5.7% in all. How much ADA a wallet has is not
+least, the planner is 8.8% ahead, against 6.0% in all. How much ADA a wallet has is not
 in the score, because fees do not depend on it, but there much of it is locked beside
 tokens, and a payment takes more of what is left.
 

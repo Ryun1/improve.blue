@@ -25,6 +25,8 @@ impl Shape {
 #[derive(Clone, Debug)]
 pub struct Wallet {
     pub addresses: u64,
+    /// Lovelace in its staking account.
+    pub account: u64,
     pub utxos: Vec<Shape>,
 }
 
@@ -80,6 +82,7 @@ impl Traffic {
                 wallets: list(of("wallets")?, |w| {
                     Some(Wallet {
                         addresses: w.get("addresses")?.number()?,
+                        account: w.get("account")?.number()?,
                         utxos: list(w.get("utxos")?, shape)?,
                     })
                 })?,

@@ -11,7 +11,8 @@ counts and shares. OUTDIR holds addresses and transaction ids and stays outside 
 | Payments in them | 2,200 plain payments by 1,338 staking wallets |
 | Wallets | 1,000 of those payers at random, with all their UTxOs; 4 are missing because one request for five wallets passed 20,000 UTxOs, so the very largest is not here. Of the 996, 279 held nothing and 68 look automated; the other 649 are in the file: 327 small, 205 medium, 117 large |
 | Histories | the last 60 transactions of all 996. The 649 made 14,260 plain payments there. Half of the histories go back more than 56 days, a quarter more than 313 |
-| Requests | 2,737, tries and probes included, at most 5 at a time. About 10 were repeats after an error; the public limit did not stop it |
+| Accounts | what all 1,000 could withdraw from their staking accounts, asked on 2026-12-30, in the same epoch. Of the 649, 18% of the small, 39% of the medium and 40% of the large ones had something there; in 95 of 100 wallets of each class it was under 5% of their ADA |
+| Requests | 2,757, tries and probes included, at most 5 at a time. About 10 were repeats after an error; the public limit did not stop it |
 
 The plan asked for 10 windows and 300 histories. Ten windows held only 641 wallets to pick from, and there were
 requests left for all histories. With them, automated wallets could be left out of the shapes as well.
@@ -29,6 +30,7 @@ requests left for all histories. With them, automated wallets could be left out 
 - **Just before a payment**: each history is undone from today's UTxOs, newest transaction first. A history
   that does not fit its UTxOs would be dropped; none was.
 - **Class**: by the UTxOs the wallet holds now.
+- **Account**: the lovelace that the wallet could withdraw from its staking account, 0 if it is not registered.
 - **Arrival**: a UTxO from a transaction that the wallet did not sign, filled exchange orders included.
 
 `payees`, `no_stake_part`, `token_output`, `token_output_kinds` and `burst` come from the windows; the rest
@@ -68,6 +70,10 @@ The prototype's shapes and shares came from 360 blocks of one afternoon; "guess"
   simulator does not charge for.
 - **Survivors.** Wallets that hold nothing now (28%, many of them pass money on in full) have no class and are
   left out, so payments that empty a wallet are rarer here (2%) than on the chain.
+- **Accounts a day later.** The balances were asked a day after the UTxOs. Staking rewards are paid at the end of an
+  epoch, and none ended in between, but a wallet that withdrew that day shows an empty account.
+- **Staking rewards only.** Nobody can pay into another's account on mainnet yet, and hardly anyone keeps money there on
+  purpose. In the Dijkstra era accounts may hold more.
 - **The pick** was made before orders at the wallet's own stake part counted as payments. Wallets that did nothing else
   in the windows (about 5%) could not be picked.
 

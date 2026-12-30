@@ -1,5 +1,5 @@
-"""What the lab's strategies do in 300 games, 100 a class, for the tests here and in ../../baseline-tests.
-   python3 -B expected.py > expected.txt                            the committed file, in 15 minutes
+"""What the lab's strategies do in 300 games, 100 a class, and the planner in 570, for the tests here and in ../../baseline-tests.
+   python3 -B expected.py > expected.txt                            the committed file, in 20 minutes
    python3 -B expected.py STRATEGY FROM TO >> part.txt              some of its lines
    python3 -B expected.py dump STRATEGY FROM TO > games.jsonl       those games as transcripts, to find a first difference
 A line: strategy, class, number of the game (its scenario is named ports/NUMBER), cost, payments, payments not made, inputs' highest
@@ -15,7 +15,7 @@ from planner import Planner
 from rules import RandomImprove, Rule
 from simple import HalfAndHalf
 STRATEGIES = {"one-big": OneBig, "half-and-half": HalfAndHalf, "largest-first": lambda: Rule("largest"), "random-improve": RandomImprove, "planner": Planner}
-GAMES = 100
+GAMES = {"planner": 190}         # a class; 100 for the others
 class Name(bytes):
     def __lt__(self, other): return (len(self), bytes(self)) < (len(other), bytes(other))
 def named(a): return {(p, Name(n)): q for (p, n), q in a.items()}
@@ -54,7 +54,6 @@ def dump(strategy, cls, i):
         "result": dict(ok=True, over=r["over"], sweep=r["sweep"], failed=r["failed"], asked=r["asked"])}, separators=(",", ":")), flush=True)
 if __name__ == "__main__":
     a = sys.argv[1:]; write = dump if a[:1] == ["dump"] else line; a = a[write is dump:]
-    names, first, last = ([a[0]], int(a[1]), int(a[2])) if a else (list(STRATEGIES), 0, GAMES)
-    for name in names:
-        for i in range(first, last):
+    for name in [a[0]] if a else STRATEGIES:
+        for i in range(int(a[1]), int(a[2])) if a else range(GAMES.get(name, 100)):
             for cls in gen.CLASSES: write(name, cls, i)

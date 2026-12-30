@@ -19,6 +19,7 @@ HOW THE KEYS OF traffic.json COMBINE. Choices made here, where the data has no a
   small ones, few of the rest) can hardly make a payment as they are, and no level balance would let them make 60:
   most have probably just sent nearly everything, which happens to the wallets in the game too. At most 500 of its
   UTxOs, as in the file. Coins are rounded to 2 digits in the file, so each is moved by up to 5% *. At most 8 keys *.
+  What is in its staking account is there from the start, and counts as its ADA everywhere here.
   Its UTxOs sit on random keys, as do arrivals *.
 - `arrivals_per_payment` x (mean payments in a step) is the mean of a Poisson number of arrivals each step *, a little
   less or more if more or fewer than that have come so far (steps without a payment bring arrivals too).
@@ -204,7 +205,7 @@ def scenario(cls, seed, settings=Settings(), fork=None, traffic=TRAFFIC, books=N
     """fork=(t, salt): the payments from step t on are drawn from another stream; only tests use it. books: a list that gets
     (ADA, assets) held by the books at the start and after every payment; only tests use it."""
     name = "dijkstra-wallet:%s:%s:" % (cls, seed); start, arrive, pay = (Stream(name + x) for x in ("wallet", "arrivals", "payments"))
-    keys, first, tokens = opening(start, cls, settings, traffic, Stream(name + "names")); utxos = {}; least = {}; made = account = 0
+    keys, first, funds, tokens = opening(start, cls, settings, traffic, Stream(name + "names")); utxos = {}; least = {}; made = account = 0
     length = Stream(name + "length").randint(*settings.length)
     def add(u):
         nonlocal made
@@ -212,9 +213,9 @@ def scenario(cls, seed, settings=Settings(), fork=None, traffic=TRAFFIC, books=N
     def note():
         if books is not None: books.append((sum(u[1] for u in utxos.values()) + account, +tokens.held))
     for u in first: add(u)
-    note(); burst = sorted((int(k), p) for k, p in traffic["burst"].items()); each = traffic["arrivals_per_payment"][cls]; often = sum(k * p for k, p in burst) / sum(p for _, p in burst)
-    income = Income(sum(u[1] for u in first), sum(least[i] for i in utxos if utxos[i][2]), cls, settings, traffic)
-    steps = [(first, 0, [])]; n = idle = came = 0
+    account = funds; note(); burst = sorted((int(k), p) for k, p in traffic["burst"].items()); each = traffic["arrivals_per_payment"][cls]; often = sum(k * p for k, p in burst) / sum(p for _, p in burst)
+    income = Income(sum(u[1] for u in first) + funds, sum(least[i] for i in utxos if utxos[i][2]), cls, settings, traffic)
+    steps = [(first, funds, [])]; n = idle = came = 0
     while n < length:
         t = len(steps); come = []; credit = income.level // 5000 if t % 20 == 0 else 0; pays = []
         if fork and t == fork[0]: pay = Stream(name + "payments:%s" % fork[1])
@@ -240,11 +241,11 @@ def scenario(cls, seed, settings=Settings(), fork=None, traffic=TRAFFIC, books=N
 def pick(r, table): return r.choices([k for k, _ in table], [p for _, p in table])[0]
 
 def rough(kinds, policies): return (160 + 65 + (3 if kinds else 0) + 32 * policies + 18 * kinds) * 4310      # the min-ADA of a UTxO, about
+def able(w): return w["account"] + sum(c - rough(k, p) for c, k, p in w["utxos"]) >= FREE
 def opening(r, cls, settings, traffic, names):
-    """(keys, UTxOs, tokens) at the start."""
-    able = lambda w: sum(c - rough(k, p) for c, k, p in w["utxos"]) >= FREE
+    """(keys, UTxOs, lovelace in the account, tokens) at the start."""
     choices = [w for w in traffic["wallets"][cls] if able(w)] or traffic["wallets"][cls]; tokens = Tokens(traffic, cls, names)
-    if settings.ada == "low": choices = sorted(choices, key=lambda w: sum(u[0] for u in w["utxos"]))[:(len(choices) + 3) // 4]
+    if settings.ada == "low": choices = sorted(choices, key=lambda w: w["account"] + sum(u[0] for u in w["utxos"]))[:(len(choices) + 3) // 4]
     if settings.kinds == "many": choices = [w for w in choices if sum(u[1] for u in w["utxos"]) >= MANY] or choices
     w = r.choice(choices); keys = max(1, min(w["addresses"], MOST_KEYS)); shape = [list(u) for u in w["utxos"]]
     if len(shape) > MOST_UTXOS: shape = r.sample(shape, MOST_UTXOS)
@@ -257,7 +258,8 @@ def opening(r, cls, settings, traffic, names):
         i = r.randrange(len(utxos)); k, c, a = utxos[i]; b = tokens.bundle(r, min(5, MANY - len(tokens.typical)), 5, 1.); a = {**a, **b}
         if value_size(2**63, a) <= MAX_VALUE: utxos[i] = (k, max(c, least_coin(a)), a)
         else: utxos.append((k, least_coin(b), b))
-    tokens.start = max(SURE, len(tokens.held)); return keys, utxos, tokens
+    funds = int(w["account"] * r.uniform(.95, 1.05)) if w["account"] else 0
+    tokens.start = max(SURE, len(tokens.held)); return keys, utxos, funds, tokens
 
 class Income:
     """What arrives from others, matched to what a wallet that keeps `held` lovelace spends."""

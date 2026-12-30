@@ -694,3 +694,12 @@ fn games_of_the_lab_cost_the_same() {
     }
     assert!(games >= 10);
 }
+
+/// The groups by ADA in the score's file go by this.
+#[test]
+fn a_wallet_starts_with_its_account_too() {
+    let mut s = scenario(1, coins(&[5 * ADA, 2 * ADA]), &[(4 * ADA, vec![pay(ADA)])]);
+    assert_eq!(s.starts_with(), 7 * ADA);
+    s.steps[0].credit = 3 * ADA;
+    assert_eq!(s.starts_with(), 10 * ADA);
+}
