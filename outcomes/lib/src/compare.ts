@@ -169,7 +169,7 @@ export function renderCompare(rows: CompareRow[]): string {
     '',
     table(head, ['l', 'l', 'r', 'r', 'l', 'r', 'r', 'r', 'r', 'r', 'l', 'l'], body),
     '',
-    `For ${ml.scheme} the execution budget is what binds: the spend uses ${pct(memShare(ml))} of the memory limit and ${pct(cpuShare(ml))} of the steps, leaving ${pct(1 - memShare(ml))} of the memory for anything else, while the transaction is only ${pct(sizeShare(ml))} of the size limit. ` +
+    `For ${ml.scheme} the execution budget is what binds: the spend, which checks a signature on a 32-byte message, uses ${pct(memShare(ml))} of the memory limit and ${pct(cpuShare(ml))} of the steps, leaving ${pct(1 - memShare(ml))} of the memory for anything else, while the transaction is only ${pct(sizeShare(ml))} of the size limit. ` +
       `${slh.scheme} and ${lms.scheme} are not close to any limit with one signature: at most ${pct(peak(slh))} and ${pct(peak(lms))} of either budget limit, and ${pct(sizeShare(slh))} and ${pct(sizeShare(lms))} of the size limit. ` +
       `What stops a second ${slh.scheme} signature in one spend is the transaction's size: in a redeemer the ${int(slh.sigBytes)}-byte signature takes ${int(slhSig)} bytes (a Plutus bytestring, in 64-byte chunks each with its header), more than the ${int(room)} bytes the spend leaves.`,
     '',

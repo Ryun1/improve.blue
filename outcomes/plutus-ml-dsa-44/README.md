@@ -419,6 +419,9 @@ is the ML-DSA key's seed, made on first use by any step, `status` included
 (see below). `node demo.ts
 <step> --submit` signs, submits and records it.
 
+The recorded run was made at protocol version 11. No run at version 12 has
+been made.
+
 You need:
 
 - Node 24, `cardano-cli` 11.0.0.0 and `aiken` 1.1.21 on your `PATH`;

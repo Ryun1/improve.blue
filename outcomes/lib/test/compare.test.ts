@@ -54,6 +54,18 @@ test('each row and the text name the network of the entry, and the links go to i
   assert.doesNotMatch(same, /preprod/);
 });
 
+test('the ML-DSA-44 numbers in the text are for a 32-byte message', () => {
+  assert.ok(block.includes('the spend, which checks a signature on a 32-byte message, uses 96.36% of the memory limit and 90.50% of the steps, leaving 3.64% of the memory'), block);
+});
+
+test('it does not say that the budget binds ML-DSA-44, memory first, when the numbers do not', () => {
+  const render = (mem: number, cpu: number) => () => renderCompare([{ ...mlDsa, units: { mem: mem * TX_LIMITS.mem, cpu: cpu * TX_LIMITS.cpu } }, rows[1], rows[2]]);
+  assert.doesNotThrow(render(0.52, 0.51));
+  const wrong = /no longer bound by its execution budget, memory first/;
+  assert.throws(render(0.49, 0.48), wrong); // below half of the limit, though more than its share of the size: a second verification could fit
+  assert.throws(render(0.8, 0.85), wrong); // the steps are the tighter budget
+});
+
 test("each row's numbers are those of the entry's results file and build", () => {
   const rows = loadRows();
   const tableRows = bodyRows(renderCompare(rows));
