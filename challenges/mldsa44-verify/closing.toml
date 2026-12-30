@@ -3,13 +3,13 @@
 # outcomes/mldsa44-verify/results/bench.json. MAINTAINING.md, "Closing a challenge".
 
 closed = "2026-12-30"
-result = "The final C checks an ML-DSA-44 signature of a 32-byte message a little over twice as fast as mldsa-native with its own assembly, the library it started from, on GitHub's x86_64 runners."
-why = "Only one new entry had arrived since 16 December. Gains are now close to the 1% a new record had to beat, where noise on the runners has made two scoring runs disagree."
+result = "The final C checks an ML-DSA-44 signature of a 32-byte message 1.7 to 2.1 times as fast as mldsa-native with its own assembly, the library it started from, depending on which of GitHub's x86_64 processors runs it. The two runs that made it the record gave 2.03 and 2.10."
+why = "Only one new entry had arrived since 16 December. The last seven records each gained between 1.4% and 2.2%, against a bar of 1%, and for six entries the two scoring runs, on different processors, disagreed on whether the bar was passed."
 
 [bench]
 ran = "lisicky-seamless"
 summary = "We had the same Cardano contracts check the same saved cases two ways: with the final Plutus verifier of the plutus-ml-dsa-44 challenge, as a script can today, and with a builtin that calls this challenge's final C, added to a patched copy of the Plutus evaluator. We patched the C to take messages of any length, which this challenge did not judge."
-note = "The builtin's price is a projection, worked out from CPU time measured on GitHub's runners with the slower, portable C, for a builtin no Cardano network has."
+note = "The builtin's price is a projection: the most the slower, portable C took on GitHub's runners, as a multiple of libsodium's Ed25519, times Plutus's price for Ed25519. No Cardano network has the builtin."
 
 # The table's rows go here: one [[row]] per measure, each `label` naming a row of bench.json.
 

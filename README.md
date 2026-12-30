@@ -19,7 +19,7 @@ challenges are about other questions that Cardano has to settle.
 | [`aiken-lms`](challenges/aiken-lms/README.md) | closed 21 Dec 2026 | Verify an LMS signature (RFC 8554) in Plutus V3 for less. From 0.643 ₳ to 0.093 ₳ per check: [the results](https://improve.blue/aiken-lms/). |
 | [`plutus-slh-dsa`](challenges/plutus-slh-dsa/README.md) | closed 21 Dec 2026 | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. From 7.65 ₳ to 0.326 ₳ per check, and it now fits one transaction: [the results](https://improve.blue/plutus-slh-dsa/). |
 | [`plutus-ml-dsa-44`](challenges/plutus-ml-dsa-44/README.md) | closed 30 Dec 2026 | Verify an ML-DSA-44 signature (FIPS 204) in Plutus V3 for less. From about 114 ₳ to about 1.66 ₳ per check, and a check of a 32-byte message fits one transaction: [the results](https://improve.blue/plutus-ml-dsa-44/). |
-| [`mldsa44-verify`](challenges/mldsa44-verify/README.md) | closed 30 Dec 2026 | Make the C a Plutus ML-DSA-44 verify builtin (CIP-0206) would call faster. A little over twice as fast as mldsa-native with its own assembly, for 32-byte messages: [the results](https://improve.blue/mldsa44-verify/). |
+| [`mldsa44-verify`](challenges/mldsa44-verify/README.md) | closed 30 Dec 2026 | Make the C a Plutus ML-DSA-44 verify builtin (CIP-0206) would call faster. The final C is 1.7 to 2.1 times as fast as mldsa-native with its own assembly, for 32-byte messages, depending on the processor: [the results](https://improve.blue/mldsa44-verify/). |
 
 Two are not about signatures but about what protocol version 12 brings, the
 prices of new Plutus builtins and how wallets should pay:
