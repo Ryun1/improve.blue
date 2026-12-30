@@ -32,10 +32,14 @@ url = "https://example.org/x"
 link = "Start here"
 `;
 const step = { step: "spend", status: "confirmed", txHash: HASH, fee: "404284", bytes: 3042, scripts: [{ declared: { mem: 1_000_000, cpu: 400_000_000 } }, { declared: { mem: 650_000, cpu: 100_000_000 } }] };
-const evidence = (s: object = step): string => JSON.stringify({ steps: [{ step: "lock", status: "confirmed" }, s, { step: "later", status: "pending" }], refusals: [{}, {}] });
+const evidence = (s: object = step, net: object = { network: "preview", magic: 2 }): string =>
+  JSON.stringify({ ...net, steps: [{ step: "lock", status: "confirmed" }, s, { step: "later", status: "pending" }], refusals: [{}, {}] });
+const PREPROD = evidence(step, { network: "preprod", magic: 1 });
+/** A `read` that finds only the files given. */
+const only = (files: { [name: string]: string }) => (name: string): string | null => files[name] ?? null;
 
 /** A closing whose evidence is `ev`, whatever file it asks for. */
-const parse = (toml: string, ev: string): Closing => parseClosing(toml, () => ev);
+const parse = (toml: string, ev: string): Closing => parseClosing(toml, (name) => (name === "preprod.json" ? null : ev));
 const demoOf = (cl: Closing): Demo => {
   assert.ok(cl.evidence.kind === "demo");
   return cl.evidence.demo;
@@ -127,6 +131,8 @@ test("loadClosings skips one that fails and reads outcomes/ beside the root", ()
   }
   mkdirSync(join(dir, "outcomes/good/results"), { recursive: true });
   writeFileSync(join(dir, "outcomes/good/results/preview.json"), evidence());
+  mkdirSync(join(dir, "outcomes/bare/results"), { recursive: true });
+  writeFileSync(join(dir, "outcomes/bare/results/preview.json"), "{");
   assert.deepEqual([...loadClosings(join(dir, "challenges"), ["good", "bare", "none"]).keys()], ["good"]);
 });
 
@@ -263,6 +269,43 @@ test("loadClosings reads bench.json for a [bench] closing", () => {
     writeFileSync(join(dir, "outcomes", s, "results", s === "good" ? "bench.json" : "preview.json"), bench());
   }
   assert.deepEqual([...loadClosings(join(dir, "challenges"), ["good", "wrong"]).keys()], ["good"]);
+});
+
+test("a preprod demo links the preprod explorer", () => {
+  const cl = parseClosing(TOML, only({ "preprod.json": PREPROD }));
+  assert.equal(demoOf(cl).network, "preprod");
+  const h = htmlStr(challengePage(c("al-one"), null, cfg, "2026-12-22T00:00:00Z", "https://improve.blue", null, [], cl));
+  assert.ok(h.includes(`href="https://preprod.cardanoscan.io/transaction/${HASH}"`), h);
+  assert.ok(!h.includes("preview"), h);
+  assert.equal(demoOf(parse(TOML, evidence())).network, "preview");
+  assert.ok(page("al-one").includes(`href="https://preview.cardanoscan.io/transaction/${HASH}"`) && !page("al-one").includes("preprod"));
+});
+
+/** Each way the evidence of a demo can fail to say which network it ran on. */
+const NETWORK_FAULTS: [{ [name: string]: string }, RegExp][] = [
+  [{ "preview.json": evidence(), "preprod.json": PREPROD }, /both preview\.json and preprod\.json are there/],
+  [{}, /neither preview\.json nor preprod\.json is there/],
+  [{ "preview.json": PREPROD }, /preview\.json: .*network "preview" and magic 2, not "preprod" and 1/],
+  [{ "preprod.json": evidence() }, /preprod\.json: .*network "preprod" and magic 1, not "preview" and 2/],
+  [{ "preprod.json": evidence(step, { network: "preprod", magic: 2 }) }, /not "preprod" and 2/],
+  [{ "preview.json": evidence(step, { network: "preprod", magic: 2 }) }, /not "preprod" and 2/],
+  [{ "preprod.json": evidence(step, { network: "preprod", magic: "1" }) }, /not "preprod" and "1"/],
+  [{ "preview.json": evidence(step, {}) }, /not null and null/],
+];
+
+test("a demo's evidence must say one network, the one of its file name", () => {
+  for (const [files, why] of NETWORK_FAULTS) assert.throws(() => parseClosing(TOML, only(files)), why);
+});
+
+test("loadClosings fails on evidence that disagrees about its network", () => {
+  for (const [files, why] of NETWORK_FAULTS) {
+    const dir = mkdtempSync(join(tmpdir(), "web-closing-net-"));
+    mkdirSync(join(dir, "challenges/x"), { recursive: true });
+    writeFileSync(join(dir, "challenges/x/closing.toml"), TOML);
+    mkdirSync(join(dir, "outcomes/x/results"), { recursive: true });
+    for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, "outcomes/x/results", name), body);
+    assert.throws(() => loadClosings(join(dir, "challenges"), ["x"]), (e: Error) => e.message.startsWith("x: ") && why.test(e.message), String(why));
+  }
 });
 
 // The site leaves out a closing.toml that does not check, with only a warning: this is what fails.

@@ -1,8 +1,8 @@
 // What a closed challenge's page says of its result: `challenges/<slug>/closing.toml` (when and
 // why it closed, what was measured, what is left to try), joined with the evidence in
-// `outcomes/<slug>/results/`: `preview.json` for a demo's testnet transactions (`[demo]`), or
-// `bench.json` for measurements (`[bench]`). The numbers come from the evidence, never from
-// closing.toml. cb does not read any of these files: only web/build.ts with `--root`, which takes
+// `outcomes/<slug>/results/`: `preview.json` or `preprod.json`, named for the testnet its
+// transactions ran on, for a demo (`[demo]`), or `bench.json` for measurements (`[bench]`). The
+// numbers come from the evidence, never from closing.toml. cb does not read any of these files: only web/build.ts with `--root`, which takes
 // `outcomes/` as the sibling of that directory. All are the maintainer's own files, still checked
 // here and escaped where they are rendered.
 import { lstatSync, readFileSync } from "node:fs";
@@ -26,7 +26,13 @@ export type DemoTx = {
   mem: number;
   cpu: number;
 };
+/** The testnets a demo may have run on, each with its network magic. The name is also the
+ * evidence file's and the explorer's. */
+const NETWORKS = { preview: 2, preprod: 1 } as const;
+export type Network = keyof typeof NETWORKS;
+export type EvidenceFile = `${Network}.json` | "bench.json";
 export type Demo = {
+  network: Network;
   /** The submission whose program the demo ran. */
   ran: string;
   summary: string;
@@ -56,6 +62,9 @@ export type Bench = {
 };
 export type Evidence = { kind: "demo"; demo: Demo } | { kind: "bench"; bench: Bench };
 export type Closing = { closed: string; result: string; why: string; evidence: Evidence; next: NextStep[] };
+/** A demo whose evidence does not say which network it ran on. Unlike the other faults this
+ * fails the build: the page would otherwise drop its results, or link another network's explorer. */
+export class EvidenceError extends Error {}
 /** By slug; a challenge without a closing.toml is absent. */
 export type Closings = Map<string, Closing>;
 
@@ -63,9 +72,10 @@ const MAX_BYTES = 1024 * 1024;
 const MAX_ROWS = 8;
 const UNITS: readonly string[] = ["bytes", "mem", "steps", "lovelace"] satisfies BenchUnit[];
 
-/** Throws `Error(why)` for anything that does not check. Pure: no filesystem; `read` gives the
- * text of the one file of `outcomes/<slug>/results/` that the closing.toml calls for. */
-export function parseClosing(toml: string, read: (file: "preview.json" | "bench.json") => string): Closing {
+/** Throws `Error(why)` for anything that does not check, `EvidenceError` when a demo's network
+ * is in doubt. Pure: no filesystem; `read` gives the text of a file of `outcomes/<slug>/results/`,
+ * null when it is not there. */
+export function parseClosing(toml: string, read: (file: EvidenceFile) => string | null): Closing {
   const fail = (msg: string): never => {
     throw new Error(`closing.toml: ${msg}`);
   };
@@ -87,8 +97,8 @@ export function parseClosing(toml: string, read: (file: "preview.json" | "bench.
     return s;
   };
 
-  const json = (file: "preview.json" | "bench.json"): Json => {
-    const s = read(file);
+  const json = (file: EvidenceFile, s: string | null): Json => {
+    if (s === null) throw new Error(`${file}: missing`);
     try {
       return JSON.parse(s) as Json;
     } catch (e) {
@@ -103,32 +113,53 @@ export function parseClosing(toml: string, read: (file: "preview.json" | "bench.
     fail("`closed` is not a date (YYYY-MM-DD)");
   }
 
+  /** The one of preview.json and preprod.json that is there; its `network` and `magic` must be
+   * those of its name. */
+  const demoFile = (): { network: Network; file: EvidenceFile; ev: Json } => {
+    const found = (Object.keys(NETWORKS) as Network[]).flatMap((network) => {
+      const file = `${network}.json` as const;
+      const s = read(file);
+      return s === null ? [] : [{ network, file, s }];
+    });
+    const [one, two] = found;
+    if (one === undefined) throw new EvidenceError("[demo]: neither preview.json nor preprod.json is there");
+    if (two !== undefined) throw new EvidenceError("[demo]: both preview.json and preprod.json are there; keep the one the demo ran on");
+    const { network, file, s } = one;
+    const ev = json(file, s);
+    const [name, magic] = [get(ev, "network"), get(ev, "magic")];
+    if (name !== network || magic !== NETWORKS[network]) {
+      throw new EvidenceError(`${file}: the file's name says network "${network}" and magic ${NETWORKS[network]}, not ${JSON.stringify(name)} and ${JSON.stringify(magic)}`);
+    }
+    return { network, file, ev };
+  };
+
   const demoEvidence = (): Demo => {
     const d = get(t, "demo");
     keys(d, "[demo]", ["ran", "summary", "refused"]);
     const ran = str(d, "ran", "[demo]", 63);
     if (!isId(ran)) fail("[demo]: `ran` is not a submission id");
 
-    const ev = json("preview.json");
+    const { network, file, ev } = demoFile();
     const steps = arr(get(ev, "steps")).filter((s) => get(s, "status") === "confirmed");
     const txs = arr(get(t, "tx")).map((x): DemoTx => {
       keys(x, "[[tx]]", ["step", "label"]);
       const step = str(x, "step", "[[tx]]", 40);
       const s = steps.find((s) => get(s, "step") === step);
-      if (s === undefined) return fail(`[[tx]]: no confirmed step ${JSON.stringify(step)} in preview.json`);
+      if (s === undefined) return fail(`[[tx]]: no confirmed step ${JSON.stringify(step)} in ${file}`);
       const hash = strOf(get(s, "txHash"));
       const num = (v: Json, what: string): number => {
         // Lovelace amounts are digit strings in the evidence, the rest numbers.
         const n = typeof v === "string" && /^[0-9]{1,15}$/.test(v) ? Number(v) : finite(v);
-        if (n === null || n <= 0) throw new Error(`preview.json: ${step}: ${what} is not a positive number`);
+        if (n === null || n <= 0) throw new Error(`${file}: ${step}: ${what} is not a positive number`);
         return n;
       };
-      if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error(`preview.json: ${step}: txHash is not 64 hex characters`);
+      if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error(`${file}: ${step}: txHash is not 64 hex characters`);
       const units = (k: string): number => num(arr(get(s, "scripts")).reduce<number>((n, r) => n + num(get(r, "declared", k), k), 0), k);
       return { label: str(x, "label", "[[tx]]", 80), hash, fee: num(get(s, "fee"), "fee"), bytes: num(get(s, "bytes"), "bytes"), mem: units("mem"), cpu: units("cpu") };
     });
     if (txs.length === 0) fail("no [[tx]]");
     return {
+      network,
       ran,
       summary: str(d, "summary", "[demo]", 700),
       refusedWords: str(d, "refused", "[demo]", 300),
@@ -146,7 +177,7 @@ export function parseClosing(toml: string, read: (file: "preview.json" | "bench.
     const summary = str(b, "summary", "[bench]", 700);
     const note = str(b, "note", "[bench]", 700);
 
-    const ev = json("bench.json");
+    const ev = json("bench.json", read("bench.json"));
     const bad = (msg: string): never => {
       throw new Error(`bench.json: ${msg}`);
     };
@@ -223,7 +254,7 @@ function readRegular(path: string, what: string): string {
 }
 
 /** Reads each slug's closing.toml and its evidence; warns and skips one that fails, so
- * its page is the plain closed page. */
+ * its page is the plain closed page. An `EvidenceError` is thrown on, with the slug. */
 export function loadClosings(root: string, slugs: string[]): Closings {
   const out: Closings = new Map();
   for (const slug of slugs) {
@@ -231,8 +262,13 @@ export function loadClosings(root: string, slugs: string[]): Closings {
     if (lstatSync(file, { throwIfNoEntry: false }) === undefined) continue;
     try {
       const results = join(root, "..", "outcomes", slug, "results");
-      out.set(slug, parseClosing(readRegular(file, "closing.toml"), (name) => readRegular(join(results, name), name)));
+      const evidence = (name: EvidenceFile): string | null => {
+        const path = join(results, name);
+        return lstatSync(path, { throwIfNoEntry: false }) === undefined ? null : readRegular(path, name);
+      };
+      out.set(slug, parseClosing(readRegular(file, "closing.toml"), evidence));
     } catch (e) {
+      if (e instanceof EvidenceError) throw new Error(`${slug}: ${e.message}`);
       process.stderr.write(`web: warning: ${slug}: ${(e as Error).message}; the page shows no results\n`);
     }
   }

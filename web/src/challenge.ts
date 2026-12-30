@@ -765,7 +765,7 @@ function earlierRecord(c: Json, ran: string, what: string, notYet: string): Html
 
 const DEMO_COLS = ["Transaction", "Share of the limits", "Size", "Fee", "Link"];
 
-/** The demo on the preview testnet, each transaction linked. */
+/** The demo on a testnet, each transaction linked on that network's explorer. */
 function demoResults(c: Json, d: Demo): Html[] {
   const body: Html[] = [el("h3", [], text("Tried on a real network")), el("p", [], untrustedPlain(d.summary))];
   body.push(...earlierRecord(c, d.ran, "The demo ran", "hasn't been run on the testnet"));
@@ -780,7 +780,7 @@ function demoResults(c: Json, d: Demo): Html[] {
       stackCell("Share of the limits", "", text(parts.length === 0 ? "–" : parts.join(", "))),
       stackCell("Size", "", text(num.bytesText(t.bytes))),
       stackCell("Fee", "", text(`${rustFixed(t.fee / 1e6, 3)} tADA`)),
-      stackCell("Link", "", a(Href.external(`https://preview.cardanoscan.io/transaction/${t.hash}`), text(`${t.hash.slice(0, 8)}…`))),
+      stackCell("Link", "", a(Href.external(`https://${d.network}.cardanoscan.io/transaction/${t.hash}`), text(`${t.hash.slice(0, 8)}…`))),
     ]));
   });
   body.push(stackTable("records", caption(text("Transactions that ran the verifier"), false), concat(DEMO_COLS.map((h) => stackCol(text(h)))), concat(rows)));

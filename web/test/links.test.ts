@@ -44,7 +44,8 @@ test("check_links finds broken links", () => {
   const out = mkdtempSync(join(tmpdir(), "web-links-"));
   mkdirSync(join(out, "d"));
   const TX = "https://preview.cardanoscan.io/transaction/";
-  writeFileSync(join(out, "index.html"), PAGE(`<h1>a</h1><a href="d/p#x">p</a><a href="gone">g</a><a href="d/">i</a><a href="d/q.html">q</a><a href="./">h</a><a href="https://example.com/">e</a><a href="${FRIENDS[0]!.url}">f</a><a href="${TX}${"a".repeat(64)}">t</a><a href="${TX}no-hash">n</a>`));
+  const PRE = "https://preprod.cardanoscan.io/transaction/";
+  writeFileSync(join(out, "index.html"), PAGE(`<h1>a</h1><a href="d/p#x">p</a><a href="gone">g</a><a href="d/">i</a><a href="d/q.html">q</a><a href="./">h</a><a href="https://example.com/">e</a><a href="${FRIENDS[0]!.url}">f</a><a href="${TX}${"a".repeat(64)}">t</a><a href="${TX}no-hash">n</a><a href="${PRE}${"b".repeat(64)}">u</a><a href="${PRE}no-hash">m</a>`));
   writeFileSync(join(out, "d/p.html"), PAGE("<h1>p</h1>"));
   writeFileSync(join(out, "d/q.html"), PAGE("<h1>q</h1>"));
   writeFileSync(join(out, "d/index.html"), PAGE("<h1>i</h1>"));
@@ -57,7 +58,8 @@ test("check_links finds broken links", () => {
   assert.deepEqual(p.filter((x) => x.includes("without .html")), ['index.html: href="d/q.html": a page\'s address without .html']);
   // A friend's site (the More challenges menu) is allowed, as a challenge's own [[links]] are.
   assert.ok(!p.some((x) => x.includes(FRIENDS[0]!.url)));
-  // So is a transaction on the preview explorer (a closed challenge's results), and nothing else there.
+  // So is a transaction on the preview or preprod explorer (a closed challenge's results), and nothing else there.
+  assert.deepEqual(p.filter((x) => x.includes(PRE)), [`index.html: href="${PRE}no-hash": not a transaction hash`]);
   assert.deepEqual(p.filter((x) => x.includes(TX)), [`index.html: href="${TX}no-hash": not a transaction hash`]);
   assert.deepEqual(p.filter((x) => x.includes("not reachable")), ["d/orphan.html: not reachable from index.html"]);
 });

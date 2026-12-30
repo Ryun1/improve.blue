@@ -159,7 +159,7 @@ export function walkHtml(dir: string): string[] {
   return out.sort();
 }
 
-const EXPLORER = "https://preview.cardanoscan.io/transaction/";
+const EXPLORERS = ["https://preview.cardanoscan.io/transaction/", "https://preprod.cardanoscan.io/transaction/"];
 const pathOk = (p: string): boolean => p !== "" && /^[A-Za-z0-9._/-]+$/.test(p);
 
 type Json = any; // challenges.json, read as the Rust reads it: a missing key is null
@@ -167,7 +167,7 @@ type Json = any; // challenges.json, read as the Rust reads it: a missing key is
 /** Every problem with the links of the site in `out`, served at `base`; empty when there is none.
  * Each `href`/`src` of each `.html` file must be `#id` with that id on the page; `data:,`; an
  * avatar; a `[[links]]` URL challenges.json lists or a friend's (web/src/friends.ts); `https://github.com/` then `[A-Za-z0-9._/-]+`;
- * a transaction on the preview explorer (a closed challenge's results);
+ * a transaction on the preview or preprod explorer (a closed challenge's results);
  * `<base>/<path>[#id]` naming an existing file; or, except in `404.html`, a relative
  * `<path>[#id]` naming an existing file inside `out`. A page is named as GitHub Pages serves it,
  * without `.html` (`pageFile`). Also: no `id` twice on a page, exactly one
@@ -227,8 +227,8 @@ export function checkLinks(out: string, base: string): string[] {
         if (!ok) say(bad("not an avatar Href::avatar makes"));
       } else if (attr === "href" && external.includes(url)) {
         if (!isExternal(url)) say(bad("not a link config::is_external accepts"));
-      } else if (attr === "href" && url.startsWith(EXPLORER)) {
-        if (!/^[0-9a-f]{64}$/.test(url.slice(EXPLORER.length))) say(bad("not a transaction hash"));
+      } else if (attr === "href" && EXPLORERS.some((x) => url.startsWith(x))) {
+        if (!/^[0-9a-f]{64}$/.test(url.slice(url.lastIndexOf("/") + 1)) || url.split("/").length !== 5) say(bad("not a transaction hash"));
       } else if (url.startsWith("https://github.com/")) {
         if (!isLink(url)) say(bad("not a link config::is_link accepts"));
       } else {

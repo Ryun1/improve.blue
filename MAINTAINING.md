@@ -329,8 +329,13 @@ downloads stay. In one pull request:
    checks it). The evidence is in `outcomes/<slug>/results/`, and the page
    takes every number from there. Use one of two forms, not both:
    - A testnet demo: `[demo]` (`ran`, `summary`, `refused`) and `[[tx]]`
-     (`step`, `label`). Each `[[tx]]` names a confirmed step of
-     `preview.json`. `challenges/aiken-lms/closing.toml` is an example.
+     (`step`, `label`). The evidence is `preview.json` or `preprod.json`,
+     named for the testnet the demo ran on, and its `network` and `magic`
+     must be that testnet's (preview 2, preprod 1). Keep exactly one of the
+     two: with both, neither or a mismatch, the site build fails. The page's
+     links go to that network's explorer; name the network in `summary`.
+     Each `[[tx]]` names a confirmed step of the file.
+     `challenges/aiken-lms/closing.toml` is an example.
    - A comparison: `[bench]` (`ran`, `summary`, `note`) and up to 8 `[[row]]`
      (`label`). Each `label` names a row of `bench.json`, and `ran` must be
      the one in `bench.json`. The page itself adds "No Cardano network has
@@ -349,7 +354,8 @@ downloads stay. In one pull request:
 The page then opens with "Results" and "Pick up the work", and the home page
 lists the challenge after the open ones. A `closing.toml` that does not check
 is left out with a `web: warning:` line in the Site run's log, and the page
-is the plain closed one. To reopen a challenge, set `status = "open"`: the
+is the plain closed one (a demo whose network is in doubt, above, fails the
+build instead). To reopen a challenge, set `status = "open"`: the
 file is not read until it closes again.
 
 ## plutus-v4-cost-redteam
