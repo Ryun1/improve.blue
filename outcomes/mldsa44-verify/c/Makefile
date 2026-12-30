@@ -31,26 +31,38 @@ endif
 NATIVE_OBJ := $(patsubst src/%,$(B)/%.o,$(NATIVE_SRC))
 SRC_OBJ := $(B)/pqverify.c.o $(NATIVE_OBJ)
 # Everything a file of src/ may include.
-HEADERS := dispatch.h $(wildcard include/*.h) $(shell find src -type f)
+HEADERS := $(sort dispatch.h $(wildcard include/*.h) $(shell find src -type f))
 LIB = $(B)/libmldsa44verify.a
+LIB_OBJ = $(SRC_OBJ) $(B)/dispatch.o
 
+# What the library is made from, and how. Where that is not what the last library in $(B) was made
+# from (a file came or went, other flags), every object is made again: file times alone do not show
+# it. The record is emptied first, so a build that is cut short is not taken for a finished one.
+MADE_FROM := $(strip $(CC) $(CFLAGS) $(NATIVE_FLAGS) : $(HEADERS) : $(LIB_OBJ))
+ifneq ($(MADE_FROM),$(strip $(shell cat $(B)/made-from.txt 2>/dev/null)))
+STALE := FORCE$(shell mkdir -p $(B) && : >$(B)/made-from.txt)
+endif
+
+# The archive is made in an empty directory and then moved into place: `ar` keeps the members of an
+# archive that is there already, so an object that is no longer built would stay in it.
 lib: $(LIB)
-$(LIB): $(SRC_OBJ) $(B)/dispatch.o
-	$(AR) rcs $@ $^
+$(LIB): $(LIB_OBJ) $(STALE)
+	d=$$(mktemp -d $(B)/ar.XXXXXX) && $(AR) rcs $$d/lib.a $(LIB_OBJ) && mv -f $$d/lib.a $@ && rmdir $$d
+	@printf '%s\n' '$(MADE_FROM)' >$(B)/made-from.txt
 
-$(B)/pqverify.c.o: src/pqverify.c $(HEADERS)
+$(B)/pqverify.c.o: src/pqverify.c $(HEADERS) $(STALE)
 	@mkdir -p $(@D)
 	$(CC) $(WARN) $(CFLAGS) -fPIC -Iinclude -c $< -o $@
-$(NATIVE_OBJ): $(B)/%.o: src/% $(HEADERS)
+$(NATIVE_OBJ): $(B)/%.o: src/% $(HEADERS) $(STALE)
 	@mkdir -p $(@D)
 	$(CC) $(WARN) $(CFLAGS) $(NATIVE_FLAGS) -fPIC -Iinclude -c $< -o $@
-$(B)/dispatch.o: dispatch.c $(HEADERS)
+$(B)/dispatch.o: dispatch.c $(HEADERS) $(STALE)
 	@mkdir -p $(@D)
 	$(CC) $(WARN) $(CFLAGS) -fPIC -Iinclude -c $< -o $@
 
 # The same objects, with the test hook in dispatch.c.
 HOOK = -DPQ_MLDSA44_TEST_HOOK
-$(B)/hook.o: dispatch.c $(HEADERS)
+$(B)/hook.o: dispatch.c $(HEADERS) $(STALE)
 	@mkdir -p $(@D)
 	$(CC) $(WARN) $(CFLAGS) $(HOOK) -Iinclude -c $< -o $@
 TEST_HEADERS = test/cases.h $(HEADERS)
@@ -100,7 +112,11 @@ PARTS = 0 1 2 3
 test: test-source test-plain test-asan
 test-source:
 	./check.sh
-test-plain: test-dispatch test-answers $(PARTS:%=test-bytes-%)
+test-plain: test-archive test-dispatch test-answers $(PARTS:%=test-bytes-%)
+# The library holds the objects just built and no other, and each entry point once.
+NM ?= nm
+test-archive: $(LIB)
+	$(PYTHON) -I test/check_archive.py '$(AR)' '$(NM)' $(ARCH) $(LIB) $(LIB_OBJ)
 test-dispatch: $(B)/test_dispatch $(CASES)/cip.txt
 	$(B)/test_dispatch $(CASES)/cip.txt
 test-answers: $(B)/test_verify $(VECTORS) $(CASES)/differential.txt
@@ -110,7 +126,7 @@ $(PARTS:%=test-bytes-%): test-bytes-%: $(B)/test_verify $(CASES)/bytes.txt
 # The sanitizers check the C. The assembly, which they do not see, is held by the guard pages of
 # test_verify.c, as in every build.
 test-asan: cases
-	$(MAKE) B=build/asan CFLAGS="$(SAN)" test-dispatch test-answers
+	$(MAKE) B=build/asan CFLAGS="$(SAN)" test-archive test-dispatch test-answers
 
 # For an x86_64 machine that lacks only ADX, such as an emulated one. The native path may run there
 # only if no object has an instruction of ADX, which is looked at first.
@@ -139,5 +155,5 @@ clean:
 	rm -rf build
 
 .DELETE_ON_ERROR:
-.PHONY: lib test test-source test-plain test-dispatch test-answers test-asan cases bench clean \
+.PHONY: FORCE lib test test-source test-plain test-archive test-dispatch test-answers test-asan cases bench clean \
 	test-no-adx no-adx-code test-no-adx-answers $(PARTS:%=test-bytes-%) $(PARTS:%=test-no-adx-bytes-%)

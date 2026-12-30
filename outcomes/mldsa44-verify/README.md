@@ -51,7 +51,7 @@ aarch64) and on macOS (aarch64).
 | --- | --- | --- |
 | x86_64 | CPUs with AVX2, POPCNT, BMI1, BMI2 and ADX, under a system that saves the YMM registers | assembly and AVX2 |
 | aarch64 | every 64-bit Arm CPU (little-endian) | assembly and NEON |
-| portable | anything | C99 |
+| portable | every other machine; tested on little-endian x86_64 and aarch64 only | C99 |
 
 `pq_mldsa44_verify` picks the native path if the machine can run it and the
 portable one if not. `pq_mldsa44_chosen_path` says which that is, and
@@ -89,7 +89,10 @@ The three functions of the challenge's `pqverify.h` are still there, for
 ## What is tested
 
 `make test` runs all of this on every path the machine has, then most of it
-again under ASan and UBSan:
+again under ASan and UBSan. On an x86_64 machine without ADX (or another
+feature of the table above) that is the portable path only, and `make test`
+still passes: the native code was not tested there. `make REQUIRE_NATIVE=1
+test` makes that a failure.
 
 - CIP-0206's three ML-DSA-44 verification vectors
   ([`vectors/`](vectors/)); the challenge's 15 Wycheproof vectors and its own
@@ -106,8 +109,13 @@ again under ASan and UBSan:
 - An empty message given as NULL.
 - The choice of path, with each x86_64 feature taken away in turn.
 
-The key, the message and the signature each end right before a page that
-cannot be read, so code that reads too far crashes, assembly included.
+The key, the message and the signature lie against pages that cannot be read:
+in one pass each ends right before such a page, in another each starts right
+after one. So code that reads outside them crashes, assembly included. The
+runs that change every byte use the first placing only.
+
+The tests also check the library file itself: it holds the objects just built
+and no others, and each entry point once.
 
 Tests can show a mistake; they cannot show that there is none. We know of no
 review of the record's assembly by a cryptographer.

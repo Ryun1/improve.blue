@@ -16,8 +16,10 @@
  * message is ignored. It does part I of N (0-based), for running in
  * parallel; every case of its files is used.
  *
- * Key, message and signature each end at the last byte before a page that
- * cannot be read, so reading past an end is a crash.
+ * Key, message and signature each lie against a page that cannot be read,
+ * so reading outside one is a crash. The first pass over the cases puts
+ * each at the end of its memory, right before such a page; the second at
+ * the start, right after one. --bytes has the first placing only.
  *
  * --require-native fails if only the portable path can run here.
  * --assume-adx (only in the build with the test hook, on x86_64) runs the
@@ -35,26 +37,42 @@
 #include "../include/pqverify.h"
 #include "cases.h"
 
-/* A buffer whose end is the end of readable memory. */
-static uint8_t *guarded_end(size_t max)
+/* Whole readable pages, start to end, between two that cannot be read. */
+struct memory
+{
+  uint8_t *start, *end;
+};
+static struct memory pk_mem, msg_mem, sig_mem;
+static int at_start; /* the second pass */
+static const uint8_t *pk, *sig;
+static unsigned long checks, failures;
+
+static struct memory guarded(size_t max)
 {
   size_t page = (size_t)sysconf(_SC_PAGESIZE);
   size_t len = (max + page - 1) / page * page;
-  uint8_t *p = mmap(NULL, len + page, PROT_READ | PROT_WRITE,
+  struct memory m;
+  uint8_t *p = mmap(NULL, len + 2 * page, PROT_READ | PROT_WRITE,
                     MAP_PRIVATE | MAP_ANON, -1, 0);
-  if (p == MAP_FAILED || mprotect(p + len, page, PROT_NONE) != 0)
+  if (p == MAP_FAILED || mprotect(p, page, PROT_NONE) != 0 ||
+      mprotect(p + page + len, page, PROT_NONE) != 0)
     die("cannot map memory", "test_verify");
-  return p + len;
+  m.start = p + page;
+  m.end = p + page + len;
+  return m;
 }
 
-static uint8_t *pk_end, *msg_end, *sig_end;
-static unsigned long checks, failures;
-
-static void check(enum pq_mldsa44_path path, const struct kase *k,
-                  const char *what, const uint8_t *msg, size_t msglen, int want)
+/* Copies data to the end of m, or in the second pass to its start. */
+static uint8_t *place(const struct memory *m, const uint8_t *data, size_t len)
 {
-  int got = pq_mldsa44_verify_path(path, pk_end - PK_LEN, msg, msglen,
-                                   sig_end - SIG_LEN);
+  uint8_t *p = at_start ? m->start : m->end - len;
+  memcpy(p, data, len);
+  return p;
+}
+
+static void report(enum pq_mldsa44_path path, const struct kase *k,
+                   const char *what, int got, int want)
+{
   checks++;
   if (got == want) return;
   failures++;
@@ -63,28 +81,33 @@ static void check(enum pq_mldsa44_path path, const struct kase *k,
            got, want);
 }
 
+/* The case's key and signature with the message data[0..msglen). */
+static void check(enum pq_mldsa44_path path, const struct kase *k,
+                  const char *what, const uint8_t *data, size_t msglen, int want)
+{
+  const uint8_t *msg = data == NULL ? NULL : place(&msg_mem, data, msglen);
+  report(path, k, what, pq_mldsa44_verify_path(path, pk, msg, msglen, sig), want);
+}
+
 static void frozen(const struct kase *k, enum pq_mldsa44_path path,
                    int (*entry)(const uint8_t *, const uint8_t *, const uint8_t *))
 {
-  int got = entry(pk_end - PK_LEN, msg_end - 32, sig_end - SIG_LEN);
-  checks++;
-  if (got == k->valid) return;
-  failures++;
-  printf("FAIL %s, frozen entry, path %s: %d, not %d\n", k->name,
-         path_name[path], got, k->valid);
+  const uint8_t *msg = place(&msg_mem, k->msg, 32);
+  report(path, k, "frozen entry", entry(pk, msg, sig), k->valid);
 }
 
 static void answers(const struct kase *k, const int *runs)
 {
+  static uint8_t longer[MSG_MAX + 1];
+  size_t n = k->msglen;
   int p;
+  memcpy(longer, k->msg, n);
   for (p = 0; p < 4; p++)
   {
     enum pq_mldsa44_path path = (enum pq_mldsa44_path)p;
-    uint8_t *msg = msg_end - k->msglen;
     if (!runs[p]) continue;
-    memcpy(msg, k->msg, k->msglen);
-    check(path, k, "as given", msg, k->msglen, k->valid);
-    if (k->msglen == 32)
+    check(path, k, "as given", k->msg, n, k->valid);
+    if (n == 32)
     {
       if (path == PQ_MLDSA44_PORTABLE) frozen(k, path, mldsa44_verify);
 #if defined(__x86_64__)
@@ -94,33 +117,29 @@ static void answers(const struct kase *k, const int *runs)
 #endif
     }
     if (!k->valid) continue;
-    if (k->msglen == 0)
+    if (n == 0)
       check(path, k, "NULL message", NULL, 0, 1);
     else
     {
-      check(path, k, "NULL with a length", NULL, k->msglen, 0);
-      check(path, k, "without the first byte", msg + 1, k->msglen - 1, 0);
-      memmove(msg + 1, msg, k->msglen - 1);
-      check(path, k, "without the last byte", msg + 1, k->msglen - 1, 0);
+      check(path, k, "NULL with a length", NULL, n, 0);
+      check(path, k, "without the first byte", k->msg + 1, n - 1, 0);
+      check(path, k, "without the last byte", k->msg, n - 1, 0);
     }
-    msg = msg_end - k->msglen - 1;
-    memcpy(msg, k->msg, k->msglen);
-    msg[k->msglen] = 0;
-    check(path, k, "with a zero after it", msg, k->msglen + 1, 0);
-    msg[k->msglen] = 0x1f;
-    check(path, k, "with a 1f after it", msg, k->msglen + 1, 0);
+    longer[n] = 0;
+    check(path, k, "with a zero after it", longer, n + 1, 0);
+    longer[n] = 0x1f;
+    check(path, k, "with a 1f after it", longer, n + 1, 0);
   }
 }
 
-static void every_byte(const struct kase *k, const int *runs, unsigned long part,
+static void every_byte(struct kase *k, const int *runs, unsigned long part,
                        unsigned long parts)
 {
   static unsigned long turn;
-  uint8_t *msg = msg_end - k->msglen;
+  uint8_t *msg = k->msg;
   size_t i;
   int p;
   if (!k->valid) return;
-  memcpy(msg, k->msg, k->msglen);
   /* Else a path that refuses everything would pass. */
   for (p = PQ_MLDSA44_PORTABLE; p < 4; p++)
     if (runs[p]) check((enum pq_mldsa44_path)p, k, "as given", msg, k->msglen, 1);
@@ -139,7 +158,7 @@ static void every_byte(const struct kase *k, const int *runs, unsigned long part
 int main(int argc, char **argv)
 {
   static struct kase k;
-  int runs[4], i, p, native = 0, need_native = 0, bytes = 0;
+  int runs[4], i, p, first, native = 0, need_native = 0, bytes = 0;
   unsigned long part = 0, parts = 1, cases = 0, valid = 0;
   for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1] == '-'; i++)
   {
@@ -160,16 +179,16 @@ int main(int argc, char **argv)
   }
   if (i == argc) die("no file of cases", "test_verify");
 
-  pk_end = guarded_end(PK_LEN);
-  msg_end = guarded_end(MSG_MAX + 1);
-  sig_end = guarded_end(SIG_LEN);
+  pk_mem = guarded(PK_LEN);
+  msg_mem = guarded(MSG_MAX + 1);
+  sig_mem = guarded(SIG_LEN);
+  /* All zeros: enough to ask which paths there are. */
+  pk = place(&pk_mem, k.pk, PK_LEN);
+  sig = place(&sig_mem, k.sig, SIG_LEN);
   printf("auto is %s here; paths:", path_name[pq_mldsa44_chosen_path()]);
   for (p = 0; p < 4; p++)
   {
-    memset(pk_end - PK_LEN, 0, PK_LEN);
-    memset(sig_end - SIG_LEN, 0xff, SIG_LEN);
-    runs[p] = pq_mldsa44_verify_path((enum pq_mldsa44_path)p, pk_end - PK_LEN,
-                                     NULL, 0, sig_end - SIG_LEN) != -1;
+    runs[p] = pq_mldsa44_verify_path((enum pq_mldsa44_path)p, pk, NULL, 0, sig) != -1;
     printf(" %s=%s", path_name[p], runs[p] ? "run" : "not here");
     if (p >= PQ_MLDSA44_X86_64) native |= runs[p];
   }
@@ -178,28 +197,34 @@ int main(int argc, char **argv)
   if (!runs[PQ_MLDSA44_AUTO] || !runs[PQ_MLDSA44_PORTABLE])
     die("a path every machine has did not run", "test_verify");
 
-  for (; i < argc; i++)
+  first = i;
+  for (at_start = 0; at_start < (bytes ? 1 : 2); at_start++)
   {
-    FILE *f = fopen(argv[i], "r");
-    unsigned long before = cases;
-    if (f == NULL) die("cannot open", argv[i]);
-    while (next_case(f, &k))
+    cases = valid = 0;
+    for (i = first; i < argc; i++)
     {
-      cases++;
-      valid += (unsigned long)k.valid;
-      memcpy(pk_end - PK_LEN, k.pk, PK_LEN);
-      memcpy(sig_end - SIG_LEN, k.sig, SIG_LEN);
-      if (bytes)
-        every_byte(&k, runs, part, parts);
-      else
-        answers(&k, runs);
+      FILE *f = fopen(argv[i], "r");
+      unsigned long before = cases;
+      if (f == NULL) die("cannot open", argv[i]);
+      while (next_case(f, &k))
+      {
+        cases++;
+        valid += (unsigned long)k.valid;
+        pk = place(&pk_mem, k.pk, PK_LEN);
+        sig = place(&sig_mem, k.sig, SIG_LEN);
+        if (bytes)
+          every_byte(&k, runs, part, parts);
+        else
+          answers(&k, runs);
+      }
+      if (ferror(f)) die("cannot read", argv[i]);
+      fclose(f);
+      if (cases == before) die("no cases in it", argv[i]);
     }
-    if (ferror(f)) die("cannot read", argv[i]);
-    fclose(f);
-    if (cases == before) die("no cases in it", argv[i]);
   }
-  printf("%s test_verify%s: %lu cases (%lu valid), %lu checks, %lu failures\n",
-         failures ? "FAIL" : "ok", bytes ? " --bytes" : "", cases, valid, checks,
+  printf("%s test_verify%s: %lu cases (%lu valid), %s, %lu checks, %lu failures\n",
+         failures ? "FAIL" : "ok", bytes ? " --bytes" : "", cases, valid,
+         bytes ? "before a guard page" : "before and after a guard page", checks,
          failures);
   return failures != 0 || checks == 0;
 }
