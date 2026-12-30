@@ -136,7 +136,7 @@ export function hub(data: Json, cfg: SiteConfig, closed: ReadonlySet<string> = n
 
 /** The hub, `index.html`. */
 export function hubPage(
-  data: Json, cfg: SiteConfig, _base: string, _patches: Patches = [], _exports: Exports = new Map(), _rounds: Rounds = new Map(), closings: Closings = new Map(),
+  data: Json, cfg: SiteConfig, base: string, _patches: Patches = [], _exports: Exports = new Map(), _rounds: Rounds = new Map(), closings: Closings = new Map(),
 ): Page[] {
   const main = hub(data, cfg, new Set(closings.keys()));
   const alternates: [("json" | "markdown"), Href][] = [];
@@ -155,6 +155,7 @@ export function hubPage(
       alternates,
       home: true,
       generatedAt: typeof get(data, "generated_at") === "string" ? (get(data, "generated_at") as string) : "",
+      base,
     },
     main,
   );

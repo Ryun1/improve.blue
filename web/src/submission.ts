@@ -213,7 +213,7 @@ export function submissionPage(c: Json, att: Json, patch: string, cfg: SiteConfi
 }
 
 /** `<slug>/s/<key>.html` for the newest promoted attempt of each diff that has a patch. */
-export function submissionPages(data: Json, cfg: SiteConfig, _base: string, patches: Patches): Page[] {
+export function submissionPages(data: Json, cfg: SiteConfig, base: string, patches: Patches): Page[] {
   const out: Page[] = [];
   const generatedAt = strOf(get(data, "generated_at"));
   const slugs = pageSlugs(data);
@@ -240,6 +240,7 @@ export function submissionPages(data: Json, cfg: SiteConfig, _base: string, patc
           alternates: [],
           home: false,
           generatedAt,
+          base,
         },
         submissionPage(c, att, patch[1], cfg),
       );

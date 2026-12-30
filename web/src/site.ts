@@ -50,7 +50,7 @@ export const render: Renderer = (data, cfg, base, patches, exports = new Map(), 
   pages.flatMap((p) => p(data, cfg, base, patches, exports, rounds, closings));
 /** `join/`, `people/` and `how/` (pages.rs `join_doc`, `people_doc`, `how_doc`): depth 1, no scripts or alternates. */
 function innerPage(path: string, title: string, description: string, main: (data: Json, cfg: SiteConfig, rounds: Rounds) => Html): Renderer {
-  return (data, cfg, _base, _patches, _exports, rounds = new Map()) => [
+  return (data, cfg, base, _patches, _exports, rounds = new Map()) => [
     {
       path,
       body: page(
@@ -64,6 +64,7 @@ function innerPage(path: string, title: string, description: string, main: (data
           alternates: [],
           home: false,
           generatedAt: strOf(get(data, "generated_at")),
+          base,
         },
         main(data, cfg, rounds),
       ),
@@ -76,10 +77,10 @@ const howPages = innerPage("how/index.html", HOW_TITLE, HOW_DESCRIPTION, howPage
 /** The registry: each page function adds its pages here. */
 export const pages: Renderer[] = [notFoundPage, hubPage, challengePages, submissionPages, joinPages, howPages, peoplePages, briefPages, frontierPages];
 
-const ASSETS = ["style.css", "theme.js", "lib.js", "enhance.js", "aero.css", "aero-wall.svg", "instrument-sans.woff2"];
+const ASSETS = ["style.css", "theme.js", "lib.js", "enhance.js", "aero.css", "aero-wall.svg", "instrument-sans.woff2", "link-card.png"];
 const ASSET_DIR = new URL("../assets/", import.meta.url);
 
-/** `assets/`: the seven shipped files byte for byte, then the two generated from `site.toml`. */
+/** `assets/`: the eight shipped files byte for byte, then the two generated from `site.toml`. */
 function assetFiles(cfg: SiteConfig): [string, Uint8Array | string][] {
   const [light, dark] = accents(cfg);
   return [

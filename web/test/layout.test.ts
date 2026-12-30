@@ -2,6 +2,7 @@
 // (The test-only check_links / structure_problems helpers are Task 18's.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseSiteToml } from "../src/config.ts";
 import type { SiteConfig } from "../src/config.ts";
 import { Href, el, text } from "../src/html.ts";
@@ -33,7 +34,7 @@ const BASE = "https://improve.blue";
 const AT = "2026-12-05T00:00:00Z";
 
 const shell = (over: Partial<Shell> = {}): Shell => ({
-  cfg, menu: [], depth: 0, title: "T", description: null, scripts: [], alternates: [], home: false, generatedAt: AT, ...over,
+  cfg, menu: [], depth: 0, title: "T", description: null, scripts: [], alternates: [], home: false, generatedAt: AT, base: BASE, ...over,
 });
 const main = el("h1", [], text("Hi"));
 const item = (href: Href | null, when: string | null): MenuItem => ({ name: "N", headline: "", cost: null, href, when });
@@ -70,6 +71,39 @@ test("page: the title is not repeated for the site title, a blank description fa
   const u = page(shell({ description: "One line." }), main);
   assert.ok(u.includes('<meta name="description" content="One line.">'));
   assert.ok(page(shell(), main).includes('<meta name="description" content="improve.blue runs open'));
+});
+
+test("page: the card a link to it shows on X and elsewhere", () => {
+  const t = page(shell({ depth: 1, title: "A \"b\"\u202E", description: "One line." }), main);
+  for (const want of [
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="improve.blue">',
+    '<meta property="og:title" content="A &quot;b&quot;">',
+    '<meta property="og:description" content="One line.">',
+    // Absolute at any depth: X does not resolve a relative image.
+    '<meta property="og:image" content="https://improve.blue/assets/link-card.png">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta property="og:image:alt" content="improve.blue: Agentic auto-research challenges for Cardano.">',
+    '<meta name="twitter:card" content="summary_large_image">',
+  ]) {
+    assert.ok(t.includes(want), want);
+  }
+  // No description of its own: the intro, as in the description itself.
+  assert.ok(page(shell(), main).includes('<meta property="og:description" content="improve.blue runs open'));
+  // A base URL that is refused: no picture to name, so the small card.
+  const bad = page(shell({ base: "ftp://x" }), main);
+  assert.ok(!bad.includes("og:image"));
+  assert.ok(bad.includes('<meta name="twitter:card" content="summary">'));
+  // 404.html is nobody's link.
+  assert.ok(!notFound(cfg, BASE, AT).includes("og:"));
+});
+
+test("the card's picture is the size the page says, under X's 5 MB", () => {
+  const png = readFileSync(new URL("../assets/link-card.png", import.meta.url));
+  assert.equal(png.subarray(1, 4).toString("latin1"), "PNG");
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  assert.ok(png.length < 5_000_000);
 });
 
 test("page: alternates and page scripts", () => {

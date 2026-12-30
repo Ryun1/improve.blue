@@ -856,6 +856,7 @@ export function challengePages(
         alternates,
         home: false,
         generatedAt,
+        base,
       },
       main,
     );

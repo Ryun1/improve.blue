@@ -164,7 +164,12 @@ const ATTRS: readonly (readonly [string, On, Val])[] = Object.freeze([
   ["translate", "any", one("yes", "no")],
   // document
   ["charset", tags("meta"), one("utf-8")],
-  ["name", tags("meta", "select", "input"), "ident"],
+  ["name", tags("meta"), one("viewport", "color-scheme", "description", "twitter:card")],
+  ["name", tags("select", "input"), "ident"],
+  // The link card (Open Graph): fixed names, of which only `og:image`'s value is a URL.
+  ["property", tags("meta"), one(
+    "og:type", "og:site_name", "og:title", "og:description", "og:image", "og:image:width", "og:image:height", "og:image:alt",
+  )],
   ["content", tags("meta"), "any"],
   // phrasing and tables
   ["datetime", tags("time", "del", "ins"), "any"],
@@ -584,7 +589,7 @@ export class Repo {
 /** Where an `Href` came from, which decides where it may be used. */
 export type Kind =
   | "asset"
-  /** An asset under the site's `--base-url`, for `404.html` only. */
+  /** An asset under the site's `--base-url`, for `404.html` and the link card's picture. */
   | "absolute-asset"
   | "internal"
   | "absolute"
@@ -603,7 +608,7 @@ const MAX_PATH = 512;
 /** Deepest page `internal` and `asset` link from. */
 const MAX_DEPTH = 16;
 /** The kinds of file the generator ships under `assets/`. */
-const ASSET_EXTS = [".css", ".js", ".woff2", ".svg"];
+const ASSET_EXTS = [".css", ".js", ".woff2", ".svg", ".png"];
 
 /** A relative path made of `ok` bytes, at most `MAX_PATH` long, not starting with `/`, with no
  * empty segment and no segment that ends with `.` (so no `.` or `..`). */
@@ -640,7 +645,7 @@ export class Href {
   }
 
   /** A file the generator ships, named in its source: `assets/<path>` ending in `.css`, `.js`,
-   * `.woff2` or `.svg`, by `internal`'s path rule, seen from a page `depth` dirs deep. The only
+   * `.woff2`, `.svg` or `.png`, by `internal`'s path rule, seen from a page `depth` dirs deep. The only
    * kind `script` and `link` accept. Throws on anything else. */
   static asset(path: string, depth: number): Href {
     if (
@@ -657,7 +662,7 @@ export class Href {
   }
 
   /** `asset`'s file under the site's `--base-url` (checked as `absolute` checks it), for
-   * `404.html`, which GitHub Pages serves at any depth. Throws on a path `asset` refuses; null
+   * `404.html`, which GitHub Pages serves at any depth, and the link card's picture. Throws on a path `asset` refuses; null
    * when the base URL is refused. */
   static absoluteAsset(baseUrlRaw: string, path: string): Href | null {
     const rel = Href.asset(path, 0);

@@ -22,6 +22,10 @@ export const AERO = "assets/aero.css";
 const FONT = "assets/instrument-sans.woff2";
 /** The site's icon, written by the build in the site's accent. */
 export const FAVICON = "assets/favicon.svg";
+/** The picture a link to the site shows on X and elsewhere, and its size; drawn from
+ * `web/card/link-card.html`. */
+const CARD = "assets/link-card.png";
+const CARD_SIZE = ["1200", "630"] as const;
 /** The scripts every page (but `404.html`) loads, in this order; the first one blocks, so the
  * stored theme is set before the page is drawn. */
 const THEME_JS = "assets/theme.js";
@@ -46,7 +50,36 @@ export type Shell = {
   /** The hub (`index.html`): the Aero theme gives its body `aero-home`. */
   home: boolean;
   generatedAt: string;
+  /** `--base-url`: the link card names its picture by its full URL. */
+  base: string;
 };
+
+/** The page's description, or the site title where that is blank. */
+const describe = (cfg: SiteConfig, description: string): string => (rustTrim(description) === "" ? cfg.title : description);
+
+/** The card a link to the page shows on X, Discord, Slack and the like (Open Graph, which X
+ * reads too): the site's one picture with the page's own title and description. Without a usable
+ * base URL there is no picture, and X's card is the small one. */
+function linkCard(cfg: SiteConfig, title: string, description: string, base: string): Html {
+  const og = (property: string, content: string): Html => el("meta", [["property", `og:${property}`], ["content", content]], EMPTY);
+  const image = Href.absoluteAsset(base, CARD);
+  const tags = [
+    og("type", "website"),
+    og("site_name", cfg.title),
+    og("title", title),
+    og("description", describe(cfg, description)),
+  ];
+  if (image !== null) {
+    tags.push(
+      og("image", image.asStr()),
+      og("image:width", CARD_SIZE[0]),
+      og("image:height", CARD_SIZE[1]),
+      og("image:alt", cfg.headline === null ? cfg.title : `${cfg.title}: ${cfg.headline}`),
+    );
+  }
+  tags.push(el("meta", [["name", "twitter:card"], ["content", image !== null ? "summary_large_image" : "summary"]], EMPTY));
+  return concat(tags);
+}
 
 const none: readonly (readonly [string, string])[] = [];
 
@@ -54,7 +87,6 @@ function head(cfg: SiteConfig, title: string, description: string, extra: Html):
   const meta = (attrs: [string, string][]): Html => el("meta", attrs, EMPTY);
   let t = untrustedPlain(title);
   if (title !== cfg.title) t = concat([t, text(": "), text(cfg.title)]);
-  const desc = rustTrim(description) === "" ? cfg.title : description;
   return el(
     "head",
     none,
@@ -64,7 +96,7 @@ function head(cfg: SiteConfig, title: string, description: string, extra: Html):
       cspMeta(),
       meta([["name", "viewport"], ["content", "width=device-width, initial-scale=1"]]),
       meta([["name", "color-scheme"], ["content", "light dark"]]),
-      meta([["name", "description"], ["content", desc]]),
+      meta([["name", "description"], ["content", describe(cfg, description)]]),
       el("title", none, t),
       extra,
     ]),
@@ -303,7 +335,9 @@ function document(hd: Html, bodyAttrs: [string, string][], body: Html): string {
  * one `<h1>`. */
 export function page(shell: Shell, main: Html): string {
   const d = shell.depth;
+  const description = shell.description ?? shell.cfg.intro;
   const extra: Html[] = [
+    linkCard(shell.cfg, shell.title, description, shell.base),
     link("icon", Href.asset(FAVICON, d)),
     // Before the style sheets, or it would wait for them.
     script(Href.asset(THEME_JS, d), true),
@@ -318,7 +352,6 @@ export function page(shell: Shell, main: Html): string {
   // lib.js (the shared pure functions) before enhance.js, then the page's own scripts.
   extra.push(script(Href.asset(LIB_JS, d)), script(Href.asset(ENHANCE_JS, d)));
   for (const s of shell.scripts) extra.push(script(s));
-  const description = shell.description ?? shell.cfg.intro;
   const data = Href.internal("challenges.json", d);
   const body = bodyParts(
     header(shell.cfg, navAt(d), shell.menu),

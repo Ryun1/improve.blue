@@ -364,6 +364,12 @@ the page's scripts in a DOM (`web/test/enhance.test.cjs`) need jsdom and skip wi
 `web/node_modules` (`npm ci --prefix web --ignore-scripts`); `scripts/test/lint.sh`
 installs it and sets `WEB_REQUIRE_JSDOM=1`.
 
+A link to any page shows a card on X, Discord, Slack and the like: the page's own title and
+description (the Open Graph tags of `web/src/layout.ts`) with one picture for the whole site,
+`web/assets/link-card.png`. The picture is drawn by hand from `web/card/link-card.html`, whose
+first comment has the command; draw it again when the headline in `site.toml` changes. X keeps
+a card it has fetched for some days, so a new picture shows late on links already posted.
+
 The pages are checked by golden files, not by parity with cb. `web/test/golden.test.ts`
 builds the repository and the three fixtures of `scripts/dev/web-fixture.sh` (hostile,
 edge, private) from a pinned commit of this repository, so the goldens move only with
