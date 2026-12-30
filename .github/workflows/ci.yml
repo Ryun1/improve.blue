@@ -95,6 +95,8 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/ci/check-arm.sh mldsa44-verify
+      # Timings of that library, printed for whoever wants them. No time fails the job.
+      - run: make --no-print-directory -C outcomes/mldsa44-verify/c bench
   # outcomes/ (scripts/ci/check-outcomes.sh): the type-check, the offline tests of the demos, and
   # aiken-keccak's generated files and `aiken check`, and the tests of mldsa44-verify's C library.
   # It builds three judges, and downloads the pinned Aiken and cardano-cli and checks their sha256.

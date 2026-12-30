@@ -17,9 +17,10 @@
 # 4. mldsa44-verify's C library: `make test` in its c/ (where its source comes from, and every case
 #    on the native path, which must run here, and on the portable one, also under ASan and UBSan).
 # 5. The Node tests, offline (PQ_DEMO_OFFLINE=1, Koios pointed at a closed port, the keys
-#    directory an empty one). Most of them need the judge binaries or cardano-cli. The one test
-#    that may be skipped is the live Koios one; every skipped test is printed, and another is a
-#    failure.
+#    directory an empty one). Most of them need the judge binaries or cardano-cli. Among them:
+#    each generated table is the one its evidence makes, mldsa44-verify's comparison too (making
+#    that evidence again takes the patched uplc: evaluator.yml). The one test that may be skipped
+#    is the live Koios one; every skipped test is printed, and another is a failure.
 #
 # No demo step is run. Every part of 2 to 5 runs; the script exits 1 if any failed. Needs Node 24,
 # Python 3.9 or later, rustup, curl, git, make and a C compiler with the sanitizers; writes the
