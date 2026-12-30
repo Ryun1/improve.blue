@@ -138,7 +138,7 @@ FILES = {
     'workflow_dispatch' => { 'inputs' => { 'slug' => { 'description' => 'challenges/<slug>', 'required' => true } } }
   }],
   'evaluator.yml' => ['Evaluator', {
-    'pull_request' => { 'paths' => ['outcomes/mldsa44-verify/**', '.github/workflows/evaluator.yml'] },
+    'pull_request' => { 'paths' => ['outcomes/mldsa44-verify/**', 'scripts/ci/evaluator.sh', '.github/workflows/evaluator.yml'] },
     'workflow_dispatch' => nil
   }],
   'ci.yml' => ['CI', {
@@ -915,7 +915,7 @@ self_test() {
   # .github/workflows itself is checked with --exact.
   exact=$(mktemp -d "${TMPDIR:-/tmp}/workflows-test.XXXXXX")
   cp "$FIXTURES"/good/*.yml "$exact/"
-  if out=$(check "$exact" --exact); then echo 'ok --exact passes the six files'; else fail "--exact: $out"; fi
+  if out=$(check "$exact" --exact); then echo "ok --exact passes the ${out%% *} files in FILES"; else fail "--exact: $out"; fi
   : >"$exact/notes.md"
   if out=$(check "$exact" --exact); then rc=0; else rc=$?; fi
   case "$rc $out" in "1 "*'W6 notes.md: not one of'*) echo 'ok --exact refuses another file' ;; *) fail "--exact with notes.md: exit $rc, $out" ;; esac

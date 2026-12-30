@@ -1,4 +1,4 @@
-# outcomes/mldsa44-verify's long checks (scripts/ci/evaluator.sh), when its files change or by hand:
+# outcomes/mldsa44-verify's long checks (scripts/ci/evaluator.sh), when these files change or by hand:
 # the Haskell package; the challenge's own judge on our patched copy of the record; and timings of
 # the C library, which are kept as artifacts and never decide anything. The C library's tests are in
 # ci.yml, in its jobs outcomes and arm. A fork PR's run uses the PR's own copy of these files, with
@@ -6,7 +6,7 @@
 name: Evaluator
 on:
   pull_request:
-    paths: ["outcomes/mldsa44-verify/**", ".github/workflows/evaluator.yml"]
+    paths: ["outcomes/mldsa44-verify/**", "scripts/ci/evaluator.sh", ".github/workflows/evaluator.yml"]
   workflow_dispatch:
 permissions:
   contents: read

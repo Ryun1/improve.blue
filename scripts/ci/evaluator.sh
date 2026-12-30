@@ -76,12 +76,17 @@ newer_instructions() {
 
 # only_old_instructions <cabal's build directory>: the portable code and the choice of path, as
 # cabal compiled them, hold none of those; the native code does, or this would look for nothing.
+# The file says which it is, not cabal's component: a portable file moved to the native library
+# would get its flags.
 only_old_instructions() {
-  local f found n=0
+  local f code found n=0
   while IFS= read -r f; do
-    found=$(objdump -d --no-show-raw-insn "$f" | newer_instructions | sort | uniq -c)
+    code=$(objdump -d --no-show-raw-insn "$f")
+    printf '%s\n' "$code" | awk '$1 ~ /^[0-9a-f]+:$/ && NF > 1 { n++ } END { exit !n }' ||
+      die "evaluator.sh: objdump shows no instruction in ${f##*/build/}"
+    found=$(printf '%s\n' "$code" | newer_instructions | sort | uniq -c)
     case $f in
-      */native/*)
+      */x86_64/verify.o)
         [ -n "$found" ] || die "evaluator.sh: no AVX2 in ${f##*/build/}: the search is broken"
         echo "native, $(printf '%s\n' "$found" | awk '{ s += $1 } END { print s }') instructions of AVX and later: ${f##*/build/}"
         ;;
@@ -117,7 +122,7 @@ workspace() {
   local ws=$work/$1 patch
   shift
   mkdir "$ws"
-  (cd "$challenge" && tar --exclude=./judge/target --exclude=./judge/bin -cf - .) | (cd "$ws" && tar -xf -)
+  (cd "$challenge" && tar --exclude=./judge/target --exclude=./judge/bin --exclude=./candidate -cf - .) | (cd "$ws" && tar -xf -)
   cp -R "$ws/baseline" "$ws/candidate"
   for patch in "$@"; do
     (cd "$ws/candidate" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE &&

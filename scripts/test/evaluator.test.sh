@@ -59,6 +59,9 @@ run() {
 in_log() { grep -qF -- "$2" "$base/$1.log"; }
 field() { [ "$(jq -c "$1" "$result")" = "$2" ]; }
 calls() { cut -d' ' -f1,3 "$base/calls" | tr '\n' ','; }
+# What someone left of an entry of their own; it is not what is judged.
+mkdir -p "$c/candidate/src"
+echo stale >"$c/candidate/src/a.c"
 
 run good
 expect "a good run passes (got $rc)" test "$rc" = 0
@@ -73,7 +76,7 @@ expect "and its speed is kept" field '.ours.speedup' 0.01
 OK=false run refused
 expect "a verify that says ok: false fails (got $rc)" test "$rc" = 1
 expect "with no bench after it" test "$(calls)" = 'setup.sh ours,build.sh ours,verifier/run ours,'
-OK='\"true\"' run string
+OK='"true"' run string
 expect "so does an ok that is not true itself (got $rc)" test "$rc" = 1
 EXIT_run_ours=2 run infra
 expect "so does a verify that exits 2 (got $rc)" test "$rc" = 1
@@ -122,7 +125,11 @@ expect "a bench without a row fails (got $rc)" test "$rc" = 1
 
 ### The search for instructions of AVX and later
 
-eval "$(sed -n '/^newer_instructions() {$/,/^}$/p' "$root/scripts/ci/evaluator.sh")"
+for f in newer_instructions only_old_instructions; do
+  sed -n "/^$f() {\$/,/^}\$/p" "$root/scripts/ci/evaluator.sh"
+done >"$base/functions.sh"
+# shellcheck source=/dev/null
+. "$base/functions.sh"
 found() { printf '0000000000000000 <vector_of>:\n   0:\t%s\n' "$1" | newer_instructions; }
 for i in 'vmovdqu (%rdi),%ymm0' 'vzeroupper' 'vpaddd %xmm0,%xmm1,%xmm2' 'mulx   %rax,%rbx,%rcx' 'rorx   $0x3,%rax,%rbx' \
   'shlx   %rax,%rbx,%rcx' 'andn   %rax,%rbx,%rcx' 'adcx   %rax,%rbx' 'adox   (%rdi),%rbx' 'popcnt %rax,%rbx' 'popcntq (%rdi),%rbx'; do
@@ -133,25 +140,91 @@ for i in 'movdqu (%rdi),%xmm0' 'andnps %xmm0,%xmm1' 'pandn  %xmm0,%xmm1' 'shl   
   expect "not found: $i" test -z "$(found "$i")"
 done
 
+### The objects of a cabal build, made up: an objdump that prints the file it is given
+
+printf '#!/bin/sh\nfor f; do :; done\ncat "$f"\n' >"$base/bin/objdump"
+chmod +x "$base/bin/objdump"
+object() { # <path> <instruction>...: a disassembly, as objdump writes one
+  local f=$1 i
+  shift
+  mkdir -p "${f%/*}"
+  printf '\n%s:     file format elf64-x86-64\n\n' "$f" >"$f"
+  for i in "$@"; do printf '   0:\t%s\n' "$i" >>"$f"; done
+}
+MAIN=build/x86_64-linux/pkg/build/cbits
+NATIVE=build/x86_64-linux/pkg/l/native/build/native/cbits
+AVX2='vpaddd %ymm0,%ymm1,%ymm2'
+objects() { # <name>: the step on $base/<name>; sets rc.
+  rc=0
+  PATH=$base/bin:$PATH bash -c '. "$1"; . "$2"; only_old_instructions "$3"' - \
+    "$root/scripts/ci/lib.sh" "$base/functions.sh" "$base/$1" >"$base/$1.log" 2>&1 || rc=$?
+}
+good_objects() { # <name>
+  object "$base/$1/$MAIN/dispatch.o" 'xgetbv'
+  object "$base/$1/$MAIN/src/pqverify.o" 'movdqa %xmm0,%xmm1'
+  object "$base/$1/$NATIVE/src/x86_64/verify.o" "$AVX2"
+}
+good_objects o-good
+objects o-good
+expect "AVX2 in the native code alone passes (got $rc)" test "$rc" = 0
+good_objects o-main
+object "$base/o-main/$MAIN/src/pqverify.o" "$AVX2"
+objects o-main
+expect "AVX2 in the portable code fails (got $rc)" test "$rc" = 1
+for f in dispatch.o src/pqverify.o; do
+  n=o-native-$(basename "$f" .o)
+  good_objects "$n"
+  unlink "$base/$n/$MAIN/$f"
+  object "$base/$n/$NATIVE/$f" "$AVX2"
+  objects "$n"
+  expect "so does $f with AVX2 in the native library (got $rc)" test "$rc" = 1
+done
+for f in "$MAIN/dispatch.o" "$MAIN/src/pqverify.o" "$NATIVE/src/x86_64/verify.o"; do
+  n=o-empty-$(basename "$f" .o)
+  good_objects "$n"
+  object "$base/$n/$f"
+  objects "$n"
+  expect "so does ${f##*/} without an instruction (got $rc)" test "$rc" = 1
+done
+good_objects o-missing
+unlink "$base/o-missing/$MAIN/dispatch.o"
+objects o-missing
+expect "so does a missing object (got $rc)" test "$rc" = 1
+
 ### The cabal file
 
 cabal=$root/outcomes/mldsa44-verify/haskell/mldsa44-verify.cabal
 c=$root/outcomes/mldsa44-verify/c
 expect "haskell/cbits is a link to ../c" test "$(readlink "${cabal%/*}/cbits")" = ../c
-# What the Makefile compiles, as cabal names it.
-units() { (cd "$c" && printf 'cbits/%s\n' dispatch.c src/pqverify.c src/x86_64/*.[cS] src/aarch64/*.[cS]) | LC_ALL=C sort; }
-listed() { grep -oE 'cbits/[A-Za-z0-9_/]+\.[cS]$' "$cabal" | LC_ALL=C sort; }
-expect "it compiles what the Makefile does" diff <(units) <(listed)
-# Each line that has a -m flag, with the component and the condition it is under.
-flags() {
-  awk '/^[a-z]/ { part = $0; cond = "" } /^  if / { cond = $0 } /^  [a-z]/ && !/^  if / { cond = "" }
-    !/^ *--/ && / -m/ { sub(/^ +/, ""); gsub(/ +/, " "); print part "|" cond "|" $0 }' "$cabal"
+# What the Makefile compiles, each with the component and the condition cabal must have it under.
+units() {
+  (cd "$c" && printf 'library||cbits/%s\n' dispatch.c src/pqverify.c
+    for a in x86_64 aarch64; do printf "library native|if arch($a)|cbits/%s\n" src/"$a"/*.[cS]; done) | LC_ALL=C sort
 }
+# in_parts <cabal file> <pattern>: the lines that match, each after its component and condition.
+in_parts() {
+  awk -v want="$2" '/^[a-z]/ { part = $0; cond = "" } /^  if / { cond = $0; sub(/^ +/, "", cond) }
+    /^  [a-z]/ && !/^  if / { cond = "" }
+    !/^ *--/ && $0 ~ want { sub(/^ +/, ""); gsub(/ +/, " "); print part "|" cond "|" $0 }' "$1"
+}
+listed() { in_parts "$1" 'cbits/.*[.][cS]$' | sed 's/|c-sources: /|/' | LC_ALL=C sort; }
 want=$(sed -n 's/^NATIVE_FLAGS = //p' "$c/Makefile")
 expect "the Makefile has native flags" test -n "$want"
-expect "the same flags, on the native library's x86_64 code alone" test "$(flags)" = \
-  "library native|  if arch(x86_64)|cc-options: $want
-library native|  if arch(x86_64)|asm-options: $want"
+same_units() { diff <(units) <(listed "$1"); }
+same_flags() {
+  [ "$(in_parts "$1" ' -m')" = "library native|if arch(x86_64)|cc-options: $want
+library native|if arch(x86_64)|asm-options: $want" ]
+}
+expect "it compiles what the Makefile does, each file in its component" same_units "$cabal"
+expect "the same flags, on the native library's x86_64 code alone" same_flags "$cabal"
+refused() { ! "$@" >/dev/null; }
+for f in cbits/dispatch.c cbits/src/pqverify.c; do
+  # The file, moved from the main library to the native one's x86_64 c-sources.
+  awk -v f="$f" '$1 == f { next } { print } $2 == "cbits/src/x86_64/verify.c" { print "      " f }' "$cabal" >"$base/moved.cabal"
+  expect "$f in the native library is refused" refused same_units "$base/moved.cabal"
+done
+sed 's/^  cc-options:      -std=c99/& -mavx2/' "$cabal" >"$base/flags.cabal"
+expect "a -m flag on the main library is refused" refused same_flags "$base/flags.cabal"
 
 if [ "$failed" != 0 ]; then
   echo 'evaluator.test.sh: failed'

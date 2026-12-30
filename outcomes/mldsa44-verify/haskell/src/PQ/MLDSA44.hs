@@ -52,8 +52,9 @@ foreign import ccall unsafe "mldsa44_verify.h pq_mldsa44_verify"
 verifyRaw :: ByteString -> ByteString -> ByteString -> Either Malformed Bool
 verifyRaw key message signature = do
   when (B.length key /= 1312 || B.length signature /= 2420) $ Left BadLength
-  -- The C function has no state and no effect, so running it twice does no harm.
-  pure . unsafeDupablePerformIO $
+  -- The C function has no effect on its caller, so running it twice does no harm. ($!): the work is
+  -- done when the Either is evaluated, not later, when its Bool is.
+  pure $! unsafeDupablePerformIO $
     unsafeUseAsCString key $ \pk ->
       unsafeUseAsCStringLen message $ \(msg, len) ->
         unsafeUseAsCString signature $ \sig ->

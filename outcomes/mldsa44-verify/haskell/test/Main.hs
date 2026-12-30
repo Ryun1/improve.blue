@@ -4,6 +4,7 @@
 -- MLDSA44_REQUIRE_NATIVE=1 fails the run if this machine does not take its native path.
 module Main (main) where
 
+import Control.Exception (ErrorCall, evaluate, try)
 import Control.Monad (forM_, unless, when)
 import Data.Bits (shiftL, xor, (.|.))
 import qualified Data.ByteString as B
@@ -185,6 +186,12 @@ main = do
   putStrLn ("CIP-0206's other builtin, verifySlhDsaSignature: " ++ show (length slhDsa) ++ " not run")
   report "Beyond the vectors" more
 
+  -- The work is done once the Either is evaluated: a message that cannot be computed fails there. If
+  -- the Bool were left for later, a builtin's work could escape its budget.
+  early <- try (evaluate (verifyRaw rawKey (error "no message") rawSig)) :: IO (Either ErrorCall Answer)
+  let strict = either (const True) (const False) early
+  putStrLn (if strict then "The signature is checked when the Either is evaluated" else "  FAIL the signature is not checked until the Bool is evaluated")
+
   -- The portable path, which the library does not take by itself where a native one runs.
   path <- c_chosen_path
   onPortable <-
@@ -202,7 +209,7 @@ main = do
   let counts = map length [answers, malformed, notSupported, encoding, onPortable] ++ [length slhDsa]
       wanted = [3, 19, 7, 4, 3, 3]
   when (counts /= wanted) $ putStrLn ("  FAIL the counts are " ++ show counts ++ ", not " ++ show wanted)
-  unless (all ok (concat [answers, malformed, notSupported, encoding, more, onPortable]) && counts == wanted && not wrongPath) exitFailure
+  unless (all ok (concat [answers, malformed, notSupported, encoding, more, onPortable]) && counts == wanted && strict && not wrongPath) exitFailure
   putStrLn "all passed"
  where
   raw name v = B.drop 4 (bytes (v ! name))
