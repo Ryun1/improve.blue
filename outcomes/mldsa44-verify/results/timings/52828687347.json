@@ -1,0 +1,143 @@
+{
+  "run": "https://github.com/Ryun1/improve.blue/actions/runs/52828687347",
+  "commit": "cef9e15eb54d7ff09e0a4828ce802516861c35a0",
+  "at": "2026-12-30T19:58:33Z",
+  "bench": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "arch": "x86_64",
+    "rows": [
+      {
+        "path": "portable",
+        "msglen": 32,
+        "us": 73.062
+      },
+      {
+        "path": "portable",
+        "msglen": 1024,
+        "us": 75.911
+      },
+      {
+        "path": "portable",
+        "msglen": 16384,
+        "us": 117.028
+      },
+      {
+        "path": "x86_64",
+        "msglen": 32,
+        "us": 11.192
+      },
+      {
+        "path": "x86_64",
+        "msglen": 1024,
+        "us": 13.332
+      },
+      {
+        "path": "x86_64",
+        "msglen": 16384,
+        "us": 42.617
+      }
+    ],
+    "ed25519_us": {
+      "32": 49.61,
+      "1024": 51.542,
+      "16384": 78.924
+    }
+  },
+  "judge": {
+    "record": "lisicky-seamless",
+    "seed": 1,
+    "verify": {
+      "ok": true,
+      "detail": "112 cases (seed 1) on the portable and native (mldsa44_verify_x86_64) paths: the gcc (and portable-only gcc, and every layout phase), clang and sanitizer builds, memcheck and the constant-time check; 10096 differential cases, identical on every path and phase; stack 28325 bytes (portable), 18493 bytes (native); PQV_DECLASSIFY at: mldsa_native/src/packing.c:150, mldsa_native/src/sign.c:1308, mldsa_native/src/sign.c:1338, mldsa_native/src/sign.c:1344, mldsa_native/src/sign.c:1395, lanes.h:37, lanes.inc:77, lanes.inc:91, lanes.inc:106, lanes.inc:121, lanes.inc:136, lanes.inc:151, lanes.inc:166, lanes.inc:181, lanes.inc:196, lanes.inc:260, lanes.inc:314, lanes.inc:320, lanes.inc:472, lanes.inc:567, lanes.inc:574"
+    },
+    "ours": {
+      "speedup": 1.964109,
+      "wall_speedup": 1.964109,
+      "us_per_verify": 11.376,
+      "reference_us_per_verify": 22.368,
+      "portable_us_per_verify": 56.728,
+      "reference_portable_us_per_verify": 56.998,
+      "portable_speedup": 1.000205,
+      "guard": "pass",
+      "timer": "child CPU time (wait4), net of the protocol's per-case overhead",
+      "overhead_us": 4.2579,
+      "overhead_se_us": 0.0336,
+      "portable_overhead_us": 4.2961,
+      "overhead_groups": 42,
+      "children": 5,
+      "portable_children": 3,
+      "cross_block": 0.01724,
+      "cross_block_all": 0.04232,
+      "rel_mad_candidate": 0.01222,
+      "rel_mad_reference": 0.02059,
+      "portable_cross_block": 0.00873,
+      "child_spread": 0.01895,
+      "max_wall_cpu": 1.3618,
+      "phase_speedups": "1.9823,1.9267,2.0283,1.9210",
+      "layout_shifts": "0,16,32,48",
+      "blocks": 12,
+      "blocks_requested": 12,
+      "portable_blocks": 8,
+      "cpu": 3,
+      "instr": 189211.6,
+      "reference_instr": 367054.1,
+      "instr_cases": 256,
+      "native_entry": "mldsa44_verify_x86_64",
+      "ed25519_us_per_verify": 38.097,
+      "implied_cpu_units": 15940602,
+      "implied_cpu_units_note": "a projection, not a cost: 53,384,111 (Plutus's verifyEd25519Signature intercept) x this run's native-path CPU time per verify / libsodium Ed25519 verify's, timed on the same CPU",
+      "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+      "n": 1024,
+      "tools": [
+        "gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+        "Ubuntu clang version 18.1.3 (1ubuntu1)",
+        "valgrind-3.22.0"
+      ]
+    },
+    "unpatched": {
+      "speedup": 1.989514,
+      "wall_speedup": 1.989514,
+      "us_per_verify": 11.416,
+      "reference_us_per_verify": 22.762,
+      "portable_us_per_verify": 57.906,
+      "reference_portable_us_per_verify": 57.836,
+      "portable_speedup": 1.006295,
+      "guard": "pass",
+      "timer": "child CPU time (wait4), net of the protocol's per-case overhead",
+      "overhead_us": 4.3609,
+      "overhead_se_us": 0.0315,
+      "portable_overhead_us": 4.3367,
+      "overhead_groups": 42,
+      "children": 5,
+      "portable_children": 3,
+      "cross_block": 0.01127,
+      "cross_block_all": 0.02816,
+      "rel_mad_candidate": 0.00772,
+      "rel_mad_reference": 0.01371,
+      "portable_cross_block": 0.01849,
+      "child_spread": 0.01735,
+      "max_wall_cpu": 1.6161,
+      "phase_speedups": "2.0194,1.9673,2.0242,1.9482",
+      "layout_shifts": "0,16,32,48",
+      "blocks": 12,
+      "blocks_requested": 12,
+      "portable_blocks": 8,
+      "cpu": 3,
+      "instr": 189145.6,
+      "reference_instr": 367054.1,
+      "instr_cases": 256,
+      "native_entry": "mldsa44_verify_x86_64",
+      "ed25519_us_per_verify": 35.095,
+      "implied_cpu_units": 17365322,
+      "implied_cpu_units_note": "a projection, not a cost: 53,384,111 (Plutus's verifyEd25519Signature intercept) x this run's native-path CPU time per verify / libsodium Ed25519 verify's, timed on the same CPU",
+      "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+      "n": 1024,
+      "tools": [
+        "gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+        "Ubuntu clang version 18.1.3 (1ubuntu1)",
+        "valgrind-3.22.0"
+      ]
+    },
+    "ours_over_unpatched": 0.9872305497724571
+  }
+}

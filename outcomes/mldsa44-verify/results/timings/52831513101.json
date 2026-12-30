@@ -1,0 +1,143 @@
+{
+  "run": "https://github.com/Ryun1/improve.blue/actions/runs/52831513101",
+  "commit": "1a2ebb64ac2d5e9a5f93d3d127417f5008c52a95",
+  "at": "2026-12-30T20:15:14Z",
+  "bench": {
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "arch": "x86_64",
+    "rows": [
+      {
+        "path": "portable",
+        "msglen": 32,
+        "us": 75.938
+      },
+      {
+        "path": "portable",
+        "msglen": 1024,
+        "us": 80.037
+      },
+      {
+        "path": "portable",
+        "msglen": 16384,
+        "us": 130.21
+      },
+      {
+        "path": "x86_64",
+        "msglen": 32,
+        "us": 17.582
+      },
+      {
+        "path": "x86_64",
+        "msglen": 1024,
+        "us": 20.034
+      },
+      {
+        "path": "x86_64",
+        "msglen": 16384,
+        "us": 54.192
+      }
+    ],
+    "ed25519_us": {
+      "32": 51.467,
+      "1024": 53.579,
+      "16384": 89.257
+    }
+  },
+  "judge": {
+    "record": "lisicky-seamless",
+    "seed": 1,
+    "verify": {
+      "ok": true,
+      "detail": "112 cases (seed 1) on the portable and native (mldsa44_verify_x86_64) paths: the gcc (and portable-only gcc, and every layout phase), clang and sanitizer builds, memcheck and the constant-time check; 10096 differential cases, identical on every path and phase; stack 28325 bytes (portable), 18493 bytes (native); PQV_DECLASSIFY at: mldsa_native/src/packing.c:150, mldsa_native/src/sign.c:1308, mldsa_native/src/sign.c:1338, mldsa_native/src/sign.c:1344, mldsa_native/src/sign.c:1395, lanes.h:37, lanes.inc:77, lanes.inc:91, lanes.inc:106, lanes.inc:121, lanes.inc:136, lanes.inc:151, lanes.inc:166, lanes.inc:181, lanes.inc:196, lanes.inc:260, lanes.inc:314, lanes.inc:320, lanes.inc:472, lanes.inc:567, lanes.inc:574"
+    },
+    "ours": {
+      "speedup": 1.898405,
+      "wall_speedup": 1.898405,
+      "us_per_verify": 15.92,
+      "reference_us_per_verify": 30.179,
+      "portable_us_per_verify": 83.477,
+      "reference_portable_us_per_verify": 83.49,
+      "portable_speedup": 0.999649,
+      "guard": "pass",
+      "timer": "child CPU time (wait4), net of the protocol's per-case overhead",
+      "overhead_us": 1.5751,
+      "overhead_se_us": 0.0032,
+      "portable_overhead_us": 1.5868,
+      "overhead_groups": 42,
+      "children": 5,
+      "portable_children": 3,
+      "cross_block": 0.00557,
+      "cross_block_all": 0.03411,
+      "rel_mad_candidate": 0.00322,
+      "rel_mad_reference": 0.02603,
+      "portable_cross_block": 0.00212,
+      "child_spread": 0.00892,
+      "max_wall_cpu": 1.1845,
+      "phase_speedups": "1.9429,1.8526,1.9569,1.8439",
+      "layout_shifts": "0,16,32,48",
+      "blocks": 12,
+      "blocks_requested": 12,
+      "portable_blocks": 8,
+      "cpu": 3,
+      "instr": 189211.6,
+      "reference_instr": 367054.1,
+      "instr_cases": 256,
+      "native_entry": "mldsa44_verify_x86_64",
+      "ed25519_us_per_verify": 56.003,
+      "implied_cpu_units": 15175307,
+      "implied_cpu_units_note": "a projection, not a cost: 53,384,111 (Plutus's verifyEd25519Signature intercept) x this run's native-path CPU time per verify / libsodium Ed25519 verify's, timed on the same CPU",
+      "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "n": 1024,
+      "tools": [
+        "gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+        "Ubuntu clang version 18.1.3 (1ubuntu1)",
+        "valgrind-3.22.0"
+      ]
+    },
+    "unpatched": {
+      "speedup": 1.896901,
+      "wall_speedup": 1.896901,
+      "us_per_verify": 15.952,
+      "reference_us_per_verify": 30.187,
+      "portable_us_per_verify": 83.264,
+      "reference_portable_us_per_verify": 83.268,
+      "portable_speedup": 0.999869,
+      "guard": "pass",
+      "timer": "child CPU time (wait4), net of the protocol's per-case overhead",
+      "overhead_us": 1.5759,
+      "overhead_se_us": 0.002,
+      "portable_overhead_us": 1.5757,
+      "overhead_groups": 42,
+      "children": 5,
+      "portable_children": 3,
+      "cross_block": 0.00451,
+      "cross_block_all": 0.03055,
+      "rel_mad_candidate": 0.00185,
+      "rel_mad_reference": 0.02488,
+      "portable_cross_block": 0.00179,
+      "child_spread": 0.01086,
+      "max_wall_cpu": 1.2106,
+      "phase_speedups": "1.9381,1.8590,1.9492,1.8437",
+      "layout_shifts": "0,16,32,48",
+      "blocks": 12,
+      "blocks_requested": 12,
+      "portable_blocks": 8,
+      "cpu": 3,
+      "instr": 189145.6,
+      "reference_instr": 367054.1,
+      "instr_cases": 256,
+      "native_entry": "mldsa44_verify_x86_64",
+      "ed25519_us_per_verify": 55.942,
+      "implied_cpu_units": 15222530,
+      "implied_cpu_units_note": "a projection, not a cost: 53,384,111 (Plutus's verifyEd25519Signature intercept) x this run's native-path CPU time per verify / libsodium Ed25519 verify's, timed on the same CPU",
+      "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "n": 1024,
+      "tools": [
+        "gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+        "Ubuntu clang version 18.1.3 (1ubuntu1)",
+        "valgrind-3.22.0"
+      ]
+    },
+    "ours_over_unpatched": 1.0007928721635972
+  }
+}
