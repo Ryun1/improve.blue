@@ -7,6 +7,8 @@
 #                                     must run there
 #   scripts/ci/evaluator.sh judge     the challenge's own judge on our patched copy of the record
 #   scripts/ci/evaluator.sh timings   `make bench` of the C library
+#   scripts/ci/evaluator.sh uplc      Plutus's uplc with our builtin, and without it: build both and
+#                                     run the tests that compare them
 #
 # judge and timings write evaluator-out/<name>.json in the working directory, for the upload, and
 # print it.
@@ -20,8 +22,8 @@
 #
 # Linux. haskell needs GHC 9.6.7 and cabal 3.16.0.0, which it installs with ghcup, and packages,
 # which it installs with apt-get, where passwordless sudo works (GitHub's runners); elsewhere it
-# says what is missing. A machine that cannot run its native path fails haskell, unless
-# EVALUATOR_ANY_CPU=1.
+# says what is missing. uplc needs the same and more; its build.sh installs or names it. A machine
+# that cannot run its native path fails haskell, unless EVALUATOR_ANY_CPU=1.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -177,10 +179,19 @@ timings() {
   cat "$out/timings.json"
 }
 
+# One WORK for both, so that the second build finds the packages of the first.
+uplc() {
+  local plutus=$outcome/plutus
+  "$plutus/build.sh" "$work/patched" "$work/plutus" || die "evaluator.sh: the build of the patched uplc failed"
+  "$plutus/build.sh" --unpatched "$work/unpatched" "$work/plutus" || die "evaluator.sh: the build of the unpatched uplc failed"
+  df -h "$work" # how near the builds came to the runner's disk
+  "$plutus/test.sh" "$work/patched/uplc" "$work/unpatched/uplc" || die "evaluator.sh: the tests of the patched uplc failed"
+}
+
 case "$#:${1:-}" in
-  1:haskell | 1:judge | 1:timings) ;;
+  1:haskell | 1:judge | 1:timings | 1:uplc) ;;
   *)
-    echo 'usage: scripts/ci/evaluator.sh haskell|judge|timings' >&2
+    echo 'usage: scripts/ci/evaluator.sh haskell|judge|timings|uplc' >&2
     exit 2
     ;;
 esac
@@ -189,6 +200,6 @@ tmp=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
 work=$(mktemp -d "${tmp%/}/evaluator.XXXXXX")
 export CB_PQV_CACHE=$work/judge-cache
 out=$PWD/evaluator-out
-[ "$1" = haskell ] || mkdir -p "$out"
+case "$1" in judge | timings) mkdir -p "$out" ;; esac
 "$1"
 echo "evaluator.sh: $1 passed on $(uname -m)"
