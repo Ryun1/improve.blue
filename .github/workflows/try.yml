@@ -1,0 +1,294 @@
+name: Try
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  score_none:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      moved_1: ${{ steps.cpu.outputs.moved_1 }}
+      moved_2: ${{ steps.cpu.outputs.moved_2 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A timed challenge is not timed on a noisy CPU: score_again does this run on another machine.
+      - id: cpu
+        run: printf 'model name\t:%s\n' "$MODEL" >cpuinfo && NOISY_CPUINFO=$PWD/cpuinfo scripts/ci/noisy-cpu.sh "$SLUG" "$N"
+        env:
+          SLUG: mldsa44-verify
+          N: ${{ matrix.n }}
+          MODEL: ${{ matrix.n == 1 && 'AMD EPYC 7763 64-Core Processor' || 'AMD EPYC 7763 64-Core Processor' }}
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: echo "{\"by\":\"score\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: mldsa44-verify
+          ID: x
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: none-score-${{ matrix.n }}
+          path: score.json
+  # The runs that score left to another machine, on whatever machine this gets.
+  again_none:
+    needs: [score_none]
+    if: ${{ !cancelled() && (needs.score_none.outputs.moved_1 == 'true' || needs.score_none.outputs.moved_2 == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - if: needs.score_none.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.score_none.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: needs.score_none.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: echo "{\"by\":\"again\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: mldsa44-verify
+          ID: x
+      - if: needs.score_none.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: none-score-${{ matrix.n }}
+          path: score.json
+  record_none:
+    needs: [score_none, again_none]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: none-score-*
+          path: runs
+      - run: grep -H . runs/*/score.json
+  score_second:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      moved_1: ${{ steps.cpu.outputs.moved_1 }}
+      moved_2: ${{ steps.cpu.outputs.moved_2 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A timed challenge is not timed on a noisy CPU: score_again does this run on another machine.
+      - id: cpu
+        run: printf 'model name\t:%s\n' "$MODEL" >cpuinfo && NOISY_CPUINFO=$PWD/cpuinfo scripts/ci/noisy-cpu.sh "$SLUG" "$N"
+        env:
+          SLUG: mldsa44-verify
+          N: ${{ matrix.n }}
+          MODEL: ${{ matrix.n == 1 && 'AMD EPYC 7763 64-Core Processor' || 'AMD EPYC 9V45 96-Core Processor' }}
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: echo "{\"by\":\"score\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: mldsa44-verify
+          ID: x
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: second-score-${{ matrix.n }}
+          path: score.json
+  # The runs that score left to another machine, on whatever machine this gets.
+  again_second:
+    needs: [score_second]
+    if: ${{ !cancelled() && (needs.score_second.outputs.moved_1 == 'true' || needs.score_second.outputs.moved_2 == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - if: needs.score_second.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.score_second.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: needs.score_second.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: echo "{\"by\":\"again\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: mldsa44-verify
+          ID: x
+      - if: needs.score_second.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: second-score-${{ matrix.n }}
+          path: score.json
+  record_second:
+    needs: [score_second, again_second]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: second-score-*
+          path: runs
+      - run: grep -H . runs/*/score.json
+  score_both:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      moved_1: ${{ steps.cpu.outputs.moved_1 }}
+      moved_2: ${{ steps.cpu.outputs.moved_2 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A timed challenge is not timed on a noisy CPU: score_again does this run on another machine.
+      - id: cpu
+        run: printf 'model name\t:%s\n' "$MODEL" >cpuinfo && NOISY_CPUINFO=$PWD/cpuinfo scripts/ci/noisy-cpu.sh "$SLUG" "$N"
+        env:
+          SLUG: mldsa44-verify
+          N: ${{ matrix.n }}
+          MODEL: ${{ matrix.n == 1 && 'AMD EPYC 9V45 96-Core Processor' || 'AMD EPYC 9V45 96-Core Processor' }}
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: echo "{\"by\":\"score\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: mldsa44-verify
+          ID: x
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: both-score-${{ matrix.n }}
+          path: score.json
+  # The runs that score left to another machine, on whatever machine this gets.
+  again_both:
+    needs: [score_both]
+    if: ${{ !cancelled() && (needs.score_both.outputs.moved_1 == 'true' || needs.score_both.outputs.moved_2 == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - if: needs.score_both.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.score_both.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: needs.score_both.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: echo "{\"by\":\"again\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: mldsa44-verify
+          ID: x
+      - if: needs.score_both.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: both-score-${{ matrix.n }}
+          path: score.json
+  record_both:
+    needs: [score_both, again_both]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: both-score-*
+          path: runs
+      - run: grep -H . runs/*/score.json
+  score_counted:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      moved_1: ${{ steps.cpu.outputs.moved_1 }}
+      moved_2: ${{ steps.cpu.outputs.moved_2 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A timed challenge is not timed on a noisy CPU: score_again does this run on another machine.
+      - id: cpu
+        run: printf 'model name\t:%s\n' "$MODEL" >cpuinfo && NOISY_CPUINFO=$PWD/cpuinfo scripts/ci/noisy-cpu.sh "$SLUG" "$N"
+        env:
+          SLUG: plutus-ml-dsa-44
+          N: ${{ matrix.n }}
+          MODEL: ${{ matrix.n == 1 && 'AMD EPYC 9V45 96-Core Processor' || 'AMD EPYC 9V45 96-Core Processor' }}
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: echo "{\"by\":\"score\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: plutus-ml-dsa-44
+          ID: x
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: counted-score-${{ matrix.n }}
+          path: score.json
+  # The runs that score left to another machine, on whatever machine this gets.
+  again_counted:
+    needs: [score_counted]
+    if: ${{ !cancelled() && (needs.score_counted.outputs.moved_1 == 'true' || needs.score_counted.outputs.moved_2 == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - if: needs.score_counted.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.score_counted.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: needs.score_counted.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: echo "{\"by\":\"again\"}" >score.json
+        env:
+          STAGE: promotion
+          SLUG: plutus-ml-dsa-44
+          ID: x
+      - if: needs.score_counted.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: counted-score-${{ matrix.n }}
+          path: score.json
+  record_counted:
+    needs: [score_counted, again_counted]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: counted-score-*
+          path: runs
+      - run: grep -H . runs/*/score.json
