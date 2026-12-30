@@ -11,13 +11,14 @@
 // attribute.
 import { chain, meanRatio, recordAt } from "./chain.ts";
 import { ada, adaCost, isCommit } from "./data.ts";
-import { concat, EMPTY, el, Href, svgAvatar, text, untrustedPlain, type Html } from "./html.ts";
+import { aAttrs, concat, EMPTY, el, Href, svgAvatar, text, untrustedPlain, type Html } from "./html.ts";
 import { arr, asU64, finite, get, strOf, type Json } from "./json.ts";
 import { barFor, epoch, minus, outcome, ratioNeeded, recordIsBaseline, targetText, utc, valueText, ymd } from "./num.ts";
 import { rustExp, rustFixed } from "./rustfmt.ts";
 import { rustTrim, splitWhitespace } from "./text.ts";
 
-/** The chart's two sizes: CSS shows one of them. `wide` is 720×260, `narrow` 360×240. */
+/** The chart's two sizes: CSS shows one of them. `wide` is 720×260, `narrow` 360×240, each 38 less
+ * without failed checks. */
 export type ChartSize = "wide" | "narrow";
 
 /** One point: seconds since 1970, value, its `<title>`, and whether the value is only a PR claim
@@ -405,7 +406,28 @@ export function summary(c: Json): string | null {
 
 const pad = (n: number, w: number): string => String(n).padStart(w, "0");
 
-/** The record chart, an image labelled with `summary`: an area under a step line through the
+/** For each point in order, the height of its face's centre: the first of `lifts` (below its dot;
+ * negative above) that is inside `lo..hi` and at least `gap` from every face already placed, else
+ * the one inside that is farthest from them. Adds each to `placed`. */
+export function layFaces(
+  pts: readonly { x: number; y: number }[], lifts: readonly number[], gap: number, lo: number, hi: number, placed: { x: number; y: number }[],
+): number[] {
+  return pts.map(({ x, y }) => {
+    let best = clamp(y + (lifts[0] ?? 0), lo, hi);
+    let far = -1;
+    for (const d of lifts) {
+      const at = y + d;
+      if (at < lo || at > hi) continue;
+      const near = Math.min(...placed.map((q) => Math.hypot(q.x - x, q.y - at)));
+      if (near > far) [best, far] = [at, near];
+      if (near >= gap) break;
+    }
+    placed.push({ x, y: best });
+    return best;
+  });
+}
+
+/** The record chart, a group labelled with `summary`: an area under a step line through the
  * baseline and each record (a dot per record), hollow dots for other scored attempts, ticks for
  * failures, and the bar to beat as a dashed line while open. With a `[cost]` in lovelace a
  * right-hand axis gives each tick's cost per check in ada (the baseline's cost divided by the
@@ -419,7 +441,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   // The baseline's cost per check, when the chart has an ada axis.
   const ac = adaCost(c);
   const was = ac === null ? null : ac[1];
-  const [w, h, l, r, top] =
+  const [w, full, l, r, top] =
     size === "wide"
       ? was === null
         ? [720, 260, 64, 24, 16]
@@ -427,7 +449,8 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
       : was === null
         ? [360, 240, 48, 12, 14]
         : [360, 240, 48, 58, 14];
-  const bottom = h - 62; // the plot's floor; dates, then the failure band, below it
+  const bottom = full - 62; // the plot's floor; dates, then the failure band if any, below it
+  const h = s.fails.length > 0 ? full : bottom + 24;
   const maxi = isMax(c);
   const speedup = vt(c, 1).endsWith("×");
   const closed = get(c, "state") === "closed";
@@ -485,39 +508,36 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     return [...xs.map((xx): [number, number] => [xx, prefer]), ...xs.map((xx): [number, number] => [xx, other]), ...heights(l + 6, prefer)];
   };
 
-  // Who: each person's GitHub avatar, in a ring, under each record (clear of the step down into
-  // it) and on each other scored attempt's dot. A login that fails `Href.user`'s rule gets none.
-  // The `<title>` is the point's own.
+  // Who: each person's GitHub avatar, in a ring, linked to their profile: under each record (clear
+  // of the step down into it) and on each other scored attempt's dot, or further off, joined to
+  // the dot by a stem, where faces would pile up. A login that fails `Href.user`'s rule gets none.
+  // The `<title>` is the point's own, and where the link goes.
+  const stems: Html[] = [];
   const faces: Html[] = [];
-  const face = (p: Pt, sz: number, lift: number, ring: string): Html | null => {
-    const src = Href.avatar(p.by, 64);
-    if (src === null) return null;
-    // Under the point, unless that would reach below the plot onto the dates: then above it. A
-    // face on its dot (lift 0) stays there.
-    const yv = y(p.v);
+  const placed: { x: number; y: number }[] = [];
+  const lay = (pts: readonly Pt[], sz: number, lifts: readonly number[], gap: number, ring: string): Html[] => {
     const rr = sz / 2 + 2;
-    const py0 = yv + lift + rr <= bottom ? yv + lift : yv - lift;
-    const px = x(p.t);
-    const py = clamp(py0, rr, h - rr);
-    drawn.push([px - rr, py - rr, px + rr, py + rr]);
-    return el(
-      "g",
-      [],
-      concat([
-        el("circle", [["class", ring], ["cx", cx(px)], ["cy", cy(py)], ["r", rustFixed(sz / 2 + 1.5, 1)]], EMPTY),
-        svgAvatar(src, "av-img", px - sz / 2, py - sz / 2, sz),
-        el("title", [], untrustedPlain(p.title)),
-      ]),
-    );
+    const who = pts.filter((p) => Href.avatar(p.by, 64) !== null);
+    const at = who.map((p) => ({ x: x(p.t), y: y(p.v) }));
+    return layFaces(at, lifts, gap, rr, bottom - rr, placed).map((py, i) => {
+      const p = who[i]!;
+      const { x: px, y: dot } = at[i]!;
+      drawn.push([px - rr, py - rr, px + rr, py + rr]);
+      if (Math.abs(py - dot) > rr + 12) stems.push(line("stem", px, px, dot, py, EMPTY));
+      return aAttrs(
+        Href.user(p.by),
+        [["class", "face"]],
+        concat([
+          el("circle", [["class", ring], ["cx", cx(px)], ["cy", cy(py)], ["r", rustFixed(sz / 2 + 1.5, 1)]], EMPTY),
+          svgAvatar(Href.avatar(p.by, 64)!, "av-img", px - sz / 2, py - sz / 2, sz),
+          el("title", [], concat([untrustedPlain(p.title), text(" · "), untrustedPlain(p.by), text(" on GitHub")])),
+        ]),
+      );
+    });
   };
-  for (const p of s.tries) {
-    const f = face(p, 14, 0, "av-ring av-try");
-    if (f !== null) faces.push(f);
-  }
-  for (const p of s.records.slice(1)) {
-    const f = face(p, 22, 20, "av-ring");
-    if (f !== null) faces.push(f);
-  }
+  // The records first, so that they get the best places; the others are drawn under them.
+  const recFaces = lay(s.records.slice(1), 22, [20, 44, 68, -20, -44], 21, "av-ring");
+  faces.push(...lay(s.tries, 14, [0, -16, 16, -32, 32], 15, "av-ring av-try"), ...recFaces);
   for (const q of [...s.tries, ...s.records]) drawn.push([x(q.t) - 4, y(q.v) - 4, x(q.t) + 4, y(q.v) + 4]);
   for (const v of [...gs.map((g) => g[1]), ...(s.toBeat !== null && !closed ? [s.toBeat] : [])]) drawn.push([l, y(v) - 1, w - r, y(v) + 1]);
 
@@ -641,6 +661,8 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   if (gl.length > 0) body.push(el("g", [["class", "goal-line"]], concat(gl)));
   body.push(...lineLabels);
 
+  if (stems.length > 0) body.push(el("g", [], concat(stems)));
+
   // points
   const pts: Html[] = [];
   const dot = (cls: string, p: Pt, rr: string): Html =>
@@ -671,7 +693,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     [
       ["class", size === "wide" ? "chart chart-wide" : "chart chart-narrow"],
       ["viewBox", `0 0 ${rustFixed(w, 0)} ${rustFixed(h, 0)}`],
-      ["role", "img"],
+      ["role", "group"],
       ["aria-label", label],
     ],
     concat(body),

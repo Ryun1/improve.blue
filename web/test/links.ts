@@ -458,7 +458,8 @@ export function structureProblems(html: string): string[] {
         if (attr("scope") === undefined) p.push(`<th> without scope: ${q(rustTrim(textOf(i, "th")))}`);
         break;
       case "svg": {
-        const named = attr("role") === "img" && rustTrim(attr("aria-label") ?? "") !== "";
+        // A chart whose faces are links is a group: an image's contents are hidden from readers.
+        const named = (attr("role") === "img" || attr("role") === "group") && rustTrim(attr("aria-label") ?? "") !== "";
         if (!named && attr("aria-hidden") !== "true") p.push(`<svg class=${q(classes)}> neither named nor hidden`);
         break;
       }

@@ -285,6 +285,10 @@ img.av { width: 24px; height: 24px; border-radius: 50%; vertical-align: -6px; ma
 .chart .av-img { clip-path: circle(50%); }
 .chart .av-ring { fill: var(--card); stroke: var(--good); stroke-width: 2; }
 .chart .av-try { stroke: var(--dim); stroke-width: 1.5; }
+.chart .stem { stroke: var(--good); stroke-width: 1; stroke-opacity: .6; }
+.chart .face { cursor: pointer; }
+.chart .face:hover .av-ring, .chart .face:focus-visible .av-ring { stroke: var(--accent); stroke-width: 4; }
+.chart .face:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
 /* About: the links, then the diagram */
 .about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3) 44px; align-items: start; }
 .about h3 { margin-top: 0; }

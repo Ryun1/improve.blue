@@ -5,7 +5,7 @@
 // (`json!(f64::NAN)` is `null` in serde_json, so the NaN baseline case uses null.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHAIN_NOTE, CLAIM_NOTE, recordChart, Scale, summary, takeClamped, TimeScale } from "../src/chart.ts";
+import { CHAIN_NOTE, CLAIM_NOTE, layFaces, recordChart, Scale, summary, takeClamped, TimeScale } from "../src/chart.ts";
 import type { ChartSize } from "../src/chart.ts";
 import { droppedAttrs, htmlStr } from "../src/html.ts";
 import type { Json } from "../src/json.ts";
@@ -93,7 +93,7 @@ function check(c: Json): string[] {
 const count = (s: string, pat: string): number => s.split(pat).length - 1;
 const sum = (c: Json): string => summary(c)!;
 
-test("chart has no style attribute and a role=img label", () => {
+test("chart has no style attribute and is a named group", () => {
   const c = ch("maximise", 1.0, 2.02, [
     baseEntry(1.0),
     att("2026-12-02T12:00:00Z", "promotion", "promoted", 1.5, "a"),
@@ -105,7 +105,7 @@ test("chart has no style attribute and a role=img label", () => {
       assert.ok(!w.includes(a), `${a} in ${w}`);
     }
     assert.ok(w.startsWith('<svg class="chart '), w);
-    assert.ok(w.includes(' role="img" aria-label="Baseline 1.0000'), w);
+    assert.ok(w.includes(' role="group" aria-label="Baseline 1.0000'), w);
     assert.equal(count(w, 'class="area"'), 1, w);
     assert.equal(count(w, 'class="rec-line"'), 1, w);
     assert.equal(count(w, 'class="pt pt-rec"'), 2, w);
@@ -186,7 +186,7 @@ test("records, steps, tries and failures", () => {
   assert.ok(sum(c).includes(CLAIM_NOTE));
   assert.ok(w.includes("Failed checks, bad, 2026-12-01 10:00 UTC"), w);
   assert.ok(w.includes("failed checks") && w.includes("bar ≥ 1.2625"));
-  assert.ok(w.includes('role="img"') && w.includes('aria-label="Baseline 1.0000'));
+  assert.ok(w.includes('role="group"') && w.includes('aria-label="Baseline 1.0000'));
   assert.ok(!w.includes("9.0000"), "infra failures are not drawn");
   // the step: one H…V pair per record, then a run to the end
   const d = w.slice(w.indexOf('class="rec-line" d="') + 21);
@@ -231,8 +231,7 @@ test("a hollow dot only for an id that was never promoted", () => {
 test("faces and labels stay off the edges", () => {
   const c = ch("minimise", 100.0, 9.0, [baseEntry(100.0), att("2026-12-02T00:00:00Z", "promotion", "promoted", 10.0, "a")]);
   for (const svg of check(c)) {
-    const h = svg.includes("chart-wide") ? 260 : 240;
-    const bottom = h - 62;
+    const bottom = svg.includes("chart-wide") ? 198 : 178;
     const rest = svg.slice(svg.indexOf('class="av-ring"'));
     assert.ok(svg.includes('class="av-ring"'), "a face");
     const num = (k: string): number => {
@@ -493,4 +492,40 @@ test("a chained chart says what its line is", () => {
     assert.ok(w.includes("Final record 1.545× cumulative<"), w);
     assert.equal(count(w, 'class="bar-line"'), 0, w);
   }
+});
+
+test("layFaces keeps crowded faces apart, and a lone one close to its dot", () => {
+  const lifts = [20, 44, 68, -20, -44];
+  assert.deepEqual(layFaces([{ x: 100, y: 50 }], lifts, 21, 13, 185, []), [70]);
+  const pts = Array.from({ length: 8 }, (_, i) => ({ x: 100 + 13 * i, y: 50 + 3 * i }));
+  const placed: { x: number; y: number }[] = [];
+  const ys = layFaces(pts, lifts, 21, 13, 185, placed);
+  assert.equal(placed.length, 8);
+  pts.forEach((p, i) =>
+    pts.slice(0, i).forEach((q, j) => assert.ok(Math.hypot(p.x - q.x, ys[i]! - ys[j]!) >= 21, `${j} and ${i}: ${ys}`)),
+  );
+  // No room below: above. No room anywhere: still inside.
+  assert.deepEqual(layFaces([{ x: 100, y: 180 }], lifts, 21, 13, 185, []), [160]);
+  assert.deepEqual(layFaces([{ x: 100, y: 50 }], [20], 21, 13, 40, []), [40]);
+});
+
+test("every face links to its GitHub profile", () => {
+  const logins = ["ann", "bob", "cat", "dan", "eve", "fay", "gus", "hal"];
+  const rows = logins.map((by, i): O => ({ ...att(`2026-12-02T0${i}:00:00Z`, "promotion", "promoted", 2 + i, `s${i}`), by }));
+  const bad: O = { ...att("2026-12-02T09:00:00Z", "promotion", "valid_not_promoted", 9, "z"), by: "bad login!" };
+  for (const w of check(ch("maximise", 1.0, 10, [baseEntry(1.0), ...rows, bad]))) {
+    for (const l of logins) {
+      assert.equal(count(w, `<a href="https://github.com/${l}" class="face"`), 1, l);
+      assert.ok(w.includes(` · ${l} on GitHub</`), w);
+    }
+    assert.equal(count(w, "<a "), 8);
+    assert.equal(count(w, "<image "), 8, "no picture for a login that is not one");
+  }
+});
+
+test("no strip for failed checks when there are none", () => {
+  const ok = [baseEntry(1.0), att("2026-12-02T00:00:00Z", "promotion", "promoted", 2, "a")];
+  assert.deepEqual(check(ch("maximise", 1.0, 2.1, ok)).map((w) => attr(w, "viewBox")[0]), ["0 0 720 222", "0 0 360 202"]);
+  const failed = [...ok, att("2026-12-03T00:00:00Z", "pr", "rejected", null, "b")];
+  assert.deepEqual(check(ch("maximise", 1.0, 2.1, failed)).map((w) => attr(w, "viewBox")[0]), ["0 0 720 260", "0 0 360 240"]);
 });
