@@ -16,19 +16,19 @@
     {
       "label": "Vault spend, steps",
       "onchain": 8264731545,
-      "builtin": 102926772,
+      "builtin": 112978772,
       "unit": "steps"
     },
     {
       "label": "Vault spend, execution fee",
       "onchain": 1415264,
-      "builtin": 8547,
+      "builtin": 9272,
       "unit": "lovelace"
     },
     {
       "label": "Vault spend, whole fee",
       "onchain": 1862692,
-      "builtin": 291305,
+      "builtin": 292030,
       "unit": "lovelace"
     },
     {
@@ -40,13 +40,13 @@
     {
       "label": "Account spend, steps",
       "onchain": 8379803823,
-      "builtin": 238327186,
+      "builtin": 248379186,
       "unit": "steps"
     },
     {
       "label": "Account spend, whole fee",
       "onchain": 1942342,
-      "builtin": 374581,
+      "builtin": 375306,
       "unit": "lovelace"
     }
   ],
@@ -57,8 +57,8 @@
   "run": "https://github.com/Ryun1/improve.blue/actions/runs/52828687347",
   "commit": "cef9e15eb54d7ff09e0a4828ce802516861c35a0",
   "price": {
-    "cpu_constant": 79000000,
-    "cpu_per_word": 15000,
+    "cpu_constant": 89000000,
+    "cpu_per_word": 28000,
     "memory": 10
   },
   "timings": [
@@ -257,6 +257,55 @@
         "32": 13.98
       },
       "ed25519": 39.712
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52850707327",
+      "commit": "f5a4eb7895108cbec041ad9672ebf0e6078956b3",
+      "at": "2026-12-30T22:13:09Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "source": "make bench",
+      "portable": {
+        "32": 60.537,
+        "1024": 63.01,
+        "16384": 101.051
+      },
+      "native": {
+        "32": 12.782,
+        "1024": 14.555,
+        "16384": 39.111
+      },
+      "ed25519": 39.851
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52850707327",
+      "commit": "f5a4eb7895108cbec041ad9672ebf0e6078956b3",
+      "at": "2026-12-30T22:13:09Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "source": "judge, our copy",
+      "portable": {
+        "32": 84.744
+      },
+      "native": {
+        "32": 16.146
+      },
+      "ed25519": 56.951
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52850707327",
+      "commit": "f5a4eb7895108cbec041ad9672ebf0e6078956b3",
+      "at": "2026-12-30T22:13:09Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "source": "judge, the record",
+      "portable": {
+        "32": 84.561
+      },
+      "native": {
+        "32": 16.18
+      },
+      "ed25519": 56.815
     }
   ],
   "contexts": "749743b38f5953f37496be213c14885e0b1e2e82a92023c16c5ce46adc44eeaa",
@@ -331,7 +380,7 @@
         "outcome": "refused",
         "why": "error",
         "mem": 1708,
-        "cpu": 100078772
+        "cpu": 110130772
       }
     },
     {
@@ -348,7 +397,7 @@
         "outcome": "refused",
         "why": "error",
         "mem": 1708,
-        "cpu": 100078772
+        "cpu": 110130772
       }
     },
     {
@@ -365,7 +414,7 @@
         "outcome": "refused",
         "why": "error",
         "mem": 1708,
-        "cpu": 100078772
+        "cpu": 110130772
       }
     },
     {
@@ -382,7 +431,7 @@
         "outcome": "refused",
         "why": "error",
         "mem": 1708,
-        "cpu": 100078772
+        "cpu": 110130772
       }
     },
     {
@@ -399,7 +448,7 @@
         "outcome": "unit",
         "why": "",
         "mem": 19508,
-        "cpu": 102926772
+        "cpu": 112978772
       }
     },
     {
@@ -416,7 +465,7 @@
         "outcome": "unit",
         "why": "",
         "mem": 19508,
-        "cpu": 102926772
+        "cpu": 112978772
       }
     },
     {
@@ -484,7 +533,7 @@
         "outcome": "refused",
         "why": "error",
         "mem": 2319,
-        "cpu": 205450762
+        "cpu": 215502762
       }
     },
     {
@@ -552,7 +601,7 @@
         "outcome": "unit",
         "why": "",
         "mem": 19419,
-        "cpu": 208186762
+        "cpu": 218238762
       }
     },
     {
@@ -620,7 +669,7 @@
         "outcome": "refused",
         "why": "error",
         "mem": 2319,
-        "cpu": 205450762
+        "cpu": 215502762
       }
     },
     {
@@ -739,7 +788,7 @@
         "outcome": "unit",
         "why": "",
         "mem": 19419,
-        "cpu": 208186762
+        "cpu": 218238762
       }
     },
     {
@@ -773,7 +822,7 @@
         "outcome": "unit",
         "why": "",
         "mem": 19101,
-        "cpu": 173960982
+        "cpu": 184012982
       }
     },
     {
@@ -807,7 +856,7 @@
         "outcome": "unit",
         "why": "",
         "mem": 19101,
-        "cpu": 173960982
+        "cpu": 184012982
       }
     }
   ]

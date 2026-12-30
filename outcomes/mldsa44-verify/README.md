@@ -14,16 +14,16 @@ same saved transactions both ways.
 | --- | ---: | ---: | ---: |
 | Vault script | 11,142 bytes | 165 bytes | 68 |
 | Vault spend, memory | 14,200,626 | 19,508 | 730 |
-| Vault spend, steps | 8,264,731,545 | 102,926,772 | 80 |
-| Vault spend, execution fee | 1.415264 ₳ | 0.008547 ₳ | 170 |
-| Vault spend, whole fee | 1.862692 ₳ | 0.291305 ₳ | 6.4 |
+| Vault spend, steps | 8,264,731,545 | 112,978,772 | 73 |
+| Vault spend, execution fee | 1.415264 ₳ | 0.009272 ₳ | 150 |
+| Vault spend, whole fee | 1.862692 ₳ | 0.292030 ₳ | 6.4 |
 | Account spend, memory | 14,216,399 | 72,726 | 200 |
-| Account spend, steps | 8,379,803,823 | 238,327,186 | 35 |
-| Account spend, whole fee | 1.942342 ₳ | 0.374581 ₳ | 5.2 |
+| Account spend, steps | 8,379,803,823 | 248,379,186 | 34 |
+| Account spend, whole fee | 1.942342 ₳ | 0.375306 ₳ | 5.2 |
 
-**The builtin's price is a projection, and no Cardano network has the builtin.** The price is 79,000,000 steps for a call, 15,000 for each 8 bytes of the message and 10 memory units. It comes from CPU time: how much longer the C library's portable code takes than libsodium's Ed25519 on GitHub's runners, times Plutus's price for Ed25519. [`results/`](results/README.md) has every timing. A real price would be measured by Plutus's own benchmarks, and may differ.
+**The builtin's price is a projection, and no Cardano network has the builtin.** The price is 89,000,000 steps for a call, 28,000 for each 8 bytes of the message and 10 memory units. It comes from CPU time: how much longer the C library's portable code takes than libsodium's Ed25519 on GitHub's runners, times Plutus's price for Ed25519. [`results/`](results/README.md) has every timing. A real price would be measured by Plutus's own benchmarks, and may differ.
 
-Of what one transaction may use, the vault spend takes 86.06% of the memory and 82.65% of the steps on chain, for a 32-byte message, and 0.12% of the memory and 1.03% of the steps with the builtin. The account spend checks one signature for three inputs.
+Of what one transaction may use, the vault spend takes 86.06% of the memory and 82.65% of the steps on chain, for a 32-byte message, and 0.12% of the memory and 1.13% of the steps with the builtin. The account spend checks one signature for three inputs.
 
 Both versions gave the same answer on all 14 saved cases: 5 accepted and 9 refused, each refusal for the same reason.
 <!-- results:end -->
@@ -157,9 +157,9 @@ node src/report.ts --check
 ```
 
 `compare.ts` exits 0 only if everything above holds and
-[`results/bench.json`](results/bench.json) comes out the same. CI runs it when
-this directory changes, and checks the tables against the evidence on every
-pull request. After a change of the price: `node src/price.ts --write`, build
+[`results/bench.json`](results/bench.json) comes out the same. CI
+builds `uplc` and runs it when this directory, the demo or their library
+changes, and checks the tables against the evidence on every pull request. After a change of the price: `node src/price.ts --write`, build
 `uplc` again, then `node src/compare.ts --write BIN/uplc` and
 `node src/report.ts`.
 

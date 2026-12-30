@@ -7,7 +7,7 @@ This page says how the price was made and from what.
 
 | File | What it is |
 | --- | --- |
-| [`timings/`](timings/) | One file for each run of the `Evaluator` workflow on GitHub's runners: what `make bench` printed, and what the challenge's judge measured on our copy of the record (`ours`) and on the record as it was entered (`unpatched`). Each file names its run and commit |
+| [`timings/`](timings/) | One file for each run on GitHub's runners: what `make bench` printed and, for the `Evaluator` workflow, what the challenge's judge measured on our copy of the record (`ours`) and on the record as it was entered (`unpatched`). Each file names its run and commit |
 | [`bench.json`](bench.json) | What [`src/compare.ts`](../src/compare.ts) got from the patched `uplc` for every saved case, both ways, and the tables made of it |
 | [`contexts.json`](../../plutus-ml-dsa-44/results/contexts.json) of the demo | The cases: the script contexts of its run on preprod on 30 December 2026 |
 
@@ -33,10 +33,10 @@ The part below is generated: `node src/report.ts` writes it.
 
 - **For a call, 89,000,000 steps.** The highest ratio of portable code to Ed25519, for a 32-byte message, is 1.6500: 57.906 µs for the portable code and 35.095 µs for Ed25519. Times 53,384,111 that is 88.1 million, rounded up to a million. It was measured in run [52828687347](https://github.com/Ryun1/improve.blue/actions/runs/52828687347) on an AMD EPYC 9V45 96-Core Processor, by the challenge's judge on the record as it was entered. That reading is a noisy one. In the same run, on the same CPU, the judge also timed our copy, whose portable code is nearly the same: 56.728 µs for the portable code and 38.097 µs for Ed25519, which gives 79.5 million. The challenge's own 6 scoring runs on this CPU model gave 85.0 to 86.1 million.
 - Without that one reading the highest is 1.6196, or 86.5 million, and the price would be 87,000,000. We chose to take the highest reading before these timings were taken, and kept to it.
-- **For each 8 bytes of the message, 28,000 steps.** `make bench` gives 23,146, 27,541, 26,617, 26,529 between 32 and 16,384 bytes. The highest is rounded up to a thousand.
+- **For each 8 bytes of the message, 28,000 steps.** `make bench` gives 23,146, 27,541, 26,617, 26,529, 26,552 between 32 and 16,384 bytes. The highest is rounded up to a thousand.
 - **Memory, 10 units**, as Plutus has it for its own signature builtins.
 
-The spread, in millions of steps for a call: `make bench` 78.6 to 81.1; the challenge's judge in the same runs 79.5 to 88.1; the 76 scoring runs of the challenge up to 30 December 2026 78.4 to 86.2. Those 76 are shown to compare with, and set nothing.
+The spread, in millions of steps for a call: `make bench` 78.6 to 81.1; the challenge's judge in the same runs 79.4 to 88.1; the 76 scoring runs of the challenge up to 30 December 2026 78.4 to 86.2. Those 76 are shown to compare with, and set nothing.
 
 **If every node had the x86_64 path**, the same rule's readings for the assembly are 12.0 to 18.8 million steps for a call. That price is not used: a price has to cover the slowest node, and a node without AVX2 and ADX runs the portable code.
 
@@ -58,6 +58,9 @@ Microseconds of CPU time for one verification of a 32-byte message. "Native" is 
 | [52843168380](https://github.com/Ryun1/improve.blue/actions/runs/52843168380) | `9c32728` | Intel(R) Xeon(R) 6975P-C | `make bench` | 60.409 | 12.695 | 39.748 | 1.5198 | 81.1 million | 17.1 million |
 | [52843168380](https://github.com/Ryun1/improve.blue/actions/runs/52843168380) | `9c32728` | Intel(R) Xeon(R) 6975P-C | judge, our copy | 63.845 | 14.024 | 39.824 | 1.6032 | 85.6 million | 18.8 million |
 | [52843168380](https://github.com/Ryun1/improve.blue/actions/runs/52843168380) | `9c32728` | Intel(R) Xeon(R) 6975P-C | judge, the record | 63.924 | 13.980 | 39.712 | 1.6097 | 85.9 million | 18.8 million |
+| [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | `f5a4eb7` | Intel(R) Xeon(R) 6975P-C | `make bench` | 60.537 | 12.782 | 39.851 | 1.5191 | 81.1 million | 17.1 million |
+| [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | `f5a4eb7` | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | judge, our copy | 84.744 | 16.146 | 56.951 | 1.4880 | 79.4 million | 15.1 million |
+| [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | `f5a4eb7` | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | judge, the record | 84.561 | 16.180 | 56.815 | 1.4884 | 79.5 million | 15.2 million |
 
 `make bench` on longer messages, in microseconds:
 
@@ -71,6 +74,8 @@ Microseconds of CPU time for one verification of a 32-byte message. "Native" is 
 | [52833547765](https://github.com/Ryun1/improve.blue/actions/runs/52833547765) | Intel(R) Xeon(R) 6975P-C | native | 12.825 | 14.615 | 39.249 |
 | [52843168380](https://github.com/Ryun1/improve.blue/actions/runs/52843168380) | Intel(R) Xeon(R) 6975P-C | portable | 60.409 | 63.030 | 100.784 |
 | [52843168380](https://github.com/Ryun1/improve.blue/actions/runs/52843168380) | Intel(R) Xeon(R) 6975P-C | native | 12.695 | 14.506 | 39.091 |
+| [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | Intel(R) Xeon(R) 6975P-C | portable | 60.537 | 63.010 | 101.051 |
+| [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | Intel(R) Xeon(R) 6975P-C | native | 12.782 | 14.555 | 39.111 |
 
 ### Every case (5 accepted, 9 refused)
 
@@ -79,17 +84,17 @@ One row for each transaction of the demo that runs one of its contracts, with th
 | Transaction | The verifier ran | On chain | With the builtin | The script's reason | Steps on chain | Steps with the builtin |
 | --- | --- | --- | --- | --- | ---: | ---: |
 | `publish:register` | no | accepted | accepted |  | 204,080,350 | 857,864 |
-| `refusal/vault/flipped-bit` | yes | refused | refused | vault: `error` | 8,271,203,067 | 100,078,772 |
-| `refusal/vault/other-key` | yes | refused | refused | vault: `error` | 8,258,431,871 | 100,078,772 |
-| `refusal/vault/output-changed` | yes | refused | refused | vault: `error` | 8,265,782,954 | 100,078,772 |
-| `refusal/vault/other-output-signature` | yes | refused | refused | vault: `error` | 8,280,993,535 | 100,078,772 |
-| `vault:spend-1` | yes | accepted | accepted |  | 8,264,731,545 | 102,926,772 |
-| `vault:spend-2` | yes | accepted | accepted |  | 8,258,139,745 | 102,926,772 |
-| `refusal/account-verify/flipped-bit` | yes | refused | refused | account-verify: `error` | 8,379,071,911 | 235,591,186 |
-| `refusal/account-spend/other-key` | yes | refused | refused | account-spend: `error` | 8,382,070,072 | 229,975,186 |
-| `refusal/account-verify/output-changed` | yes | refused | refused | account-verify: `error` | 8,391,017,920 | 235,591,186 |
+| `refusal/vault/flipped-bit` | yes | refused | refused | vault: `error` | 8,271,203,067 | 110,130,772 |
+| `refusal/vault/other-key` | yes | refused | refused | vault: `error` | 8,258,431,871 | 110,130,772 |
+| `refusal/vault/output-changed` | yes | refused | refused | vault: `error` | 8,265,782,954 | 110,130,772 |
+| `refusal/vault/other-output-signature` | yes | refused | refused | vault: `error` | 8,280,993,535 | 110,130,772 |
+| `vault:spend-1` | yes | accepted | accepted |  | 8,264,731,545 | 112,978,772 |
+| `vault:spend-2` | yes | accepted | accepted |  | 8,258,139,745 | 112,978,772 |
+| `refusal/account-verify/flipped-bit` | yes | refused | refused | account-verify: `error` | 8,379,071,911 | 245,643,186 |
+| `refusal/account-spend/other-key` | yes | refused | refused | account-spend: `error` | 8,382,070,072 | 240,027,186 |
+| `refusal/account-verify/output-changed` | yes | refused | refused | account-verify: `error` | 8,391,017,920 | 245,643,186 |
 | `refusal/account-spend/no-withdrawal` | no | refused | refused | account-spend: no branch for an empty list | 12,844,131 | 12,844,131 |
-| `account:spend` | yes | accepted | accepted |  | 8,379,803,823 | 238,327,186 |
-| `refusal/pq-mint/other-key-hash` | yes | refused | refused | pq-mint: `error` | 8,339,459,309 | 178,400,720 |
-| `mint:token` | yes | accepted | accepted |  | 8,324,167,412 | 180,192,720 |
+| `account:spend` | yes | accepted | accepted |  | 8,379,803,823 | 248,379,186 |
+| `refusal/pq-mint/other-key-hash` | yes | refused | refused | pq-mint: `error` | 8,339,459,309 | 188,452,720 |
+| `mint:token` | yes | accepted | accepted |  | 8,324,167,412 | 190,244,720 |
 <!-- results:end -->
