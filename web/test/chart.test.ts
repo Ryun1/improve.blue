@@ -5,7 +5,7 @@
 // (`json!(f64::NAN)` is `null` in serde_json, so the NaN baseline case uses null.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLAIM_NOTE, recordChart, Scale, summary, takeClamped, TimeScale } from "../src/chart.ts";
+import { CHAIN_NOTE, CLAIM_NOTE, recordChart, Scale, summary, takeClamped, TimeScale } from "../src/chart.ts";
 import type { ChartSize } from "../src/chart.ts";
 import { droppedAttrs, htmlStr } from "../src/html.ts";
 import type { Json } from "../src/json.ts";
@@ -420,4 +420,77 @@ test("hostile ids stay in titles", () => {
   ]);
   const s = check(c);
   assert.ok(!s[0]!.includes("<script") && s[0]!.includes("&lt;script&gt;"));
+});
+
+// A CPU-timed challenge ("speedup"): the line is the chain of head-to-head gains (chain.ts).
+const paired = (at: string, stage: string, status: string, value: Json, id: string, ratios: number[]): O => ({
+  ...att(at, stage, status, value, id), runs: ratios.map((r) => ({ paired_ratio: r })),
+});
+const speedup = (attempts: O[], over: O = {}): O => ({ ...ch("maximise", 1.0, 1.414, [baseEntry(1.0), ...attempts]), metric: "speedup", ...over });
+const RECS = [
+  paired("2026-12-02T00:00:00Z", "promotion", "promoted", 1.6, "a", [1.5, 1.5]),
+  paired("2026-12-03T00:00:00Z", "promotion", "promoted", 1.4, "b", [1.02, 1.04]), // logged lower than a
+];
+/** The y of each step of the record line, in order. */
+function steps(svg: string): number[] {
+  const d = svg.slice(svg.indexOf('class="rec-line" d="') + 20);
+  return [...d.slice(0, d.indexOf('"')).matchAll(/V([0-9.]+)/g)].map((m) => Number(m[1]));
+}
+
+test("a CPU-timed challenge's line only steps towards better", () => {
+  const c = speedup([
+    ...RECS,
+    paired("2026-12-03T12:00:00Z", "promotion", "valid_not_promoted", 1.7, "c", [1.004, 1.006]),
+    paired("2026-12-04T00:00:00Z", "pr", "valid_claim_better", 1.9, "d", [1.02]),
+  ]);
+  for (const w of check(c)) {
+    const ys = steps(w);
+    assert.equal(ys.length, 2);
+    assert.ok(ys[1]! > ys[0]!, `a step back up: ${ys}`);
+    assert.ok(w.includes("Record 1.545× cumulative<"), w);
+    assert.ok(w.includes("bar at least 1.0100× the record<"), w);
+    assert.ok(w.includes("Record: 1.500× cumulative, 1.5000× the baseline, measured 1.600×, a, 2026-12-02 00:00 UTC"), w);
+    assert.ok(w.includes("Record: 1.545× cumulative, 1.0300× the record before it, measured 1.400×, b, 2026-12-03 00:00 UTC"), w);
+    assert.ok(w.includes("Valid, not a record: 1.0050× the record, measured 1.700×, c, 2026-12-03 12:00 UTC"), w);
+    assert.ok(w.includes("Claims a record: 1.0200× the record, measured 1.900× (claim, not measured on main), d, 2026-12-04 00:00 UTC"), w);
+    // c is 0.5% past the record and the bar 1% past it: its dot lies between the two lines.
+    const at = w.lastIndexOf('<circle class="pt pt-try', w.indexOf("Valid, not a record: 1.0050×"));
+    const cy = Number(/cy="([0-9.]+)"/.exec(w.slice(at))![1]);
+    const barY = Number(/<g class="bar-line"><line[^>]* y1="([0-9.]+)"/.exec(w)![1]);
+    assert.ok(cy >= ys[1]! && cy <= barY, `${ys[1]} ${cy} ${barY}`);
+  }
+});
+
+test("measured values stay on another metric, and when a record has no ratios", () => {
+  const bare = att("2026-12-03T00:00:00Z", "promotion", "promoted", 1.4, "b");
+  for (const c of [speedup(RECS, { metric: "fee_ratio" }), speedup([RECS[0]!, bare])]) {
+    for (const w of check(c)) {
+      assert.ok(!w.includes("cumulative") && !w.includes(CHAIN_NOTE), w);
+      assert.ok(/>Record 1\.40+×?</.test(w) && w.includes(">bar ≥ 1.414"), w);
+    }
+  }
+});
+
+test("a chained chart draws no dot for an attempt without ratios", () => {
+  const c = speedup([
+    RECS[0]!,
+    paired("2026-12-03T00:00:00Z", "pr", "valid_claim_better", 1.9, "e", [1.02]),
+    att("2026-12-03T01:00:00Z", "promotion", "valid_not_promoted", 1.7, "e"), // e's newest: no runs
+  ]);
+  for (const w of check(c)) assert.equal(count(w, "pt pt-try"), 0, w);
+});
+
+test("a chained chart says what its line is", () => {
+  const c = speedup(RECS, { record: { value: 1.4, status: "promoted" } });
+  assert.equal(
+    sum(c),
+    "Baseline 1.000×; record 1.545× cumulative (measured 1.400×); to set a record: at least 1.0100× the record on the same samples. " +
+      "2 records since the baseline; higher is better, drawn down. " + CHAIN_NOTE,
+  );
+  c["state"] = "closed";
+  assert.ok(sum(c).startsWith("Baseline 1.000×; final record 1.545× cumulative (measured 1.400×). 2 records"), sum(c));
+  for (const w of check(c)) {
+    assert.ok(w.includes("Final record 1.545× cumulative<"), w);
+    assert.equal(count(w, 'class="bar-line"'), 0, w);
+  }
 });

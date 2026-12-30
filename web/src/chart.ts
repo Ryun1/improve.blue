@@ -6,12 +6,14 @@
 // deterministic and never holds a data string; text from a submission (ids, logins) reaches only
 // `<title>` elements, through `untrustedPlain`. Values that are not finite and times that do not
 // parse are left out, never drawn as `NaN`. Better is always down, whatever the direction:
-// progress runs down and to the right. The look is `style.css`'s, by class: no presentation
+// progress runs down and to the right. On a CPU-timed challenge the line is the chain of
+// head-to-head gains (chain.ts), never the logged values. The look is `style.css`'s, by class: no presentation
 // attribute.
+import { chain, meanRatio, recordAt } from "./chain.ts";
 import { ada, adaCost, isCommit } from "./data.ts";
 import { concat, EMPTY, el, Href, svgAvatar, text, untrustedPlain, type Html } from "./html.ts";
-import { arr, finite, get, strOf, type Json } from "./json.ts";
-import { epoch, minus, outcome, recordIsBaseline, targetText, utc, valueText, ymd } from "./num.ts";
+import { arr, asU64, finite, get, strOf, type Json } from "./json.ts";
+import { barFor, epoch, minus, outcome, ratioNeeded, recordIsBaseline, targetText, utc, valueText, ymd } from "./num.ts";
 import { rustExp, rustFixed } from "./rustfmt.ts";
 import { rustTrim, splitWhitespace } from "./text.ts";
 
@@ -31,6 +33,8 @@ type Series = {
   /** Pull requests that failed their checks: [time, title]. */
   fails: [number, string][];
   toBeat: number | null;
+  /** Every value is on the chain (chain.ts), not as measured. */
+  chained: boolean;
   /** End of the time axis: `generated_at` (open), else the newest point. */
   now: number;
 };
@@ -39,6 +43,13 @@ type Series = {
  * value claimed at the pull request: such a point is drawn as a dashed hollow dot (`pt-claim`),
  * and its tooltip says "(claim, not measured on main)". */
 export const CLAIM_NOTE = "A dashed dot is a value claimed at the pull request, not measured on main.";
+
+/** Said in a chained chart's text (its accessible description and the note under it). */
+export const CHAIN_NOTE =
+  "The line chains the gain of each record over the one before it, measured on the same samples; a single run reports a different value.";
+
+const isMax = (c: Json): boolean => get(c, "direction") === "maximise";
+const bipsOf = (c: Json): number => asU64(get(c, "min_improvement_bips")) ?? 0;
 
 /** `valueText` with U+2212 for minus, as the page prints numbers. */
 const vt = (c: Json, v: number | null): string => minus(valueText(c, v));
@@ -73,11 +84,12 @@ function who(a: Json): string {
 }
 
 /** `Record: 1.3418, alice-unrolled, 2026-12-03 11:00 UTC`; a value from a PR-stage entry reads
- * `1.3601 (claim, not measured on main)`, as the lineage marks a claim. */
-function pointTitle(c: Json, word: string, v: number | null, a: Json): string {
+ * `1.3601 (claim, not measured on main)`, as the lineage marks a claim. On a chained chart
+ * `chained` says the point's place on the chain, before the measured value. */
+function pointTitle(c: Json, word: string, v: number | null, a: Json, chained = ""): string {
   let s = word;
   if (v !== null) {
-    s += ": " + vt(c, v);
+    s += ": " + (chained === "" ? "" : `${chained}, measured `) + vt(c, v);
     if (get(a, "stage") !== "promotion") s += " (claim, not measured on main)";
   }
   for (const part of [who(a), utc(strOf(get(a, "at")))]) {
@@ -96,10 +108,13 @@ function series(c: Json, generatedAt: string): Series | null {
   if (base === null) return null;
   const attempts = arr(get(c, "attempts"));
   const at = (a: Json): number | null => epoch(strOf(get(a, "at")));
+  const ch = chain(c);
+  const times4 = (ratio: number): string => `${minus(rustFixed(ratio, 4))}×`;
 
   const records: Pt[] = [];
   const triesK: [string, Pt][] = [];
   const fails: [number, string][] = [];
+  const skipped: string[] = [];
   const promoted = attempts.filter((a) => get(a, "status") === "promoted").map(keyOf).filter((k) => k !== "");
   // Attempts are newest first: the first scored entry of an id is its newest.
   attempts.forEach((a, idx) => {
@@ -111,18 +126,32 @@ function series(c: Json, generatedAt: string): Series | null {
     const word = outcome(stage, status)[1];
     const by = strOf(get(a, "by"));
     if (status === "promoted") {
-      if (v !== null) records.push({ t, v, title: pointTitle(c, word, v, a), claim: false, by });
+      if (v === null) return;
+      const step = ch?.of.get(a);
+      if (step === undefined) records.push({ t, v, title: pointTitle(c, word, v, a), claim: false, by });
+      else {
+        const before = step === ch!.steps[0] ? "the baseline" : "the record before it";
+        const place = `${vt(c, step.v)} cumulative, ${times4(step.ratio)} ${before}`;
+        records.push({ t, v: step.v, title: pointTitle(c, word, v, a, place), claim: false, by });
+      }
     } else if (status === "valid_claim_better" || status === "valid_not_promoted") {
       const key = keyOf(a);
       if (v === null) return;
-      if (promoted.includes(key) || (key !== "" && triesK.some(([k]) => k === key))) return;
+      if (promoted.includes(key) || (key !== "" && (skipped.includes(key) || triesK.some(([k]) => k === key)))) return;
       // A later decision on main (newer, so already seen) names the outcome.
       const later =
         key === ""
           ? undefined
           : attempts.slice(0, idx).find((b) => keyOf(b) === key && get(b, "stage") === "promotion");
       const w = later !== undefined ? outcome("promotion", strOf(get(later, "status")))[1] : word;
-      triesK.push([key, { t, v, title: pointTitle(c, w, v, a), claim: stage !== "promotion", by }]);
+      const claim = stage !== "promotion";
+      if (ch === null) triesK.push([key, { t, v, title: pointTitle(c, w, v, a), claim, by }]);
+      else {
+        // Without a ratio it has no place on the chain, nor has an older entry in its stead.
+        const ratio = meanRatio(a);
+        if (ratio === null) skipped.push(key);
+        else triesK.push([key, { t, v: recordAt(ch, t) * ratio, title: pointTitle(c, w, v, a, `${times4(ratio)} the record`), claim, by }]);
+      }
     } else if (status === "rejected" && stage !== "promotion") {
       fails.push([t, pointTitle(c, word, null, a)]);
     }
@@ -151,7 +180,9 @@ function series(c: Json, generatedAt: string): Series | null {
   const tries = triesK.map(([, p]) => p);
   tries.sort((a, b) => a.t - b.t);
   fails.sort((a, b) => a[0] - b[0]);
-  return { records, tries, fails, toBeat: finite(get(c, "to_beat")), now };
+  let toBeat = finite(get(c, "to_beat"));
+  if (ch !== null && toBeat !== null) toBeat = barFor(isMax(c), ch.steps.at(-1)!.v, bipsOf(c))?.[0] ?? null;
+  return { records, tries, fails, toBeat, chained: ch !== null, now };
 }
 
 /** The time axis: monotone, but not linear. Each gap between consecutive events (the baseline,
@@ -348,19 +379,25 @@ export function summary(c: Json): string | null {
   ).length;
   let s = `Baseline ${vt(c, base)}`;
   const closed = get(c, "state") === "closed";
-  if (recordIsBaseline(c)) s += "; no record yet";
+  const ch = chain(c);
+  if (ch !== null) {
+    const r = finite(get(c, "record", "value"));
+    s += `; ${closed ? "final record" : "record"} ${vt(c, ch.steps.at(-1)!.v)} cumulative`;
+    if (r !== null) s += ` (measured ${vt(c, r)})`;
+  } else if (recordIsBaseline(c)) s += "; no record yet";
   else {
     const r = finite(get(c, "record", "value"));
     if (r !== null) s += `; ${closed ? "final record" : "record"} ${vt(c, r)}`;
   }
   if (!closed) {
     const t = targetText(c);
-    if (t !== null) s += `; to set a record: ${minus(t)}`;
+    if (t !== null) s += `; to set a record: ${ch === null ? minus(t) : `${ratioNeeded(isMax(c), bipsOf(c))} the record on the same samples`}`;
   }
   for (const [label, v] of goals(c)) s += `; ${label}: ${minus(vt(c, v))}`;
-  const better = get(c, "direction") === "maximise" ? "higher" : "lower";
+  const better = isMax(c) ? "higher" : "lower";
   const n = records === 1 ? "1 record" : `${records} records`;
   s += `. ${n} since the baseline; ${better} is better, drawn down.`;
+  if (ch !== null) s += " " + CHAIN_NOTE;
   const sr = series(c, "");
   if (sr !== null && sr.tries.some((p) => p.claim)) s += " " + CLAIM_NOTE;
   return s;
@@ -391,7 +428,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
         ? [360, 240, 48, 12, 14]
         : [360, 240, 48, 58, 14];
   const bottom = h - 62; // the plot's floor; dates, then the failure band, below it
-  const maxi = get(c, "direction") === "maximise";
+  const maxi = isMax(c);
   const speedup = vt(c, 1).endsWith("×");
   const closed = get(c, "state") === "closed";
 
@@ -569,7 +606,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   const firstPt = s.records[0]!;
   const lineLabels: Html[] = [];
   const endWord = onlyBase ? "Baseline" : closed ? "Final record" : "Record";
-  lineLabels.push(place("rec-label rec-now", "end", `${endWord} ${vt(c, last)}`, heights(endX, endY - 18 >= top ? endY - 8 : endY + 16)));
+  lineLabels.push(place("rec-label rec-now", "end", `${endWord} ${vt(c, last)}${s.chained ? " cumulative" : ""}`, heights(endX, endY - 18 >= top ? endY - 8 : endY + 16)));
   if (!onlyBase) {
     const [bx, by] = [x(firstPt.t), y(firstPt.v)];
     // Above (the line steps down from it), unless that would cut its text off at the picture's
@@ -586,7 +623,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     if (tt !== null) {
       // Under the line (the bar is always better than the record, so below it) and at its start,
       // where the line is still up at the baseline and the newest faces are not.
-      parts.push(place("", "start", `bar ${minus(tt)}`, along(ty + 14, ty - 5)));
+      parts.push(place("", "start", s.chained ? `bar ${ratioNeeded(maxi, bipsOf(c))} the record` : `bar ${minus(tt)}`, along(ty + 14, ty - 5)));
     }
     body.push(el("g", [["class", "bar-line"]], concat(parts)));
   }
