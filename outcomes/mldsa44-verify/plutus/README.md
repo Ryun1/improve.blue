@@ -7,9 +7,8 @@ that a script can call it and you can see the answer and the units.
 
 - **No Cardano network has this builtin.** The CIP is a proposal. A script that
   uses it works in this tool and nowhere else.
-- **Its price is not real.** The numbers in [`price.json`](price.json) are
-  placeholders today. What will replace them is a projection, not a
-  calibrated cost: see below.
+- **Its price is a projection.** The numbers in [`price.json`](price.json) come
+  from timings on GitHub's runners. They are not a calibrated cost: see below.
 - **Nothing here is audited**: not the patch, not the Haskell package, not the C
   library.
 - The patch is ours. It has not been proposed to Plutus.
@@ -79,11 +78,16 @@ it is a constant, 10 units, as Plutus has it for its own signature builtins
 (Ed25519, and ECDSA and Schnorr over secp256k1). To change the price, edit the file and run `build.sh`
 again: the tool cannot read a price when it runs.
 
-The projection will be made like this: time the C library's portable path and
+The projection is made like this: time the C library's portable path and
 libsodium's Ed25519 on the same machine, and multiply Plutus's price for
 `verifyEd25519Signature` by the ratio. The portable path, because a real price
-has to cover the slowest node. A real price comes from Plutus's own benchmarks,
-on its own reference machine.
+has to cover the slowest node. The highest ratio of all readings sets the price.
+[`../results/`](../results/README.md) has the readings and how far apart they
+are, and [`../src/price.ts`](../src/price.ts) makes `price.json` of them. A real
+price comes from Plutus's own benchmarks, on its own reference machine.
+
+What scripts cost with this price, next to what they cost today, is in
+[the README above](../README.md).
 
 ## Which `-S` to use
 

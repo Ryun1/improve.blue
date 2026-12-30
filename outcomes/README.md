@@ -15,15 +15,18 @@ ran on a test network.
 | [`aiken-lms/`](aiken-lms/) | The record LMS (RFC 8554, hash-based, post-quantum) verifier of aiken-lms, unchanged, inside the challenge's counter lock on Cardano's preview testnet: a lock spent in a chain, one fresh leaf of the one-time key per spend, a second lock whose counter starts ahead of the key, a stateful signer that never signs two messages at one leaf, and five tampered spends refused. |
 | [`plutus-slh-dsa/`](plutus-slh-dsa/) | A record SLH-DSA-SHA2-128s (hash-based, stateless post-quantum signature) verifier of plutus-slh-dsa (not the final one, which came later), unchanged, inside Plutus V3 contracts on Cardano's preview testnet (four scripts: the challenge's vault, the two of an address spent with one signature over the whole transaction, and a minting policy): nine transactions, among them two vault spends, three outputs spent with one signature and a token minted under a key's own policy, and nine tampered transactions refused. |
 | [`aiken-keccak/`](aiken-keccak/) | An Aiken library for Keccak-f[1600], SHA-3 and SHAKE, alone or on up to 32 inputs at once, carrying into plain Aiken the ways the plutus-ml-dsa-44 participants found to compute Keccak cheaply. It is a library with its own tests and benchmarks, not a contract run on a test network. |
+| [`mldsa44-verify/`](mldsa44-verify/) | The final record of mldsa44-verify as a C library for messages of any length, a Haskell package around it, and a copy of Plutus's `uplc` with the builtin `verifyMlDsaSignature` that CIP-0206 proposes. The contracts of `plutus-ml-dsa-44/` give the same answers with it on the same saved transactions, for far fewer units. No Cardano network has this builtin, and its price there is a projection from timings. |
 
 Each entry has its own README, which says how to check and replay it.
 The code the three contract entries share is in [`lib/`](lib/). This
 directory is one npm package: `npm ci` and `npm test` here install and test
-the library and those three entries; `aiken-keccak/` is built and tested
-with Aiken, as its README says. CI's `outcomes` job runs all of it offline
+the library, those three entries and the comparison in `mldsa44-verify/`;
+`aiken-keccak/` is built and tested with Aiken, and the rest of
+`mldsa44-verify/` with make, cabal and its own scripts, as their READMEs say. CI's `outcomes` job runs most of it offline
 ([`scripts/ci/check-outcomes.sh`](../scripts/ci/check-outcomes.sh)): the
-type-check, the tests, and `aiken-keccak/`'s generated files and `aiken check`.
-It runs no demo step.
+type-check, the tests, `aiken-keccak/`'s generated files and `aiken check`, and
+the C library's tests. What needs a long build, the Haskell package and the
+patched `uplc`, runs when `mldsa44-verify/` changes. No demo step is run.
 
 ## The three vault spends side by side
 
