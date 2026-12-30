@@ -61,7 +61,7 @@ export function renderEvidence(b: Bench): string {
   const noise =
     twin === undefined
       ? ''
-      : ` That reading is a noisy one. In the same run, on the same CPU, the judge also timed ${twin.source === 'judge, our copy' ? 'our copy, whose portable code is nearly the same' : 'the record'}: ${of(twin)}, which gives ${millions(constantOf(twin))} million.${sameCpu.length === 0 ? '' : ` The challenge's own ${sameCpu.length} scoring runs on this CPU model gave ${range(sameCpu)} million.`}`;
+      : ` That reading is a noisy one: see [Noisy CPUs](../../../MAINTAINING.md#noisy-cpus). In the same run, on the same CPU, the judge also timed ${twin.source === 'judge, our copy' ? 'our copy, whose portable code is nearly the same' : 'the record'}: ${of(twin)}, which gives ${millions(constantOf(twin))} million.${sameCpu.length === 0 ? '' : ` The challenge's own ${sameCpu.length} scoring runs on this CPU model gave ${range(sameCpu)} million.`}`;
   return [
     BEGIN,
     GENERATED,
