@@ -57,7 +57,8 @@ docker build -f plutus/Dockerfile -t uplc-mldsa44 .
 docker run --rm -i uplc-mldsa44 evaluate --counting < script.uplc
 ```
 
-Both were tried on aarch64 only. On x86_64 nobody has run them yet.
+`build.sh` and `test.sh` have passed on x86_64 and aarch64. The Dockerfile was
+tried on aarch64 only.
 
 The parts:
 
