@@ -28,7 +28,7 @@ ledger.
 
 "Cannot pay" (`None`) costs 1 ADA. **An invalid transaction is much worse.** In
 verify it rejects the entry. In the score it forfeits the wallet: every one of its
-payments counts as not made, which makes `cost_ratio` about 4% worse for each such
+payments counts as not made, which makes `cost_ratio` 3% to 7% worse for each such
 wallet of the 3,000. The same goes for a panic and for running out of instructions
 or memory. Every payment of a scored wallet is one that it can
 make, unless its own earlier choices stand in the way.

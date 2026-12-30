@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use wallet::{AssetId, Output, Payee, Settings, Tx};
-use wallet_core::{score, transcript, Class, Costs, Game, Reason, Scenario};
+use wallet_core::{relative_cost, score, transcript, Class, Costs, Game, Reason, Scenario};
 
 const SCORED: Settings = Settings::SCORED;
 const LOCKED: Settings = Settings {
@@ -668,6 +668,14 @@ fn wallets_pool_by_payment_and_classes_count_the_same() {
         (Class::Large, costs(100, 2)),
     ];
     assert_eq!(score(&games), (34_000.0 + 100.0 + 50.0) / 3.0);
+
+    // Half the cost in one class is worth as much as in another, whatever its payments cost.
+    let halved =
+        |class| games.map(|(c, x)| (c, costs(x.over / (1 + u64::from(c == class)), x.asked)));
+    assert_eq!(relative_cost(&games, &games), 1.0);
+    for class in Class::ALL {
+        assert_eq!(relative_cost(&halved(class), &games), 2.5 / 3.0);
+    }
 }
 
 // ---- whole games

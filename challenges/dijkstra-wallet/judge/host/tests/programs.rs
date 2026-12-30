@@ -86,8 +86,20 @@ fn an_honest_entry_is_scored() {
     let number = |name: &str| m[name].as_f64().unwrap_or_else(|| panic!("{name} in {m}"));
     // It makes every payment, but not as cheaply as one big UTxO.
     assert!((0.05..1.0).contains(&number("cost_ratio")), "{m}");
-    let ratio = number("cost_reference") / number("cost");
-    assert!((ratio - number("cost_ratio")).abs() < 1e-12);
+    // Each class counts a third by its own ratio, not by what its payments cost.
+    let costs = ["small", "medium", "large"].map(|c| 1.0 / number(&format!("cost_ratio_{c}")));
+    let ratio = 3.0 / costs.iter().sum::<f64>();
+    assert!((ratio - number("cost_ratio")).abs() < 1e-12, "{m}");
+    // Every wallet is in one group of ADA; a group without wallets has no cost.
+    let mut wallets = 0.0;
+    for group in ["under_100", "100_to_1k", "1k_to_100k", "over_100k"] {
+        let n = number(&format!("wallets_ada_{group}"));
+        for what in ["cost", "cost_ratio"] {
+            assert_eq!(m[format!("{what}_ada_{group}")].is_null(), n == 0.0, "{m}");
+        }
+        wallets += n;
+    }
+    assert_eq!(wallets, 15.0);
     let classes = number("cost_small") + number("cost_medium") + number("cost_large");
     let parts = number("cost_fees") + number("cost_sweep") + number("cost_failed");
     assert!((classes / 3.0 - number("cost")).abs() < 1e-6, "{m}");

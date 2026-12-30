@@ -41,6 +41,16 @@ pub enum Kinds {
     Many,
 }
 
+/// How much ADA the wallets start with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ada {
+    /// As on mainnet.
+    #[default]
+    Mainnet,
+    /// Only the quarter of each class's wallets that has the least.
+    Low,
+}
+
 /// What the unranked what-if runs change. Scored runs have the default.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GenSettings {
@@ -49,6 +59,7 @@ pub struct GenSettings {
     /// ADA for addresses with a stake part goes to the payee's account.
     pub payee_accounts: bool,
     pub kinds: Kinds,
+    pub ada: Ada,
     /// The fewest and the most payments.
     pub length: (u32, u32),
 }
@@ -59,6 +70,7 @@ impl Default for GenSettings {
             account_share: 0.15,
             payee_accounts: false,
             kinds: Kinds::Mainnet,
+            ada: Ada::Mainnet,
             length: (60, 240),
         }
     }
@@ -84,7 +96,7 @@ fn make(traffic: &Traffic, class: Class, name: &str, settings: &GenSettings) -> 
         &mut stream("wallet"),
         &habits.wallets,
         &mut tokens,
-        settings.kinds,
+        settings,
     );
     // Of its own, so that it changes nothing else. The lab has no indexes.
     let mut indexes = stream("indexes");
@@ -215,8 +227,9 @@ fn opening(
     r: &mut Stream,
     wallets: &[Wallet],
     tokens: &mut Tokens,
-    kinds: Kinds,
+    settings: &GenSettings,
 ) -> (u64, Vec<Coin>) {
+    let kinds = settings.kinds;
     // Others have probably just sent nearly everything.
     let able = |w: &&Wallet| {
         let spare = |u: &Shape| u.coin as i64 - u.rough_min_ada() as i64;
@@ -225,6 +238,10 @@ fn opening(
     let mut choices: Vec<&Wallet> = wallets.iter().filter(able).collect();
     if choices.is_empty() {
         choices = wallets.iter().collect();
+    }
+    if settings.ada == Ada::Low {
+        choices.sort_by_key(|w| w.utxos.iter().map(|u| u.coin).sum::<u64>());
+        choices.truncate(choices.len().div_ceil(4));
     }
     if kinds == Kinds::Many {
         let many = |w: &&&Wallet| w.utxos.iter().map(|u| u.kinds).sum::<u64>() >= MANY;
@@ -381,8 +398,10 @@ mod tests {
     use crate::model;
     use wallet::{Change, Settings, Tx, View};
 
-    /// The books' wallet as a strategy.
-    fn witness(view: &View, payment: &[Output]) -> Option<Tx> {
+    /// The books' wallet as a strategy. The books take a payment's kinds in the order
+    /// in which they were drawn, which a payment does not show; this one takes them
+    /// in ascending order, or `backwards`.
+    fn witness(view: &View, payment: &[Output], backwards: bool) -> Option<Tx> {
         let assets = view.utxos.iter().map(|u| &u.assets);
         let assets = assets.chain(payment.iter().map(|o| &o.assets));
         let mut ids: Vec<AssetId> = assets.flatten().map(|a| a.0).collect();
@@ -390,8 +409,12 @@ mod tests {
         ids.dedup();
         let held = |assets: &Assets| -> Held {
             let each = assets.iter();
-            each.map(|(id, n)| (ids.binary_search(id).unwrap(), *n))
-                .collect()
+            let each = each.map(|(id, n)| (ids.binary_search(id).unwrap(), *n));
+            if backwards {
+                each.rev().collect()
+            } else {
+                each.collect()
+            }
         };
         let utxos = view.utxos.iter();
         let coins = utxos.map(|u| Coin::new(&ids, u.key, u.coin, held(&u.assets)));
@@ -449,11 +472,20 @@ mod tests {
                     });
                 }
             }
-            let mut game = Game::new(&s, Settings::SCORED);
-            while let Some((view, payment)) = game.next() {
-                game.reply(witness(&view, &payment)).unwrap();
+            // The order decides which UTxOs are spent, and with little ADA to spare the
+            // wrong ones can leave it stuck later. One play that makes every payment is
+            // enough to show that they can be made.
+            let play = |backwards| {
+                let mut game = Game::new(&s, Settings::SCORED);
+                while let Some((view, payment)) = game.next() {
+                    game.reply(witness(&view, &payment, backwards)).unwrap();
+                }
+                game.finish()
+            };
+            let mut costs = play(false);
+            if costs.failed > 0 {
+                costs = play(true);
             }
-            let costs = game.finish();
             assert_eq!(costs.failed, 0, "{class:?} {i}");
             let (least, most) = settings.length;
             assert!((least.into()..=most.into()).contains(&costs.asked));
@@ -464,6 +496,11 @@ mod tests {
     fn every_payment_can_be_made() {
         for class in Class::ALL {
             playable(Traffic::mainnet(), class, &GenSettings::default(), 30);
+            let low = GenSettings {
+                ada: Ada::Low,
+                ..GenSettings::default()
+            };
+            playable(Traffic::mainnet(), class, &low, 30);
             for kinds in [Kinds::None, Kinds::Many] {
                 for account_share in [0.0, 1.0] {
                     let settings = GenSettings {
@@ -471,6 +508,7 @@ mod tests {
                         payee_accounts: account_share > 0.0,
                         kinds,
                         length: (1, 40),
+                        ..GenSettings::default()
                     };
                     playable(Traffic::mainnet(), class, &settings, 10);
                 }

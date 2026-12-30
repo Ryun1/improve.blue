@@ -81,43 +81,53 @@ on, in lovelace per payment:
 | CIP-2 random-improve | 76,394 | 26,959 | 78,933 | 123,291 | +774% |
 
 CIP-2 was not made for tokens or accounts. Its two algorithms were extended for this,
-so their numbers are ours, not its authors'. [lab/RESULTS.md](lab/RESULTS.md) has more.
+so their numbers are ours, not its authors'. The last column compares the mean costs in
+lovelace, as the lab does. The score compares class by class, which makes the planner's
+-5.7%. [lab/RESULTS.md](lab/RESULTS.md) has more.
 
 **The opening record is the planner, but scores are measured against one big UTxO.** So
 the challenge opens at about 1.06, not 1.00, and nobody takes the first record by handing
 in our own code. The rule is the yardstick because it is short and will not change.
 
 **The opening record under other settings**, by the judge itself (`whatif --wallets 200 --seed 501`,
-2026-12-30; lovelace per payment; the standard error of the difference is 0.2 to 0.8 points):
+2026-12-30; lovelace per payment; the difference is averaged over the three classes, as in the score, and its
+standard error is 0.2 to 0.7 points):
 
 | Setting | Planner | One big UTxO | Difference | Largest-first | Random-improve |
 |---|--:|--:|--:|--:|--:|
-| `scored` | 8,105 | 8,604 | -5.8% | 32,732 | 76,822 |
-| `chain=no` | 8,926 | 9,408 | -5.1% | 33,547 | 78,328 |
-| `deposits_at_once=no` | 8,129 | 8,656 | -6.1% | 32,732 | 76,822 |
-| `failed=0` | 7,932 | 8,560 | -7.3% | 31,386 | 75,090 |
-| `failed=200000` | 8,053 | 8,569 | -6.0% | 31,655 | 75,436 |
-| `failed=5000000` | 8,367 | 8,778 | -4.7% | 38,117 | 83,748 |
-| `account_share=0` | 8,349 | 8,859 | -5.8% | 43,002 | 76,657 |
-| `account_share=0.4` | 7,816 | 8,291 | -5.7% | 26,879 | 75,224 |
-| `payee_accounts=yes` | 8,072 | 8,570 | -5.8% | 32,772 | 76,942 |
-| `kinds=none` | 4,010 | 4,118 | -2.6% | 28,971 | 40,134 |
-| `kinds=many` | 11,905 | 13,060 | -8.8% | 52,506 | 135,051 |
+| `scored` | 8,105 | 8,604 | -5.7% | 32,732 | 76,822 |
+| `chain=no` | 8,926 | 9,408 | -5.2% | 33,547 | 78,328 |
+| `deposits_at_once=no` | 8,129 | 8,656 | -6.0% | 32,732 | 76,822 |
+| `failed=0` | 7,932 | 8,560 | -7.8% | 31,386 | 75,090 |
+| `failed=200000` | 8,053 | 8,569 | -5.9% | 31,655 | 75,436 |
+| `failed=5000000` | 8,367 | 8,778 | -4.8% | 38,117 | 83,748 |
+| `account_share=0` | 8,349 | 8,859 | -5.6% | 43,002 | 76,657 |
+| `account_share=0.4` | 7,816 | 8,291 | -5.6% | 26,879 | 75,224 |
+| `payee_accounts=yes` | 8,072 | 8,570 | -5.7% | 32,772 | 76,942 |
+| `kinds=none` | 4,010 | 4,118 | -2.7% | 28,971 | 40,134 |
+| `kinds=many` | 11,905 | 13,060 | -8.6% | 52,506 | 135,051 |
+| `ada=low` | 8,171 | 9,050 | -9.9% | 50,394 | 79,259 |
 | `length=10,60` | 11,400 | 11,850 | -3.8% | 34,383 | 67,713 |
-| `length=240,480` | 7,390 | 7,811 | -5.4% | 33,504 | 87,067 |
+| `length=240,480` | 7,390 | 7,811 | -5.3% | 33,504 | 87,067 |
 
 [SCORING.md](SCORING.md) says what the settings are.
 
-**The room is probably in tokens.** In wallets without tokens the planner is only 2.6%
-ahead of the simple rule; in wallets with 40 kinds or more, 8.8%. A UTxO that is spent for
+**The room is probably in tokens.** In wallets without tokens the planner is only 2.7%
+ahead of the simple rule; in wallets with 40 kinds or more, 8.6%. A UTxO that is spent for
 one kind must write out all the others that lay in it again, and a UTxO for each kind
 locks ADA and has to be swept.
+
+**And in wallets with little ADA.** In the quarter of each class that starts with the
+least, the planner is 9.9% ahead, against 5.7% in all. How much ADA a wallet has is not
+in the score, because fees do not depend on it, but there much of it is locked beside
+tokens, and a payment takes more of what is left.
 
 **A hint from the review:** kinds of one policy that were never sent are about equally likely
 to be sent. A planner that knows this gains about 0.3%.
 
-**What the parts of one big UTxO are worth.** Each line changes one thing; the cost is
-against the rule as it is, on the same 1,500 wallets (`whatif --seed 41 --wallets 500`;
+**What the parts of one big UTxO are worth.** Each line changes one thing; the cost
+is against the rule as it is, by the mean in lovelace, on the same 1,500 wallets
+(`whatif --seed 41 --wallets 500`, before the score compared class by class;
 standard errors from 0.03 to 3 points, larger for larger differences):
 
 | Change | Cost |

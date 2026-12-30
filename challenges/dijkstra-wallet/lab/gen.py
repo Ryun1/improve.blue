@@ -61,18 +61,18 @@ RESERVE = 1_500_000             # what the books keep free after every payment: 
 MOST_UTXOS, MOST_KEYS, MANY = 500, 8, 40
 FREE = 5 * ADA                  # a wallet with less than this above its min-ADA cannot play: see `wallets` above
 SURE = 3                        # the first kinds a wallet gets always move
-Settings = collections.namedtuple("Settings", "chain failed account_share payee_accounts kinds length deposits_at_once",
-                                  defaults=(True, 1_000_000, .15, False, None, (60, 240), True))
+Settings = collections.namedtuple("Settings", "chain failed account_share payee_accounts kinds length deposits_at_once ada",
+                                  defaults=(True, 1_000_000, .15, False, None, (60, 240), True, None))
 # chain: own change can be spent before it confirms; failed: lovelace per payment not made; account_share: of arrivals, to the
 # account; payee_accounts: ADA payments to addresses with a stake part go to the payee's account; kinds: "none" | "many" (40 or
-# more) | None (as on mainnet); length: fewest and most payments; deposits_at_once: own deposits can be
+# more) | None (as on mainnet); ada: "low" (the quarter of each class's wallets that starts with the least) | None; length: fewest and most payments; deposits_at_once: own deposits can be
 # withdrawn by the next transaction (only with chain; without it they wait for the end of the step whatever this says).
 # chain, deposits_at_once and failed do not change the scenario; payee_accounts changes only where payments go.
 def parse_settings(texts):
     """["chain=no", "failed=200000", "account_share=0.4", "kinds=many", "length=60,120"] -> Settings"""
     yes = {"1": True, "yes": True, "true": True, "0": False, "no": False, "false": False}; read = dict(
         chain=lambda x: yes[x.lower()], failed=int, account_share=float, payee_accounts=lambda x: yes[x.lower()],
-        kinds=lambda x: {"none": "none", "many": "many", "any": None}[x], length=lambda x: tuple(map(int, x.split(","))),
+        kinds=lambda x: {"none": "none", "many": "many", "any": None}[x], ada=lambda x: {"low": "low", "any": None}[x], length=lambda x: tuple(map(int, x.split(","))),
         deposits_at_once=lambda x: yes[x.lower()])
     made = {}
     for text in texts:
@@ -244,6 +244,7 @@ def opening(r, cls, settings, traffic, names):
     """(keys, UTxOs, tokens) at the start."""
     able = lambda w: sum(c - rough(k, p) for c, k, p in w["utxos"]) >= FREE
     choices = [w for w in traffic["wallets"][cls] if able(w)] or traffic["wallets"][cls]; tokens = Tokens(traffic, cls, names)
+    if settings.ada == "low": choices = sorted(choices, key=lambda w: sum(u[0] for u in w["utxos"]))[:(len(choices) + 3) // 4]
     if settings.kinds == "many": choices = [w for w in choices if sum(u[1] for u in w["utxos"]) >= MANY] or choices
     w = r.choice(choices); keys = max(1, min(w["addresses"], MOST_KEYS)); shape = [list(u) for u in w["utxos"]]
     if len(shape) > MOST_UTXOS: shape = r.sample(shape, MOST_UTXOS)

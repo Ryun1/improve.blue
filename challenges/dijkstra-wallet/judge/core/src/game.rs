@@ -70,6 +70,14 @@ pub struct Scenario {
     pub steps: Vec<Step>,
 }
 
+impl Scenario {
+    /// The lovelace that the wallet starts with.
+    pub fn starts_with(&self) -> u64 {
+        let first = self.steps.first();
+        first.map_or(0, |s| s.arrive.iter().map(|a| a.coin).sum())
+    }
+}
+
 /// The first thing found wrong with a transaction. It may have other faults.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
@@ -181,7 +189,19 @@ pub fn class_cost(games: &[(Class, Costs)], class: Class) -> Option<f64> {
     (asked > 0).then(|| cost as f64 / asked as f64)
 }
 
-/// Lovelace per payment, lower is better: the mean of the three classes.
+/// What these games cost over what `reference` cost the same wallets, lower is
+/// better: the mean of the three classes' own ratios. So a hundredth saved counts
+/// the same in every class, though a large wallet's payments cost twice a small one's.
+///
+/// Panics if a class has no payments, as [`score`] does.
+pub fn relative_cost(games: &[(Class, Costs)], reference: &[(Class, Costs)]) -> f64 {
+    let cost = |games, class| class_cost(games, class).expect("every class is played");
+    let ratio = |class| cost(games, class) / cost(reference, class);
+    Class::ALL.into_iter().map(ratio).sum::<f64>() / 3.0
+}
+
+/// Lovelace per payment, lower is better: the mean of the three classes. Shown;
+/// what is ranked is [`relative_cost`].
 ///
 /// Panics if a class has no payments, which no scoring run may let happen.
 pub fn score(games: &[(Class, Costs)]) -> f64 {

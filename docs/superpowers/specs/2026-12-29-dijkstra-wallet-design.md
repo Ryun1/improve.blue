@@ -58,7 +58,8 @@ tuned on (2026-12-29, 200 wallets a class, 95% intervals):
 | CIP-2 largest-first, extended to tokens | 32,277 | 3.7 times |
 | CIP-2 random-improve, extended to tokens | 76,394 | 8.7 times |
 
-At 3,000 wallets the difference between the first two has a standard deviation of 0.12% by resampling these wallets, and 0.17% over twenty real runs.
+At 3,000 wallets the difference between the first two has a standard deviation of 0.12% by resampling these wallets, and 0.17% over twenty real runs
+(0.23% over twenty others on 2026-12-30, with the score compared class by class; 0.22% on the same runs without).
 
 ## Approaches considered
 
@@ -88,7 +89,7 @@ returns a transaction (inputs, change outputs, withdrawal, deposit, fee) or "can
 - Every account in the game is registered. Inputs and witnesses are plain CBOR arrays, without the optional set tag (6 bytes).
   Token change must be in the ledger's canonical order, which is stricter than the ledger.
 - "Cannot pay" costs 1 ADA. An invalid transaction rejects the entry in verify, and in the score it forfeits the wallet: all its
-  payments count as not made, about 4% of the score. (Changed on 2026-12-30: it rejected in the score too. The review showed that a
+  payments count as not made, 3% to 7% of the score. (Changed on 2026-12-30: it rejected in the score too. The review showed that a
   record failing now and then would then keep every challenger from being compared with it.)
 - The strategy may keep notes between payments of one wallet. Nothing survives to the next wallet.
 - At the start of each wallet the strategy is told the settings: whether own change can be spent at once,
@@ -112,9 +113,12 @@ Approved by Ryan on 2026-12-28:
 - Small (1-5 UTxOs), medium (6-30) and large (31+) wallets count a third each. Within a class, the cost is
   the sum over its wallets divided by the sum of their payments. The class is the wallet's **starting**
   shape and nothing more: the strategy decides how many UTxOs it has later.
-- `cost_ratio = the cost of one big UTxO / your cost` on the same wallets; higher wins. **[call]** A ratio
+- `cost_ratio = the cost of one big UTxO / your cost` on the same wallets; higher wins. It is made class by class:
+  1 / the mean of your cost / its cost in small, medium and large wallets. (Changed on 2026-12-30, by Ryan's decision: it
+  divided the means in lovelace, which counted small wallets 22%, medium 37% and large 41%, not a third each.) **[call]** A ratio
   is how the other challenges score, and it cancels most of the luck of the draw.
-- Shown, never ranked: the cost in lovelace, by class and by part (inputs, change, tokens, account,
+- Shown, never ranked: the cost by the ADA that a wallet starts with (added on 2026-12-30; a fee does not depend on
+  it, but a strategy's lead does), the cost in lovelace, by class and by part (inputs, change, tokens, account,
   failures, sweep), locked ADA, UTxO count, keys used together, and the size of the entry's code.
 
 **Luck.** Each scoring run draws fresh wallets after the entry is fixed. From the room test, 3,000
@@ -145,7 +149,7 @@ the challenge opens. They do not reopen the decision to run it.
 
 Every new record is also played, unranked, under other assumptions: a failed payment costing 0, 0.2
 or 5 ADA; own change, or only own deposits, locked until they confirm; no deposits to the account, and 40%; payees paid into
-their accounts; wallets that hold no tokens; wallets that hold 40 kinds or more; other wallet lengths.
+their accounts; wallets that hold no tokens; wallets that hold 40 kinds or more; the quarter of the wallets with the least ADA; other wallet lengths.
 A strategy that wins only under the scored assumptions shows up here. This table is where most of the
 CIP's evidence comes from. **[call]** It runs outside the scoring jobs, started by a maintainer.
 

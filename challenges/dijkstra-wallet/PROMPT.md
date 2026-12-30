@@ -51,7 +51,8 @@ and sizes, fees and minimums, ready to call, in `ledger.rs` beside it.
 
 ```text
 cost       = (fees above the cheapest possible + final sweep + 1 ADA for each payment not made) / payments
-cost_ratio = cost of one big UTxO / your cost
+part       = your cost / cost of one big UTxO, in each class of wallet
+cost_ratio = 1 / mean of the three parts
 ```
 
 Both play the same 3,000 fresh wallets: 1,000 that start with 1 to 5 UTxOs,
@@ -68,8 +69,8 @@ WebAssembly.
 
 Two strategies are there to start from. The last line of `src/lib.rs` picks one:
 
-- `planner.rs`: the opening record. It searches and looks ahead, and costs 5.9%
-  less than one big UTxO.
+- `planner.rs`: the opening record. It searches and looks ahead, and costs about
+  6% less than one big UTxO, and 10% less in wallets with little ADA.
 - `one_big.rs`: one big UTxO itself, the best simple rule that we know. Its
   comment has it in five sentences.
 
@@ -108,8 +109,8 @@ those. The same seed gives the same wallets, so compare two versions on the
 same seed. Tune on a few seeds, and check on others that you never tuned on:
 the judge draws a new seed for every run.
 
-Without `--only scored` it plays twelve other settings as well: other prices,
-no tokens, many tokens, shorter and longer games. They are not ranked. **A
+Without `--only scored` it plays thirteen other settings as well: other prices,
+no tokens, many tokens, little ADA, shorter and longer games. They are not ranked. **A
 strategy that is tuned to the simulator shows there**, so look before you
 submit.
 

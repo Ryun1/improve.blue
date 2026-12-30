@@ -89,7 +89,7 @@ pub fn with_strategy<S: Strategy, G: Asks>(label: &str, mut game: G) -> Result<G
 /// Scoring runs charge this and go on. If they rejected the entry instead, a
 /// record that fails now and then would keep others from being compared with it:
 /// a run in which the record is rejected decides nothing. This way it only makes
-/// itself worse, by about 4% for one wallet of 3,000.
+/// itself worse, by 3% to 7% for one wallet of 3,000.
 pub fn forfeit(scenario: &Scenario, settings: &Settings) -> Costs {
     let asked = scenario.steps.iter().map(|s| s.payments.len() as u64).sum();
     Costs {

@@ -175,7 +175,7 @@ class Ledger(unittest.TestCase):
             groups = ledger.pack(a); self.assertEqual({k: q for g in groups for k, q in g.items()}, a); self.assertEqual(sum(map(len, groups)), len(a))
             self.assertTrue(all(g and ledger.value_size(2**63, g) <= ledger.MAX_VALUE for g in groups))
     def test_parse_settings(self):
-        self.assertEqual(sim.parse_settings([]), Settings()); self.assertEqual(sim.parse_settings(["chain=no", "failed=200000", "account_share=0.4", "payee_accounts=yes", "kinds=many", "length=20,40", "deposits_at_once=no"]), Settings(False, 200_000, .4, True, "many", (20, 40), False))
-        for bad in ("chain=maybe", "nope=1", "length=9", "length=9,3", "failed=-1", "account_share=2", "kinds=some", "chain"):
+        self.assertEqual(sim.parse_settings([]), Settings()); self.assertEqual(sim.parse_settings(["chain=no", "failed=200000", "account_share=0.4", "payee_accounts=yes", "kinds=many", "length=20,40", "deposits_at_once=no", "ada=low"]), Settings(False, 200_000, .4, True, "many", (20, 40), False, "low"))
+        for bad in ("chain=maybe", "nope=1", "length=9", "length=9,3", "failed=-1", "account_share=2", "kinds=some", "ada=high", "chain"):
             with self.assertRaises(ValueError, msg=bad): sim.parse_settings([bad])
 if __name__ == "__main__": unittest.main()

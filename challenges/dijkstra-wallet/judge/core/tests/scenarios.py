@@ -8,7 +8,7 @@ import hashlib, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../lab"))
 import gen
 PLAIN, OTHERS = 200, 20
-SETTINGS = (["account_share=0"], ["account_share=0.4"], ["payee_accounts=yes"], ["kinds=none"], ["kinds=many"], ["length=5,30"], ["length=300,300"],
+SETTINGS = (["account_share=0"], ["account_share=0.4"], ["payee_accounts=yes"], ["kinds=none"], ["kinds=many"], ["length=5,30"], ["length=300,300"], ["ada=low"],
             ["account_share=1", "payee_accounts=yes", "kinds=many", "length=1,40"])
 def text(cls, name, settings):
     keys, steps = gen.scenario(cls, name, gen.parse_settings(settings)); out = ["keys %d" % keys]

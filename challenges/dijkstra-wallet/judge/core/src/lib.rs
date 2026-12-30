@@ -14,5 +14,5 @@ pub mod json;
 pub mod model;
 pub mod transcript;
 
-pub use game::{score, Class, Costs, Game, Invalid, Reason, Scenario};
-pub use gen::{scenario, GenSettings, Kinds};
+pub use game::{relative_cost, score, Class, Costs, Game, Invalid, Reason, Scenario};
+pub use gen::{scenario, Ada, GenSettings, Kinds};

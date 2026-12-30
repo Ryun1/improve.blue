@@ -18,13 +18,15 @@ use host::wallets::forfeit;
 use serde_json::{json, Value};
 use strategies::{LargestFirst, OneBig, RandomImprove};
 use wallet::{Settings, Strategy};
-use wallet_core::{scenario, score, Class, Costs, Game, GenSettings, Kinds, Scenario};
+use wallet_core::{
+    relative_cost, scenario, score, Ada, Class, Costs, Game, GenSettings, Kinds, Scenario,
+};
 
 type Setting = (&'static str, Settings, GenSettings);
 /// The class and the costs of each wallet.
 type Played = Vec<(Class, Costs)>;
 
-/// The scored settings, and twelve with one of them changed.
+/// The scored settings, and thirteen with one of them changed.
 fn settings() -> Vec<Setting> {
     let rules = Settings::SCORED;
     let gen = GenSettings::default();
@@ -53,6 +55,10 @@ fn settings() -> Vec<Setting> {
         payee_accounts: true,
         ..gen
     };
+    let low = GenSettings {
+        ada: Ada::Low,
+        ..gen
+    };
     vec![
         ("scored", rules, gen),
         ("chain=no", chain, gen),
@@ -65,6 +71,7 @@ fn settings() -> Vec<Setting> {
         ("payee_accounts=yes", rules, payees),
         ("kinds=none", rules, kinds(Kinds::None)),
         ("kinds=many", rules, kinds(Kinds::Many)),
+        ("ada=low", rules, low),
         ("length=10,60", rules, length(10, 60)),
         ("length=240,480", rules, length(240, 480)),
     ]
@@ -178,10 +185,9 @@ fn row(
         "random_improve": score(&native::<RandomImprove>(&stories, rules)?),
     });
     let (costs, rest): (Played, Vec<_>) = ours.into_iter().unzip();
-    let (ours, theirs) = (score(&costs), score(&one_big));
-    row["entry"] = ours.into();
-    row["difference_percent"] = (100.0 * (ours / theirs - 1.0)).into();
-    row["standard_error_percent"] = (100.0 * luck(&costs, &one_big) / theirs).into();
+    row["entry"] = score(&costs).into();
+    row["difference_percent"] = (100.0 * (relative_cost(&costs, &one_big) - 1.0)).into();
+    row["standard_error_percent"] = (100.0 * luck(&costs, &one_big)).into();
     row["instructions_max"] = rest.iter().map(|r| r.0).max().into();
     let forfeits: Vec<_> = rest.iter().filter_map(|r| r.1.as_ref()).collect();
     row["forfeited"] = forfeits.len().into();
@@ -205,22 +211,20 @@ fn native<S: Strategy>(stories: &[Scenario], rules: &Settings) -> Result<Played,
     .map_err(|e| e.to_string())
 }
 
-/// The standard error of the difference of two scores on the same wallets, in
-/// lovelace per payment: how much of it may be luck in which wallets were drawn.
+/// The standard error of `relative_cost(a, b)`: how much of it may be luck in
+/// which wallets were drawn.
 fn luck(a: &Played, b: &Played) -> f64 {
     let class = |class| {
+        // The ratio of two sums over the same wallets, both of which vary.
         let pairs: Vec<(f64, f64)> = std::iter::zip(a, b)
             .filter(|(a, _)| a.0 == class)
-            .map(|(a, b)| {
-                let more = a.1.total() as f64 - b.1.total() as f64;
-                (more, a.1.asked as f64)
-            })
+            .map(|(a, b)| (a.1.total() as f64, b.1.total() as f64))
             .collect();
-        let asked: f64 = pairs.iter().map(|p| p.1).sum();
-        let mean = pairs.iter().map(|p| p.0).sum::<f64>() / asked;
+        let theirs: f64 = pairs.iter().map(|p| p.1).sum();
+        let ratio = pairs.iter().map(|p| p.0).sum::<f64>() / theirs;
         let n = pairs.len() as f64;
-        let squares: f64 = pairs.iter().map(|p| (p.0 - mean * p.1).powi(2)).sum();
-        squares * n / (n - 1.0).max(1.0) / asked.powi(2)
+        let squares: f64 = pairs.iter().map(|p| (p.0 - ratio * p.1).powi(2)).sum();
+        squares * n / (n - 1.0).max(1.0) / theirs.powi(2)
     };
     Class::ALL.into_iter().map(class).sum::<f64>().sqrt() / 3.0
 }

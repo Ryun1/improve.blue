@@ -12,7 +12,7 @@ cautions = [
   "The data leans towards active wallets, covers 11 days over Christmas 2026, and counts exchange orders as payments. Wallets with under 5 ADA to spare are left out.",
   "Scores are measured against one big UTxO, a simple rule that scores 1.00. The record that opens the challenge is a planner at about 1.06.",
   "CIP-2 was not made for tokens or accounts. Its two algorithms were extended for the comparison, so their numbers are ours.",
-  "Privacy and locked ADA are not scored.",
+  "Privacy, locked ADA and how much ADA a wallet has are not scored.",
   "A record is a research result, not reviewed wallet software.",
 ]
 
@@ -67,10 +67,11 @@ links = [
 judge_note = "Partly. Sizes, fees and limits are the ledger's, checked against cardano-node 12.0.1. The wallets are simulated from mainnet data, and how people will use accounts is a guess."
 
 [scoring]
-formula = "cost_ratio = cost of one big UTxO / cost of the entry"
+formula = "cost_ratio = cost of one big UTxO / cost of the entry, compared in each class of wallet"
 explain = [
   "The cost is in lovelace per payment: fees above the cheapest possible, the price of sweeping up what is left at the end, and 1 ADA for each payment not made.",
-  "Wallets that start with 1 to 5, 6 to 30, and 31 or more UTxOs count a third each.",
+  "Wallets that start with 1 to 5, 6 to 30, and 31 or more UTxOs count a third each: the entry is compared with one big UTxO in each class, and the three are averaged.",
+  "How much ADA a wallet has does not count, since fees do not depend on it. The cost by ADA is measured and shown.",
   "Every run draws 3,000 fresh wallets, and one big UTxO, a simple rule, plays the same ones.",
 ]
 
@@ -81,7 +82,7 @@ key = "cost_ratio"
 label = "Cost ratio"
 unit = "×"
 better = "higher"
-note = "What one big UTxO costs the wallets of the run, over what the entry costs them."
+note = "What one big UTxO costs the wallets of the run, over what the entry costs them. Each class of wallet counts a third."
 
 [[metrics]]
 key = "cost"
@@ -147,11 +148,11 @@ better = ""
 note = "ADA that the wallet's UTxOs must hold by the ledger's minimums, on average; never ranked."
 
 [[metrics]]
-key = "utxos"
-label = "UTxOs"
-unit = ""
-better = ""
-note = "How many the wallet has, on average; never ranked."
+key = "cost_ratio_ada_under_100"
+label = "Cost ratio, under 100 ADA"
+unit = "×"
+better = "higher"
+note = "The same for wallets that start with under 100 ADA, which depend most on a good choice; never ranked."
 
 [[metrics]]
 key = "instructions_max"

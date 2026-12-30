@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use wallet::ledger::{min_coin, Size, MAX_TX_SIZE};
 use wallet::{AssetId, AssetName, Assets, Change, Output, Payee, Settings, Tx, Utxo, View};
 use wallet_core::game::{Arrival, Shown, Step};
-use wallet_core::{Class, Costs, Game, GenSettings, Invalid, Kinds, Scenario};
+use wallet_core::{Ada, Class, Costs, Game, GenSettings, Invalid, Kinds, Scenario};
 
 pub const ADA: u64 = 1_000_000;
 
@@ -366,6 +366,12 @@ pub fn gen_settings<'a>(texts: impl Iterator<Item = &'a str>) -> GenSettings {
                 s.kinds = match value {
                     "none" => Kinds::None,
                     "many" => Kinds::Many,
+                    _ => panic!("{text}"),
+                }
+            }
+            "ada" => {
+                s.ada = match value {
+                    "low" => Ada::Low,
                     _ => panic!("{text}"),
                 }
             }
