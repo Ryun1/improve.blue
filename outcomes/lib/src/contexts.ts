@@ -96,7 +96,7 @@ export function contextRows(prefix: string, kind: ContextRecord['kind'], plan: P
   });
 }
 
-/** What checkContexts found, as ids of rows (in `wrong`, each with the reason after a colon). All four empty: the contexts are those of the results. */
+/** What checkContexts found, as ids of rows (in `wrong` and `headerRefs`, each with the reason after a colon). All five empty: the contexts are those of the results. */
 export type ContextCheck = {
   /** Scripts of a recorded step, or of a recorded refusal, that have no row. A refusal without any row is named once, as "refusal/<contract>/<case>". */
   missing: string[];
@@ -105,6 +105,11 @@ export type ContextCheck = {
   duplicate: string[];
   /** Rows that are not what the results file records: another transaction's, or other units or another outcome. */
   wrong: string[];
+  /**
+   * Refusals, as "refusal/<contract>/<case>", whose transaction uses other reference scripts than the results file's header lists:
+   * the rows are of another run, or the header is not right. The header is written from Koios's list of the operator's outputs, so one answer can make it so.
+   */
+  headerRefs: string[];
 };
 
 /** The transaction a context describes: its id, its reference inputs, and the purpose of every script it runs, as the results file names them. */
@@ -134,8 +139,9 @@ function transactionOf(context: string): { txId: string; refInputs: string[]; pu
  * those units; and every recorded refusal a row for each script its
  * transaction runs. The results file does not name a refused transaction, so
  * the refusal is tied to the run by the reference scripts it uses, which
- * must be outputs the results file lists. A file that is not there counts as
- * empty.
+ * must be outputs the results file's header lists. That says less than the
+ * rest, as the header can be at fault (see ContextCheck.headerRefs). A file
+ * that is not there counts as empty.
  */
 export function checkContexts(resultsPath: string, contextsPath: string): ContextCheck {
   const { steps, refusals, scripts } = existsSync(resultsPath) ? parseResults(readFileSync(resultsPath, 'utf8'), resultsPath, '') : { steps: [], refusals: [], scripts: [] };
@@ -175,7 +181,8 @@ export function checkContexts(resultsPath: string, contextsPath: string): Contex
         ]);
     }
 
-  const published = new Set(scripts.map((s) => s.refUtxo));
+  const headerRefs: string[] = [];
+  const listed = scripts.map((s) => s.refUtxo).filter((u) => u !== null);
   for (const f of refusals) {
     const prefix = `refusal/${f.contract}/${f.case}`;
     const mine = rows.filter((r) => r.id.startsWith(`${prefix}/`));
@@ -191,9 +198,10 @@ export function checkContexts(resultsPath: string, contextsPath: string): Contex
         return [
           ...kindAndPurpose(r, 'refuse'),
           [own.txId !== tx.txId, `it is of transaction ${own.txId}, and the row before it of ${tx.txId}`],
-          [own.refInputs.length === 0 || own.refInputs.some((u) => !published.has(u)), `its transaction uses the reference scripts [${own.refInputs.join(', ')}], which are not those the results file lists`],
+          [own.refInputs.length === 0, 'its transaction uses no reference script'],
         ];
       });
+    if (tx?.refInputs.some((u) => !listed.includes(u))) headerRefs.push(`${prefix}: its transaction uses the reference scripts [${tx.refInputs.join(', ')}], and the header lists [${listed.join(', ')}]`);
     for (const purpose of tx?.purposes ?? mine.map((r) => r.purpose)) {
       known.add(`${prefix}/${purpose}`);
       if (!byId.has(`${prefix}/${purpose}`)) missing.push(`${prefix}/${purpose}`);
@@ -209,10 +217,11 @@ export function checkContexts(resultsPath: string, contextsPath: string): Contex
     extra: [...byId.keys()].filter((id) => !known.has(id)),
     duplicate: [...new Set(rows.map((r) => r.id).filter((id, i, all) => all.indexOf(id) !== i))],
     wrong: [...wrong].map(([id, why]) => `${id}: ${why}`),
+    headerRefs,
   };
 }
 
-/** What a check found, one line each; none if it found nothing. */
+/** What a check found in the contexts file, one line each; none if it found nothing. headerRefs is not among them: it can be the header's fault. */
 export function contextFaults(c: ContextCheck): string[] {
   return (['missing', 'extra', 'duplicate', 'wrong'] as const).flatMap((k) => c[k].map((x) => `${k}: ${x}`));
 }

@@ -36,8 +36,15 @@ export async function status(env: BoolEnv): Promise<void> {
   for (const f of r.refusals) env.log(`refused ${f.contract}/${f.case}: local ${f.local}; ${f.ogmios.slice(0, 100)}`);
   if (env.requireContexts) {
     const file = contextsFile(env.entry);
-    const faults = contextFaults(checkContexts(resultsFile(env.entry), file));
-    env.log(`contexts: ${file}: ${loadContexts(env.entry).length} rows, ${faults.length === 0 ? 'complete for what is recorded' : 'NOT right for what is recorded:'}`);
-    for (const f of faults) env.log(`contexts:   ${f}`);
+    const check = checkContexts(resultsFile(env.entry), file);
+    const faults = contextFaults(check);
+    const header = check.headerRefs.length > 0 ? ", but for the header's reference outputs:" : '';
+    env.log(`contexts: ${file}: ${loadContexts(env.entry).length} rows, ${faults.length === 0 ? `complete for what is recorded${header}` : 'NOT right for what is recorded:'}`);
+    for (const f of [...faults, ...check.headerRefs]) env.log(`contexts:   ${f}`);
+    if (header !== '')
+      env.log(
+        "contexts:   The header of the results file lists other reference outputs than these refusals used. That can come from a passing answer of Koios that left them out: " +
+          'any step run with --submit writes the header again, also one that is confirmed already. If it stays, the refusals are of another run',
+      );
   }
 }

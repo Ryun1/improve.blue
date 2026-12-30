@@ -135,13 +135,23 @@ export function checkScripts(entry: Entry, scripts: Pick<ScriptEntry, 'name' | '
     );
 }
 
-/** Sets the operator, the post-quantum public key, the scripts and (if given) the judge's numbers. Refuses a header of other keys (see checkHeader). */
+/**
+ * Sets the operator, the post-quantum public key, the scripts and (if given)
+ * the judge's numbers. Refuses a header of other keys (see checkHeader). A
+ * script given without a reference output keeps the one the header has, if a
+ * recorded transaction of this run made it: no step spends one, so a list of
+ * outputs without it is a wrong answer of Koios.
+ */
 export function setHeader(entry: Entry, h: { operator: string; key: PqKey; scripts: ScriptEntry[]; judgeVault?: JudgeVault }): void {
   checkHeader(entry, h.operator, h.key.pk);
   update(entry, (r) => {
     r.operator = h.operator;
     r.key = h.key;
-    r.scripts = h.scripts;
+    const made = new Set(r.steps.map((s) => s.txHash));
+    r.scripts = h.scripts.map((s) => {
+      const known = r.scripts.find((o) => o.name === s.name && o.hash === s.hash)?.refUtxo ?? null;
+      return s.refUtxo === null && known !== null && made.has(known.split('#')[0]) ? { ...s, refUtxo: known } : s;
+    });
     if (h.judgeVault) r.judgeVault = h.judgeVault;
   });
 }

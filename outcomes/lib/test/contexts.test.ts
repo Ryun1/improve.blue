@@ -180,12 +180,15 @@ test('every submitted transaction and every refusal leaves a row for each script
   mkdirSync(COMPLETE);
   copyFileSync(resultsFile(ENTRY), join(COMPLETE, 'preview.json'));
   copyFileSync(contextsFile(ENTRY), join(COMPLETE, 'contexts.json'));
+  completeWorld = world!;
 });
 
 // ---- checkContexts, on the files of that run ----
 
 const COMPLETE = join(scratch, 'complete');
-const NOTHING: ContextCheck = { missing: [], extra: [], duplicate: [], wrong: [] };
+/** The chain as that run left it. */
+let completeWorld: World;
+const NOTHING: ContextCheck = { missing: [], extra: [], duplicate: [], wrong: [], headerRefs: [] };
 const completeRows = (): ContextRecord[] => JSON.parse(readFileSync(join(COMPLETE, 'contexts.json'), 'utf8'));
 /** checkContexts on the run's results and these rows. */
 function checked(rows: ContextRecord[]): ContextCheck {
@@ -254,9 +257,77 @@ test('checkContexts names every row of a contexts file of another run, whose ids
   assert.equal(others.length, 1 + 2 + 4);
   for (const o of others) {
     const c = checked(completeRows().map((r) => (r.id === o.id ? o : r)));
-    assert.deepEqual([c.missing, c.extra, c.duplicate, c.wrong.length], [[], [], [], 1], o.id);
-    assert.ok(c.wrong[0].startsWith(`${o.id}: `), c.wrong[0]);
+    // Of a refused transaction only the reference scripts tell: the header lists other outputs.
+    const [found, other, id] = o.kind === 'refuse' ? [c.headerRefs, c.wrong, o.id.replace(/\/[^/]*$/, '')] : [c.wrong, c.headerRefs, o.id];
+    assert.deepEqual([c.missing, c.extra, c.duplicate, other, found.length], [[], [], [], [], 1], o.id);
+    assert.ok(found[0].startsWith(`${id}: `), found[0]);
   }
+});
+
+/** A copy of the complete run's two files, as the run's own; `edit` changes the results file. */
+function copyOfRun(edit: (r: any) => void = () => {}): void {
+  const dir = join(scratch, `copy-${n++}`);
+  mkdirSync(dir);
+  process.env.PQ_DEMO_RESULTS = join(dir, 'preview.json');
+  const r = JSON.parse(readFileSync(join(COMPLETE, 'preview.json'), 'utf8'));
+  edit(r);
+  writeFileSync(process.env.PQ_DEMO_RESULTS, JSON.stringify(r));
+  copyFileSync(join(COMPLETE, 'contexts.json'), contextsFile(ENTRY));
+}
+const strict = (submit: boolean) => {
+  const sim = simulate(submit, completeWorld);
+  return { ...sim, env: { ...sim.env, requireContexts: true } };
+};
+const noRefs = (r: any): void => r.scripts.forEach((s: any) => (s.refUtxo = null));
+const LATER: [string, (env: Env) => Promise<void>][] = [['account', account], ['publish', publish], ['mint', mint]];
+
+test('one answer of Koios without the reference outputs neither changes the header nor stops a later step', async () => {
+  for (const [name, step] of LATER) {
+    copyOfRun();
+    const { scripts } = load(ENTRY);
+    assert.equal(scripts.filter((s) => s.refUtxo !== null).length, 3);
+    const { env } = strict(true);
+    const { utxosAt } = env.chain;
+    let answers = 0;
+    env.chain.utxosAt = async (address) => {
+      const all = await utxosAt(address);
+      return answers++ === 0 ? all.filter((u) => u.out.refScript === undefined) : all;
+    };
+    await account(env);
+    assert.ok(answers > 0);
+    assert.deepEqual(load(ENTRY).scripts, scripts, 'after that answer');
+    await step(strict(true).env);
+    assert.deepEqual(load(ENTRY).scripts, scripts, name);
+    assert.deepEqual(checkContexts(resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING, name);
+  }
+});
+
+test('a header without its reference outputs stops no step, and the next submitting one writes them again', async () => {
+  for (const [name, step] of LATER) {
+    copyOfRun(noRefs);
+    const c = checkContexts(resultsFile(ENTRY), contextsFile(ENTRY));
+    assert.deepEqual({ ...c, headerRefs: [] }, NOTHING);
+    assert.deepEqual(c.headerRefs.map((x) => x.split(': ')[0]).sort(), load(ENTRY).refusals.map((f) => `refusal/${f.contract}/${f.case}`).sort());
+    await step(strict(false).env);
+    await step(strict(true).env);
+    assert.equal(load(ENTRY).scripts.filter((s) => s.refUtxo !== null).length, 3, name);
+    assert.deepEqual(checkContexts(resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING, name);
+  }
+});
+
+test('a missing row, or one that is wrong for another reason, still stops a step, also beside such a header', async () => {
+  const id = 'refusal/account-verify/flipped-bit/withdraw#0';
+  const cases: [RegExp, (rows: ContextRecord[]) => ContextRecord[]][] = [
+    [/missing: refusal\/account-verify\/flipped-bit/, (rows) => rows.filter((r) => r.id !== id)],
+    [/wrong: refusal\/account-verify\/flipped-bit\/withdraw#0: its kind is accept/, (rows) => rows.map((r) => (r.id === id ? { ...r, kind: 'accept' } : r))],
+  ];
+  for (const [said, change] of cases)
+    for (const edit of [undefined, noRefs]) {
+      copyOfRun(edit);
+      writeFileSync(contextsFile(ENTRY), JSON.stringify(change(completeRows())));
+      for (const [name, step] of LATER)
+        await assert.rejects(step(strict(true).env), (e: Error) => e instanceof Stop && e.exitCode === 1 && said.test(e.message) && !e.message.includes('reference'), name);
+    }
 });
 
 test('status says how the contexts file stands, if the entry requires one, and nothing about it otherwise', async () => {
@@ -277,4 +348,12 @@ test('status says how the contexts file stands, if the entry requires one, and n
   process.env.PQ_DEMO_RESULTS = join(dir, 'preview.json');
   writeFileSync(contextsFile(ENTRY), JSON.stringify(completeRows().filter((r) => r.id !== 'mint:token/mint#0')));
   assert.deepEqual(await said(true), [`contexts: ${contextsFile(ENTRY)}: ${count - 1} rows, NOT right for what is recorded:`, 'contexts:   missing: mint:token/mint#0']);
+
+  // The rows are all there: only the header differs, and that is what it says.
+  copyOfRun(noRefs);
+  const lines = await said(true);
+  assert.equal(lines[0], `contexts: ${contextsFile(ENTRY)}: ${count} rows, complete for what is recorded, but for the header's reference outputs:`);
+  assert.equal(lines.length, 1 + 9 + 1);
+  assert.match(lines[1], /^contexts:   refusal\/vault\/flipped-bit: its transaction uses the reference scripts \[[0-9a-f]{64}#0\], and the header lists \[\]$/);
+  assert.match(lines[10], /passing answer of Koios.*--submit/);
 });

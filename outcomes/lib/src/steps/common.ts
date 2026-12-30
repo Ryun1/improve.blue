@@ -155,10 +155,16 @@ export async function begin<E extends Env>(env: E, step: string, refreshHeader?:
   return { validToSlot: slot + VALIDITY_SLOTS };
 }
 
-/** Stops if a recorded step or refusal has no contexts, or another transaction's. Rows of nothing recorded are let be: a step that was not submitted leaves them, and replaces them when it is run again. */
+/**
+ * Stops if a recorded step or refusal has no contexts, or another
+ * transaction's. Rows of nothing recorded are let be: a step that was not
+ * submitted leaves them, and replaces them when it is run again. So is a
+ * header whose reference outputs are not those of the refusals: refreshHeader,
+ * which can put it right, comes after this.
+ */
 function requireRecordedContexts(entry: Entry): void {
-  const { missing, wrong } = checkContexts(resultsFile(entry), contextsFile(entry));
-  const faults = contextFaults({ missing, wrong, extra: [], duplicate: [] });
+  const check = checkContexts(resultsFile(entry), contextsFile(entry));
+  const faults = contextFaults({ ...check, extra: [], duplicate: [] });
   if (faults.length === 0) return;
   throw new Stop(
     `${contextsFile(entry)} does not hold the contexts of what ${resultsFile(entry)} records (${faults.join('; ')}). They cannot be made again: ` +

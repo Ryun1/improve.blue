@@ -143,7 +143,7 @@ test('the committed results file keeps its key under "mldsa", and reads and writ
 test('the contexts file holds every script run of the committed results file, and nothing else', () => {
   const file = join(O_ROOT, 'results/contexts.json');
   assert.ok(existsSync(file), 'results/contexts.json is not there: commit it with the results/preview.json of the same run');
-  assert.deepEqual(checkContexts(join(O_ROOT, 'results/preview.json'), file), { missing: [], extra: [], duplicate: [], wrong: [] });
+  assert.deepEqual(checkContexts(join(O_ROOT, 'results/preview.json'), file), { missing: [], extra: [], duplicate: [], wrong: [], headerRefs: [] });
 });
 
 // --- The prose: each headline number it quotes is checked against the evidence. ---

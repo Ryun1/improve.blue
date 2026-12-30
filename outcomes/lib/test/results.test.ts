@@ -96,6 +96,25 @@ test('the file holds the public key and never the seed, the secret key, or a key
   assert.doesNotMatch(text, /"[^"]*(skey|seed)[^"]*"\s*:/i);
 });
 
+test('setHeader keeps the reference output of a script now listed without one, if a recorded transaction of this run made it', () => {
+  const made = `${HASH}#0`;
+  const scripts = (refUtxo: string | null, hash = 'e0'): Parameters<typeof setHeader>[1] => ({ operator: 'o', key: { pk: '0a', keyHash: '0a' }, scripts: [{ name: 'vault', hash: hash.repeat(28), bytes: 1, refUtxo }] });
+  const now = (): string | null => load(ENTRY).scripts[0].refUtxo;
+  setHeader(ENTRY, scripts(made));
+  setHeader(ENTRY, scripts(null));
+  assert.equal(now(), null); // no transaction of this run
+  recordPending(ENTRY, record());
+  setHeader(ENTRY, scripts(made));
+  setHeader(ENTRY, scripts(null));
+  assert.equal(now(), made);
+  const other = `${'9f'.repeat(32)}#1`;
+  setHeader(ENTRY, scripts(other));
+  assert.equal(now(), other); // a value is taken as it is
+  setHeader(ENTRY, scripts(made));
+  setHeader(ENTRY, scripts(null, 'e1'));
+  assert.equal(now(), null); // another script
+});
+
 test('setHeader refuses to rewrite a header of another operator or another ML-DSA key, and keeps one of the same keys', () => {
   const a = keygen(new Uint8Array(32).fill(1)).pk;
   const b = keygen(new Uint8Array(32).fill(2)).pk;

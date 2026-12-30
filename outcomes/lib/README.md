@@ -73,9 +73,13 @@ script of a recorded step and each recorded refusal without a row
 (`missing`), each row of nothing recorded (`extra`), each id used twice
 (`duplicate`), and each row that is not what is recorded, such as one of
 another run (`wrong`). The results file does not name a refused transaction,
-so a refusal is tied to its run by its reference scripts only. An entry whose
-`Env` sets `requireContexts` stops at the start of a step if a recorded step
-or refusal lacks its contexts, and its `status` shows the whole check.
+so a refusal is tied to its run by its reference scripts only: they must be
+the outputs that the header lists (`headerRefs`). An entry whose `Env` sets
+`requireContexts` stops at the start of a step if a row is missing or wrong.
+Its `status` shows the whole check. A difference in `headerRefs` alone does
+not stop a step, because the header can be at fault: it is written from
+Koios's list of the operator's outputs, and the next step with `--submit`
+writes it again.
 
 A script over the transaction limits stops a refusal with an error, and
 nothing is recorded: it would not be the contract that refuses.
