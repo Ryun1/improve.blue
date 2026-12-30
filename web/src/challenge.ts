@@ -26,7 +26,7 @@ import { menuItems, page } from "./layout.ts";
 import { arr, asU64, finite, get, set, strOf, type Json } from "./json.ts";
 import * as num from "./num.ts";
 import * as prompt from "./prompt.ts";
-import type { Closing, Closings } from "./closing.ts";
+import type { Bench, BenchRow, Closing, Closings, Demo } from "./closing.ts";
 import { patchPath, type Round, type Rounds } from "./rounds.ts";
 import { rustFixed } from "./rustfmt.ts";
 import { isSlug, pageSlugs } from "./slugs.ts";
@@ -734,13 +734,9 @@ function budgetLimit(c: Json, key: string): number | null {
   return l !== null && l > 0 ? l : null;
 }
 
-const DEMO_COLS = ["Transaction", "Share of the limits", "Size", "Fee", "Link"];
-
 /** `#results` of a closed challenge: what came of it, when it ran and why it closed, then its
- * demo on the preview testnet, each transaction linked. It says so when the demo ran a program
- * that is not the final record. */
+ * evidence (a demo or a comparison) and the link to the write-up. */
 function resultsSection(c: Json, cl: Closing, repo: Repo | null): Html {
-  const d = cl.demo;
   const body: Html[] = [el("p", [], untrustedPlain(cl.result))];
   const entries = new Set(arr(get(c, "attempts")).map((r) => get(r, "submission")).filter((s) => typeof s === "string" && s !== "baseline"));
   const to = day(cl.closed)!;
@@ -750,13 +746,28 @@ function resultsSection(c: Json, cl: Closing, repo: Repo | null): Html {
   const ran = `${from === null ? "It closed on" : `It ran from ${from} to`} ${to}: ${count(people(c), "person", "people")}, ${count(entries.size, "entry", "entries")}, ${count(records(c).length, "record", "records")}.`;
   body.push(el("p", [], concat([text(`${ran} `), untrustedPlain(cl.why)])));
 
-  body.push(el("h3", [], text("Tried on a real network")), el("p", [], untrustedPlain(d.summary)));
-  const final = get(c, "record", "submission");
-  if (final !== d.ran) {
-    body.push(el("p", [["class", "note"]], concat([
-      text("The demo ran "), el("code", [], text(d.ran)), text(", an earlier record. The final record came later and hasn't been run on the testnet."),
-    ])));
-  }
+  const e = cl.evidence;
+  body.push(...(e.kind === "demo" ? demoResults(c, e.demo) : benchResults(c, e.bench)));
+  const h = repo === null ? null : Href.blob(repo, `outcomes/${strOf(get(c, "slug"))}/README.md`);
+  const writeUp = e.kind === "demo" ? "The full write-up, with every transaction" : "The full write-up, with every measurement";
+  if (h !== null) body.push(el("p", [["class", "enter-links"]], a(h, text(writeUp))));
+  return section("results", "Results", concat(body));
+}
+
+/** A note that the evidence ran `ran`, when that is not the final record. */
+function earlierRecord(c: Json, ran: string, what: string, notYet: string): Html[] {
+  if (get(c, "record", "submission") === ran) return [];
+  return [el("p", [["class", "note"]], concat([
+    text(`${what} `), el("code", [], text(ran)), text(`, an earlier record. The final record came later and ${notYet}.`),
+  ]))];
+}
+
+const DEMO_COLS = ["Transaction", "Share of the limits", "Size", "Fee", "Link"];
+
+/** The demo on the preview testnet, each transaction linked. */
+function demoResults(c: Json, d: Demo): Html[] {
+  const body: Html[] = [el("h3", [], text("Tried on a real network")), el("p", [], untrustedPlain(d.summary))];
+  body.push(...earlierRecord(c, d.ran, "The demo ran", "hasn't been run on the testnet"));
   const mem = budgetLimit(c, "mem_max");
   const cpu = budgetLimit(c, "cpu_max");
   const rows = d.txs.map((t) => {
@@ -778,9 +789,37 @@ function resultsSection(c: Json, cl: Closing, repo: Repo | null): Html {
   body.push(el("p", [], concat([
     text(`${d.confirmed} transactions were confirmed in all. ${d.refused} tampered ones were refused before they were sent: `), untrustedPlain(d.refusedWords), text("."),
   ])));
-  const h = repo === null ? null : Href.blob(repo, `outcomes/${strOf(get(c, "slug"))}/README.md`);
-  if (h !== null) body.push(el("p", [["class", "enter-links"]], a(h, text("The full write-up, with every transaction"))));
-  return section("results", "Results", concat(body));
+  return body;
+}
+
+const BENCH_COLS = ["Measure", "On chain today", "With the builtin (projected)"];
+
+/** A measured number in its row's unit. */
+function measured(v: number, unit: BenchRow["unit"]): string {
+  if (unit === "lovelace") return ada(v);
+  if (unit === "bytes") return num.bytesText(v);
+  return `${num.groupDigits(String(v))} ${unit === "mem" ? "units" : "steps"}`;
+}
+
+/** The comparison of the record with a builtin that no Cardano network has, the note right
+ * under the table. */
+function benchResults(c: Json, b: Bench): Html[] {
+  const body: Html[] = [el("h3", [], text("What a builtin would change")), el("p", [], untrustedPlain(b.summary))];
+  body.push(...earlierRecord(c, b.ran, "The comparison used", "isn't in these numbers"));
+  const rows = b.rows.map((r) =>
+    stackRow([], concat([
+      stackRowHead(untrustedPlain(r.label)),
+      stackCell(BENCH_COLS[1]!, "", text(measured(r.onchain, r.unit))),
+      stackCell(BENCH_COLS[2]!, "", text(measured(r.builtin, r.unit))),
+    ])),
+  );
+  body.push(stackTable("records", caption(text("The same check, both ways"), false), concat(BENCH_COLS.map((h) => stackCol(text(h)))), concat(rows)));
+  body.push(el("p", [["class", "note"]], untrustedPlain(b.note)));
+  body.push(el("p", [], text(`Both versions accepted the same ${b.accept} saved cases and refused the same ${b.refuse}.`)));
+  body.push(el("p", [], concat([
+    a(Href.external(b.run), text("The run that measured this")), text(", at commit "), el("code", [], text(b.commit.slice(0, 8))), text("."),
+  ])));
+  return body;
 }
 
 /** `#next` of a closed challenge: how to start from its final program, and what is left to try. */

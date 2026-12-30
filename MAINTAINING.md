@@ -325,12 +325,18 @@ downloads stay. In one pull request:
    `stuck` ids, and no submission for it is open.
 2. Set `status = "closed"` in its `challenge.toml`.
 3. Write `challenges/<slug>/closing.toml`: the date, the result, why it
-   closed, the demo and what is left to try
-   (`challenges/aiken-lms/closing.toml` is an example;
-   `web/src/closing.ts` checks it). It needs the challenge's demo in
-   `outcomes/<slug>/`: each `[[tx]]` names a confirmed step of its
-   `results/preview.json`, and the page takes the numbers from there. When
-   the demo ran an earlier record (`ran`), the page says so.
+   closed, what was measured and what is left to try (`web/src/closing.ts`
+   checks it). The evidence is in `outcomes/<slug>/results/`, and the page
+   takes every number from there. Use one of two forms, not both:
+   - A testnet demo: `[demo]` (`ran`, `summary`, `refused`) and `[[tx]]`
+     (`step`, `label`). Each `[[tx]]` names a confirmed step of
+     `preview.json`. `challenges/aiken-lms/closing.toml` is an example.
+   - A comparison: `[bench]` (`ran`, `summary`, `note`) and up to 8 `[[row]]`
+     (`label`). Each `label` names a row of `bench.json`, and `ran` must be
+     the one in `bench.json`. The `note` is always shown under the table: say
+     there what is a projection.
+
+   When `ran` is not the final record, the page says an earlier one was used.
 4. Say so in the challenge's `README.md`, `PROMPT.md`, `SUBMITTING.md` and
    `context.toml` (`plain`), and in the root README's table. If the README's
    entry steps are for it, move them to an open challenge, with

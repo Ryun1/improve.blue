@@ -76,7 +76,7 @@ function grouped(v: number): string {
 }
 
 /** A run of digits with `,` between thousands when it has five or more. */
-function groupDigits(d: string): string {
+export function groupDigits(d: string): string {
   if (d.length < 5) return d;
   let out = "";
   for (let i = 0; i < d.length; i++) {

@@ -114,7 +114,12 @@ function standingLines(c: Json): string[] {
 
 /** What a closed challenge's brief says to someone building on its result (web/closing.ts). */
 function pickUp(slug: string, base: string, cl: Closing): string {
-  let b = `\n## Results\n\n${cl.result}\n\n${cl.why}\n\n${cl.demo.summary} The demo ran \`${cl.demo.ran}\`; its code, evidence and write-up are in \`outcomes/${slug}/\` in the repository.\n`;
+  const e = cl.evidence;
+  // A comparison's note goes with its summary: it says which numbers are projections.
+  const [said, ran] = e.kind === "demo"
+    ? [e.demo.summary, `The demo ran \`${e.demo.ran}\``]
+    : [`${e.bench.summary} ${e.bench.note}`, `The comparison ran \`${e.bench.ran}\``];
+  let b = `\n## Results\n\n${cl.result}\n\n${cl.why}\n\n${said} ${ran}; its code, evidence and write-up are in \`outcomes/${slug}/\` in the repository.\n`;
   b += `\n## Pick up the work\n\nIn a clone of the repository, \`cb work ${slug} --from record\` copies the final program to \`work/${slug}/\` and \`cb score ${slug}\` still judges a change to it. The program alone: ${base}/${slug}/record.tar.gz\n\n`;
   for (const n of cl.next) b += `- ${n.title}: ${n.text}${n.link === null ? "" : ` ${n.link.label}: ${n.link.url}`}\n`;
   return b;
