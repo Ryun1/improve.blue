@@ -38,7 +38,7 @@ Nothing here is audited. The code is tested against Python's hashlib and the Plu
 ## How the participants made Keccak cheap
 
 The plutus-ml-dsa-44 challenge scored an ML-DSA-44 verifier by its mainnet fee. The baseline,
-written for clarity in Aiken, cost 114 ADA a verification. Between 10 and 13 December 2026
+written for clarity in Aiken, cost 114 ada a verification. Between 10 and 13 December 2026
 the record went to 63.9 times cheaper (maxalexweber1-try13, PR #122). Keccak was one of the
 largest costs: a verification needs more than 90 permutations. The records' write-ups (in each
 patch's `src/README.md`, under `challenges/plutus-ml-dsa-44/submissions/`) and the generators
@@ -257,7 +257,7 @@ These are options, not yet decided:
 ## Credits and thanks
 
 Everything fast in this package was found by the plutus-ml-dsa-44 participants. In three days
-they took an ML-DSA-44 verifier from 114 ADA to under 2, and wrote down how they did it
+they took an ML-DSA-44 verifier from 114 ada to under 2, and wrote down how they did it
 openly enough that it could be carried over here. Thank you all. Their entries are in
 `challenges/plutus-ml-dsa-44/submissions/` and their results in that challenge's
 `results.jsonl`.

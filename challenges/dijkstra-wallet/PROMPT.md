@@ -33,7 +33,7 @@ and may remember what it likes; nothing survives to the next wallet. The types
 and their comments are in `challenges/dijkstra-wallet/judge/wallet/src/lib.rs`,
 and sizes, fees and minimums, ready to call, in `ledger.rs` beside it.
 
-- **`None` costs 1 ADA. An invalid transaction costs far more:** in verify it
+- **`None` costs 1 ada. An invalid transaction costs far more:** in verify it
   rejects the entry, and in the score it forfeits the wallet, as if none of its
   payments had been made. What is valid is in `RULES.md`.
 - Change and deposits of your own can be used by the very next transaction,
@@ -50,7 +50,7 @@ and sizes, fees and minimums, ready to call, in `ledger.rs` beside it.
 ## The score
 
 ```text
-cost       = (fees above the cheapest possible + final sweep + 1 ADA for each payment not made) / payments
+cost       = (fees above the cheapest possible + final sweep + 1 ada for each payment not made) / payments
 part       = your cost / cost of one big UTxO, in each class of wallet
 cost_ratio = 1 / mean of the three parts
 ```
@@ -70,7 +70,7 @@ WebAssembly.
 Two strategies are there to start from. The last line of `src/lib.rs` picks one:
 
 - `planner.rs`: the opening record. It searches and looks ahead, and costs about
-  6% less than one big UTxO, and 10% less in wallets with little ADA.
+  6% less than one big UTxO, and 10% less in wallets with little ada.
 - `one_big.rs`: one big UTxO itself, the best simple rule that we know. Its
   comment has it in five sentences.
 
@@ -110,7 +110,7 @@ same seed. Tune on a few seeds, and check on others that you never tuned on:
 the judge draws a new seed for every run.
 
 Without `--only scored` it plays thirteen other settings as well: other prices,
-no tokens, many tokens, little ADA, shorter and longer games. They are not ranked. **A
+no tokens, many tokens, little ada, shorter and longer games. They are not ranked. **A
 strategy that is tuned to the simulator shows there**, so look before you
 submit.
 

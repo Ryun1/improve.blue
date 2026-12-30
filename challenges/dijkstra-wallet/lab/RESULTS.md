@@ -1,6 +1,6 @@
 # What the known strategies score
 
-Lovelace per payment, lower is better: fees above the cheapest possible, the cost of sweeping up what is left, and 1 ADA for each
+Lovelace per payment, lower is better: fees above the cheapest possible, the cost of sweeping up what is left, and 1 ada for each
 payment not made; the mean of small (1-5 UTxOs at the start), medium (6-30) and large (31+) wallets. Scenarios of `gen.py`, made
 from mainnet data of 19-29 December 2026. The judge has compared class by class since 2026-12-30 (`SCORING.md`); the
 percentages here compare these means, as it did before. Since the same day wallets also start with what their real staking

@@ -32,6 +32,6 @@ up, there is no race to run: the best one goes straight into the CIP.
   tokens, mostly one kind, 35% go to an address without a stake part, 6% share a block with another
   transaction of the same wallet.
 - Guesses: 15% of deposits go to the account (nobody can do that on mainnet yet), deposit rate, payment
-  size relative to the wallet, wallets capped at 20,000 ADA per UTxO, and 1 ADA for a failed payment.
+  size relative to the wallet, wallets capped at 20,000 ada per UTxO, and 1 ada for a failed payment.
 - Sizes: equal to the model of auto-research-challenge-builder#119 (3,000 random cases) and, with
   withdrawals and direct deposits, to the checker that agrees with cardano-node 12.0.1 (2,000 cases).

@@ -266,7 +266,7 @@ bytes). On seed 1000, the reference's `fidelity_wrapper_fee` is
 
 The metric leaves out the size fee of the transaction that carries the
 signature: inside Data, a 7,856-byte bytestring is 8,104 bytes on the wire
-(64-byte chunks), about 0.36 ADA at 44 lovelace a byte.
+(64-byte chunks), about 0.36 ada at 44 lovelace a byte.
 
 What the wrapper is **not**:
 
@@ -300,7 +300,7 @@ workload of seed 1000, as `judge/harness/tests/slh_iface.rs` asserts:
 | one transaction allows | 10,000,000,000 | 16,500,000 |
 
 That is a fee of 7,646,339.42 lovelace per run: 7,615,184.42 to execute
-(7.615 ADA) and 31,155 for the script's bytes. A verification makes 2,132
+(7.615 ada) and 31,155 for the script's bytes. A verification makes 2,132
 SHA-256 calls on average (1,965 to 2,325), and the `sha2_256` builtin is
 2.7% of the steps: most of the baseline's cost is the work around the
 hashes. It is deliberately this naive. What it leaves for participants:

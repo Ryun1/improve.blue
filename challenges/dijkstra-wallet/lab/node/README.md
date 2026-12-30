@@ -5,7 +5,7 @@ version 12, mainnet's fee settings and block size, 1-second slots, a block every
 It tests the rules under "The game" in the design. Sizes, minimum fees and single withdrawals were
 checked before, in the batcher's `fixtures/devnet.jsonl`, and are not repeated.
 
-"Pending" means accepted by the node and in no block yet. Each account held 10 ADA at the start of its case.
+"Pending" means accepted by the node and in no block yet. Each account held 10 ada at the start of its case.
 
 | | Case | The design's rule | The node | Agree? |
 |---|---|---|---|---|
@@ -17,11 +17,11 @@ checked before, in the batcher's `fixtures/devnet.jsonl`, and are not repeated.
 | | the same with a full block between them | not before the next step | accepted; in two blocks | node allows more |
 | | the same B, sent before A | refused | refused: `WithdrawalAmountsExceedingOriginalBalance` | yes |
 | | B takes 1 lovelace more than old balance + A's deposit | refused | refused, and names that sum as the limit | yes |
-| d | A takes 4 ADA and B 6 of 10, A pending | allowed | accepted; both in one block | yes |
+| d | A takes 4 ada and B 6 of 10, A pending | allowed | accepted; both in one block | yes |
 | | then 1 lovelace more | refused | refused, limit 0 | yes |
-| | A takes 4 ADA, B 6 ADA + 1 lovelace, A pending | refused | refused, limit 6 ADA; on an account without A it is accepted | yes |
-| | that B again, once A is in a block | refused | refused, limit 6 ADA | yes |
-| | take all, deposit 79.8 ADA, take all again, all pending | **not in one step** | **accepted**; all in one block | **node allows more** |
+| | A takes 4 ada, B 6 ada + 1 lovelace, A pending | refused | refused, limit 6 ada; on an account without A it is accepted | yes |
+| | that B again, once A is in a block | refused | refused, limit 6 ada | yes |
+| | take all, deposit 79.8 ada, take all again, all pending | **not in one step** | **accepted**; all in one block | **node allows more** |
 | e | one transaction pays another's account and deposits its own change | allowed | accepted | yes |
 | | the wallet withdraws that deposit, it pending | not before the next step | accepted; same block | node allows more |
 | | the payee withdraws the payment, it pending | the design has no such case | accepted; same block | - |

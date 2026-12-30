@@ -17,7 +17,7 @@ fails:
 | `min-ada` | An output holds at least 4,310 lovelace × (160 + its size in bytes) |
 | `tx-size` | At most 16,384 bytes |
 | `fee` | At least 155,381 + 44 × the size in bytes |
-| `balance` | Inputs + withdrawal = payment + change + deposit + fee, for ADA and for every token |
+| `balance` | Inputs + withdrawal = payment + change + deposit + fee, for Ada and for every token |
 
 A payment's own outputs are given and always valid. `wallet::ledger` computes
 the sizes, minimums and fees, so you need not know the encoding. They are the
@@ -26,7 +26,7 @@ ledger's at protocol version 12, with mainnet's fee settings; `inputs` and
 ([lab/node/README.md](lab/node/README.md)). `change-assets` is stricter than the
 ledger.
 
-"Cannot pay" (`None`) costs 1 ADA. **An invalid transaction is much worse.** In
+"Cannot pay" (`None`) costs 1 ada. **An invalid transaction is much worse.** In
 verify it rejects the entry. In the score it forfeits the wallet: every one of its
 payments counts as not made, which makes `cost_ratio` 3% to 7% worse for each such
 wallet of the 3,000. The same goes for a panic and for running out of instructions

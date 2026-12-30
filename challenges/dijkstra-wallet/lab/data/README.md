@@ -11,7 +11,7 @@ counts and shares. OUTDIR holds addresses and transaction ids and stays outside 
 | Payments in them | 2,200 plain payments by 1,338 staking wallets |
 | Wallets | 1,000 of those payers at random, with all their UTxOs; 4 are missing because one request for five wallets passed 20,000 UTxOs, so the very largest is not here. Of the 996, 279 held nothing and 68 look automated; the other 649 are in the file: 327 small, 205 medium, 117 large |
 | Histories | the last 60 transactions of all 996. The 649 made 14,260 plain payments there. Half of the histories go back more than 56 days, a quarter more than 313 |
-| Accounts | what all 1,000 could withdraw from their staking accounts, asked on 2026-12-30, in the same epoch. Of the 649, 18% of the small, 39% of the medium and 40% of the large ones had something there; in 95 of 100 wallets of each class it was under 5% of their ADA |
+| Accounts | what all 1,000 could withdraw from their staking accounts, asked on 2026-12-30, in the same epoch. Of the 649, 18% of the small, 39% of the medium and 40% of the large ones had something there; in 95 of 100 wallets of each class it was under 5% of their ada |
 | Requests | 2,757, tries and probes included, at most 5 at a time. About 10 were repeats after an error; the public limit did not stop it |
 
 The plan asked for 10 windows and 300 histories. Ten windows held only 641 wallets to pick from, and there were
@@ -53,7 +53,7 @@ The prototype's shapes and shares came from 360 blocks of one afternoon; "guess"
 | Whole balance of a kind sent | 30% (guess) | 52%; 47% of kinds held in a quantity above 1 | 48%; 43% |
 | Kinds that ever move, small / medium / large | all (guess) | 53 / 33 / 14% | 40 / 26 / 9% |
 | Token payments with the most sent kind, second, third | all kinds alike (guess) | 55 / 12 / 7% | 63 / 9 / 5% |
-| ADA paid / ADA held, 25 / 50 / 75 / 95% of payments | 0.5 to 30% evenly, at most about 100 ADA x e^(2z) (guess) | 0.4 / 3.6 / 31 / 99% | 0.4 / 3.0 / 28 / 99% |
+| Ada paid / ada held, 25 / 50 / 75 / 95% of payments | 0.5 to 30% evenly, at most about 100 ada x e^(2z) (guess) | 0.4 / 3.6 / 31 / 99% | 0.4 / 3.0 / 28 / 99% |
 
 ## What is biased
 
@@ -63,7 +63,7 @@ The prototype's shapes and shares came from 360 blocks of one afternoon; "guess"
 - **One person, several wallets.** A transfer between two wallets of one person counts as a payment and as an
   arrival. The chain does not show it. It probably makes large shares of `payment_share` more common.
 - **Businesses.** Exchanges and services that send fewer than 10 transactions a day are still in. A quarter of
-  the listed wallets hold more than 17,000 ADA. With only the wallets under 50,000 ADA the median payment
+  the listed wallets hold more than 17,000 ada. With only the wallets under 50,000 ada the median payment
   is 6.7% of the wallet, not 3.6%, and arrivals per payment are 0.80 / 1.11 / 1.52.
 - **Exchange orders.** 23% of the paid outputs go to scripts and 34% of the arrivals come from script
   transactions. The last column of the table shows the numbers without the payments. Real orders also carry a datum, which the

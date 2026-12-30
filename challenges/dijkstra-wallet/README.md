@@ -17,7 +17,7 @@ is handed [PROMPT.md](PROMPT.md). [RULES.md](RULES.md), [SCORING.md](SCORING.md)
 
 Wallets still choose UTxOs with ideas from
 [CIP-2](https://cips.cardano.org/cip/CIP-0002), of 2020. It knows nothing of
-native tokens, of the ADA that must lie beside them, or of accounts. The Dijkstra
+native tokens, of the ada that must lie beside them, or of accounts. The Dijkstra
 era, protocol version 12, changes the problem again: a wallet can pay out of its
 account, take a part of what is there, and put change into it
 ([CIP-159](https://cips.cardano.org/cip/CIP-0159)).
@@ -36,7 +36,7 @@ answers with a transaction or with "cannot pay". Own change and deposits can be 
 before anything confirms, as cardano-node allows. Nested transactions (CIP-118) are
 not part of it. [RULES.md](RULES.md) has the rules, and [SCORING.md](SCORING.md)
 the score: fees above the cheapest possible, the cost of sweeping up what is left,
-and 1 ADA for each payment not made.
+and 1 ada for each payment not made.
 
 ## Where the wallets come from
 
@@ -54,12 +54,12 @@ no addresses or ids.
   tokens;
 - exchange orders, counted as payments: 23% of the paid outputs go to scripts, and 34%
   of what arrives comes from script transactions;
-- wallets with money: those with under 5 ADA to spare, 3 in 10 of the small ones, cannot
+- wallets with money: those with under 5 ada to spare, 3 in 10 of the small ones, cannot
   play and are left out.
 
 **What is a guess**, because mainnet cannot show it yet or the data does not say:
 
-- that a payment not made is worth 1 ADA;
+- that a payment not made is worth 1 ada;
 - that 15% of what arrives goes to the account;
 - the length of a game, 60 to 240 payments;
 - how the numbers are combined into a wallet's life: how income follows spending, which
@@ -77,7 +77,7 @@ on, in lovelace per payment:
 |---|--:|--:|--:|--:|--:|
 | Planner, the opening record | 8,225 | 5,311 | 9,114 | 10,250 | -5.9% (95%: -6.5 to -5.4) |
 | **One big UTxO**, what scores are measured against | 8,741 | 5,564 | 9,795 | 10,864 | |
-| Half and half: about half the ADA in the account, the rest in up to 5 UTxOs | 13,205 | 12,145 | 14,840 | 12,632 | +51% |
+| Half and half: about half the ada in the account, the rest in up to 5 UTxOs | 13,205 | 12,145 | 14,840 | 12,632 | +51% |
 | CIP-2 largest-first | 32,277 | 30,707 | 33,182 | 32,940 | +269% |
 | CIP-2 random-improve | 76,394 | 26,959 | 78,933 | 123,291 | +774% |
 
@@ -117,10 +117,10 @@ standard error is 0.2 to 1.3 points):
 **The room is probably in tokens.** In wallets without tokens the planner is only 2.7%
 ahead of the simple rule; in wallets with 40 kinds or more, 8.3%. A UTxO that is spent for
 one kind must write out all the others that lay in it again, and a UTxO for each kind
-locks ADA and has to be swept.
+locks ada and has to be swept.
 
-**And in wallets with little ADA.** In the quarter of each class that starts with the
-least, the planner is 8.8% ahead, against 6.0% in all. How much ADA a wallet has is not
+**And in wallets with little ada.** In the quarter of each class that starts with the
+least, the planner is 8.8% ahead, against 6.0% in all. How much ada a wallet has is not
 in the score, because fees do not depend on it, but there much of it is locked beside
 tokens, and a payment takes more of what is left.
 
@@ -138,16 +138,16 @@ standard errors from 0.03 to 3 points, larger for larger differences):
 | All tokens back in one output | +38% |
 | Every kind in an output of its own | +62% |
 | Kinds that were sent before are treated like the others | +9.4% |
-| Spare ADA goes to the account only if it is under 1 ADA, else into a UTxO | +6.0% |
-| Spare ADA always goes to the account | +23% |
-| Pay from the largest ADA-only UTxO, not the smallest that is enough | +6.9% |
+| Spare ada goes to the account only if it is under 1 ada, else into a UTxO | +6.0% |
+| Spare ada always goes to the account | +23% |
+| Pay from the largest ada-only UTxO, not the smallest that is enough | +6.9% |
 | Do not prefer a UTxO on a key that signs anyway | +0.4% |
-| Make an ADA-only UTxO from 1 ADA on, not from 3 | -0.3% |
-| From 20 ADA on | +2.5% |
+| Make an ada-only UTxO from 1 ada on, not from 3 | -0.3% |
+| From 20 ada on | +2.5% |
 
 **What has been tried and did not help:**
 
-- keeping several ADA-only UTxOs ready, as half and half does. It was the best simple rule
+- keeping several ada-only UTxOs ready, as half and half does. It was the best simple rule
   on the first prototype, but not on wallets like mainnet's: there one is enough;
 - the planner boiled down to a rule without search, with three numbers: 41% worse than one
   big UTxO, though it was not tuned for these wallets (`lab/distilled.py`);

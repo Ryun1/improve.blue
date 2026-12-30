@@ -3,16 +3,16 @@
 
 one_line = "Find the cheapest way for an ordinary wallet to choose its UTxOs in the Dijkstra era. The results go into a CIP."
 
-stakes = "Wallets still choose UTxOs with ideas from CIP-2, of 2020, which knows nothing of native tokens, the ADA that must lie beside them, or accounts. The Dijkstra era lets a wallet pay from its account and put change into it. CPS-9 asks for a successor to CIP-2. In our simulator CIP-2's largest-first costs a wallet 3.7 times as much as the best simple rule."
+stakes = "Wallets still choose UTxOs with ideas from CIP-2, of 2020, which knows nothing of native tokens, the ada that must lie beside them, or accounts. The Dijkstra era lets a wallet pay from its account and put change into it. CPS-9 asks for a successor to CIP-2. In our simulator CIP-2's largest-first costs a wallet 3.7 times as much as the best simple rule."
 
 why_this_instance = "Any strategy may enter, because first we want to know what is possible. It is played on 3,000 fresh wallets a run, made from what 649 real wallets looked like and did in December 2026, under the ledger's sizes, fees and limits at protocol version 12. Nested transactions are left out."
 
 cautions = [
-  "The wallets are made up from real ones. How much will arrive in accounts (15%) and what a failed payment is worth (1 ADA) are guesses, since the Dijkstra era is not on mainnet yet.",
-  "The data leans towards active wallets, covers 11 days over Christmas 2026, and counts exchange orders as payments. Wallets with under 5 ADA to spare are left out.",
+  "The wallets are made up from real ones. How much will arrive in accounts (15%) and what a failed payment is worth (1 ada) are guesses, since the Dijkstra era is not on mainnet yet.",
+  "The data leans towards active wallets, covers 11 days over Christmas 2026, and counts exchange orders as payments. Wallets with under 5 ada to spare are left out.",
   "Scores are measured against one big UTxO, a simple rule that scores 1.00. The record that opens the challenge is a planner at about 1.06.",
   "CIP-2 was not made for tokens or accounts. Its two algorithms were extended for the comparison, so their numbers are ours.",
-  "Privacy, locked ADA and how much ADA a wallet has are not scored.",
+  "Privacy, locked ada and how much ada a wallet has are not scored.",
   "A record is a research result, not reviewed wallet software.",
 ]
 
@@ -26,9 +26,9 @@ sources = [
 # Display fields for the site (docs/site.md, "Display fields in context.toml"). Published:
 # write to be read by anyone.
 
-name = "Dijkstra wallet"
+name = "Dijkstra UTxO selection"
 title = "Choosing a wallet's UTxOs in the Dijkstra era"
-headline = "Make a wallet's payments for the least ADA."
+headline = "Make a wallet's payments for the least ada."
 params = "Dijkstra era · protocol version 12 · Rust to WebAssembly"
 plain = [
   "A Cardano wallet holds its money in pieces, called UTxOs. For each payment it picks which pieces to spend, and gets change back in new ones. Picking badly costs fees now, and more fees later.",
@@ -47,12 +47,12 @@ diagram = """
                          ▼
      fees above the least possible
    + sweeping up what is left
-   + 1 ADA per payment not made"""
+   + 1 ada per payment not made"""
 diagram_title = "one-wallet.txt"
 diagram_caption = "One of the 3,000 wallets of a run. A simple rule plays the same wallets, and the score is its cost over yours."
 rules = [
   "Any strategy, any length, in Rust without dependencies. Change only src/.",
-  "Not being able to pay costs 1 ADA. An invalid transaction rejects the entry, or costs it the whole wallet.",
+  "Not being able to pay costs 1 ada. An invalid transaction rejects the entry, or costs it the whole wallet.",
   "The strategy sees the wallet and the payment, never what comes next.",
   "Beat the record by 1%. One entry per pull request, up to 10 a day.",
   "Say what your idea is in a comment at the top of src/lib.rs.",
@@ -69,9 +69,9 @@ judge_note = "Partly. Sizes, fees and limits are the ledger's, checked against c
 [scoring]
 formula = "cost_ratio = cost of one big UTxO / cost of the entry, compared in each class of wallet"
 explain = [
-  "The cost is in lovelace per payment: fees above the cheapest possible, the price of sweeping up what is left at the end, and 1 ADA for each payment not made.",
+  "The cost is in lovelace per payment: fees above the cheapest possible, the price of sweeping up what is left at the end, and 1 ada for each payment not made.",
   "Wallets that start with 1 to 5, 6 to 30, and 31 or more UTxOs count a third each: the entry is compared with one big UTxO in each class, and the three are averaged.",
-  "How much ADA a wallet has does not count, since fees do not depend on it. The cost by ADA is measured and shown.",
+  "How much ada a wallet has does not count, since fees do not depend on it. The cost by ada is measured and shown.",
   "Every run draws 3,000 fresh wallets, and one big UTxO, a simple rule, plays the same ones.",
 ]
 
@@ -142,17 +142,17 @@ note = "Of all the run's payments."
 
 [[metrics]]
 key = "locked_ada"
-label = "Locked ADA"
+label = "Locked ada"
 unit = "₳"
 better = ""
-note = "ADA that the wallet's UTxOs must hold by the ledger's minimums, on average; never ranked."
+note = "Ada that the wallet's UTxOs must hold by the ledger's minimums, on average; never ranked."
 
 [[metrics]]
 key = "cost_ratio_ada_under_100"
-label = "Cost ratio, under 100 ADA"
+label = "Cost ratio, under 100 ada"
 unit = "×"
 better = "higher"
-note = "The same for wallets that start with under 100 ADA, which depend most on a good choice; never ranked."
+note = "The same for wallets that start with under 100 ada, which depend most on a good choice; never ranked."
 
 [[metrics]]
 key = "instructions_max"
