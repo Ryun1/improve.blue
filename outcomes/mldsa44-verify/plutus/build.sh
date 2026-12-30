@@ -5,7 +5,7 @@
 #   build.sh --unpatched BIN WORK    writes BIN/uplc as it is at that commit, to compare with
 #
 # WORK holds everything else: sources, cabal's store, the C libraries. A later run, of either kind,
-# reuses it and builds only what has changed. The first run takes about 40 minutes and 4 GB.
+# reuses it and builds only what has changed. The first run takes 30 to 40 minutes and 4 GB.
 #
 # The builtin is verifyMlDsaSignature.patch. It calls the Haskell package in ../haskell, which
 # compiles the C library in ../c. Its price is in price.json.

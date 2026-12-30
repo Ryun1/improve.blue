@@ -3,7 +3,7 @@
 #   docker build -f plutus/Dockerfile -t uplc-mldsa44 .
 #   docker run --rm -i uplc-mldsa44 evaluate --counting < script.uplc
 #
-# It needs about 6 GB of memory, 8 GB of disk and, on a laptop, 40 minutes. The base image, GHC,
+# It needs about 6 GB of memory, 8 GB of disk and, on a laptop, half an hour. The base image, GHC,
 # cabal and the sources are pinned; Ubuntu's packages are whatever the archive has on the day.
 
 # ubuntu:24.04 on 30 December 2026, for x86_64 and aarch64.
