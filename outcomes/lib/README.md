@@ -117,7 +117,7 @@ nothing is recorded: it would not be the contract that refuses.
 | `contexts.ts` | `ContextRecord`, `contextsFile`, `loadContexts`, `recordContexts` (replaces rows of the same id), `contextRows` (the rows of one transaction from its local runs), `checkContexts` (a contexts file set beside a results file), `ContextCheck`, `contextFaults` |
 | `script.ts` | `Built` (name, flat hex, hash, bytes), `built`, `scriptHash`, `textEnvelope` |
 | `judge.ts` | `judgeBin`, `check`, `importUplc`, `evalCases` (an integer result is in `CaseResult.int`), `wrapperCases`; `Units`, `Outcome`, `CaseResult` |
-| `compose.ts` | `applyToVerifier`, `withConstants`, `importText`, `buildContracts` (vault, account-verify, account-spend, and always-true if asked), `builtScript`, `builtScripts`, `buildMint`, `buildDir`, `wrapperUplc`, `contract`, `CONTRACTS_DIR`, `readBuilt`, `writeScriptsJson`, `hexDigits`, `writeText`, `inTempDir` |
+| `compose.ts` | `programTerm`, `applyToVerifier`, `withConstants`, `importText`, `buildContracts` (vault, account-verify, account-spend, and always-true if asked), `builtScript`, `builtScripts`, `buildMint`, `buildDir`, `wrapperUplc`, `contract`, `CONTRACTS_DIR`, `readBuilt`, `writeScriptsJson`, `hexDigits`, `writeText`, `inTempDir` |
 | `cli.ts` | `cli` (runs `cardano-cli`), `requireTools` |
 | `network.ts` | `Network`, `PREVIEW`, `PREPROD` |
 | `koios.ts` | `KoiosError`, `tip`, `utxosAt`, `isRegistered`, `paramsFile`, `evaluate` (Ogmios), `submit`, `txOnChain`, `awaitTx`, `awaitUtxo`, `useFetch` (a fake fetch for tests); `Utxo`, `Evaluated`, `Evaluation`, `OnChain` |

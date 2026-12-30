@@ -1,0 +1,814 @@
+{
+  "ran": "lisicky-seamless",
+  "rows": [
+    {
+      "label": "Vault script",
+      "onchain": 11142,
+      "builtin": 165,
+      "unit": "bytes"
+    },
+    {
+      "label": "Vault spend, memory",
+      "onchain": 14200626,
+      "builtin": 19508,
+      "unit": "mem"
+    },
+    {
+      "label": "Vault spend, steps",
+      "onchain": 8264731545,
+      "builtin": 102926772,
+      "unit": "steps"
+    },
+    {
+      "label": "Vault spend, execution fee",
+      "onchain": 1415264,
+      "builtin": 8547,
+      "unit": "lovelace"
+    },
+    {
+      "label": "Vault spend, whole fee",
+      "onchain": 1862692,
+      "builtin": 291305,
+      "unit": "lovelace"
+    },
+    {
+      "label": "Account spend, memory",
+      "onchain": 14216399,
+      "builtin": 72726,
+      "unit": "mem"
+    },
+    {
+      "label": "Account spend, steps",
+      "onchain": 8379803823,
+      "builtin": 238327186,
+      "unit": "steps"
+    },
+    {
+      "label": "Account spend, whole fee",
+      "onchain": 1942342,
+      "builtin": 374581,
+      "unit": "lovelace"
+    }
+  ],
+  "agree": {
+    "accept": 5,
+    "refuse": 9
+  },
+  "run": "https://github.com/Ryun1/improve.blue/actions/runs/52828687347",
+  "commit": "cef9e15eb54d7ff09e0a4828ce802516861c35a0",
+  "price": {
+    "cpu_constant": 79000000,
+    "cpu_per_word": 15000,
+    "memory": 10
+  },
+  "timings": [
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52828687347",
+      "commit": "cef9e15eb54d7ff09e0a4828ce802516861c35a0",
+      "at": "2026-12-30T19:58:33Z",
+      "arch": "x86_64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "source": "make bench",
+      "portable": {
+        "32": 73.062,
+        "1024": 75.911,
+        "16384": 117.028
+      },
+      "native": {
+        "32": 11.192,
+        "1024": 13.332,
+        "16384": 42.617
+      },
+      "ed25519": 49.61
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52828687347",
+      "commit": "cef9e15eb54d7ff09e0a4828ce802516861c35a0",
+      "at": "2026-12-30T19:58:33Z",
+      "arch": "x86_64",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "source": "judge, our copy",
+      "portable": {
+        "32": 56.728
+      },
+      "native": {
+        "32": 11.376
+      },
+      "ed25519": 38.097
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52828687347",
+      "commit": "cef9e15eb54d7ff09e0a4828ce802516861c35a0",
+      "at": "2026-12-30T19:58:33Z",
+      "arch": "x86_64",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "source": "judge, the record",
+      "portable": {
+        "32": 57.906
+      },
+      "native": {
+        "32": 11.416
+      },
+      "ed25519": 35.095
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52831513101",
+      "commit": "1a2ebb64ac2d5e9a5f93d3d127417f5008c52a95",
+      "at": "2026-12-30T20:15:14Z",
+      "arch": "x86_64",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "source": "make bench",
+      "portable": {
+        "32": 75.938,
+        "1024": 80.037,
+        "16384": 130.21
+      },
+      "native": {
+        "32": 17.582,
+        "1024": 20.034,
+        "16384": 54.192
+      },
+      "ed25519": 51.467
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52831513101",
+      "commit": "1a2ebb64ac2d5e9a5f93d3d127417f5008c52a95",
+      "at": "2026-12-30T20:15:14Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "source": "judge, our copy",
+      "portable": {
+        "32": 83.477
+      },
+      "native": {
+        "32": 15.92
+      },
+      "ed25519": 56.003
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52831513101",
+      "commit": "1a2ebb64ac2d5e9a5f93d3d127417f5008c52a95",
+      "at": "2026-12-30T20:15:14Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "source": "judge, the record",
+      "portable": {
+        "32": 83.264
+      },
+      "native": {
+        "32": 15.952
+      },
+      "ed25519": 55.942
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52833547765",
+      "commit": "f7d4ba63b3fc5a1ab093737a35bcdcfe4e93835c",
+      "at": "2026-12-30T20:27:13Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "source": "make bench",
+      "portable": {
+        "32": 60.093,
+        "1024": 62.749,
+        "16384": 100.502
+      },
+      "native": {
+        "32": 12.825,
+        "1024": 14.615,
+        "16384": 39.249
+      },
+      "ed25519": 39.65
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52833547765",
+      "commit": "f7d4ba63b3fc5a1ab093737a35bcdcfe4e93835c",
+      "at": "2026-12-30T20:27:13Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "source": "judge, our copy",
+      "portable": {
+        "32": 64.702
+      },
+      "native": {
+        "32": 13.588
+      },
+      "ed25519": 39.95
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52833547765",
+      "commit": "f7d4ba63b3fc5a1ab093737a35bcdcfe4e93835c",
+      "at": "2026-12-30T20:27:13Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "source": "judge, the record",
+      "portable": {
+        "32": 64.761
+      },
+      "native": {
+        "32": 13.505
+      },
+      "ed25519": 40.041
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52843168380",
+      "commit": "9c32728930dd6be942ab4d533042bf85e21a9c2a",
+      "at": "2026-12-30T21:25:43Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "source": "make bench",
+      "portable": {
+        "32": 60.409,
+        "1024": 63.03,
+        "16384": 100.784
+      },
+      "native": {
+        "32": 12.695,
+        "1024": 14.506,
+        "16384": 39.091
+      },
+      "ed25519": 39.748
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52843168380",
+      "commit": "9c32728930dd6be942ab4d533042bf85e21a9c2a",
+      "at": "2026-12-30T21:25:43Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "source": "judge, our copy",
+      "portable": {
+        "32": 63.845
+      },
+      "native": {
+        "32": 14.024
+      },
+      "ed25519": 39.824
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52843168380",
+      "commit": "9c32728930dd6be942ab4d533042bf85e21a9c2a",
+      "at": "2026-12-30T21:25:43Z",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "source": "judge, the record",
+      "portable": {
+        "32": 63.924
+      },
+      "native": {
+        "32": 13.98
+      },
+      "ed25519": 39.712
+    }
+  ],
+  "contexts": "749743b38f5953f37496be213c14885e0b1e2e82a92023c16c5ce46adc44eeaa",
+  "scripts": [
+    {
+      "name": "verifier",
+      "onchain": 11015,
+      "builtin": 39
+    },
+    {
+      "name": "vault",
+      "onchain": 11142,
+      "builtin": 165
+    },
+    {
+      "name": "account-verify",
+      "onchain": 11164,
+      "builtin": 187
+    },
+    {
+      "name": "account-spend",
+      "onchain": 149,
+      "builtin": 149
+    }
+  ],
+  "cases": [
+    {
+      "id": "smoke:withdraw/withdraw#0",
+      "kind": "accept",
+      "contract": "always-true",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 500,
+        "cpu": 64100
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 500,
+        "cpu": 64100
+      }
+    },
+    {
+      "id": "publish:register/publish#0",
+      "kind": "accept",
+      "contract": "account-verify",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 704213,
+        "cpu": 204080350
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 5096,
+        "cpu": 857864
+      }
+    },
+    {
+      "id": "refusal/vault/flipped-bit/spend#0",
+      "kind": "refuse",
+      "contract": "vault",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 14172337,
+        "cpu": 8271203067
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 1708,
+        "cpu": 100078772
+      }
+    },
+    {
+      "id": "refusal/vault/other-key/spend#0",
+      "kind": "refuse",
+      "contract": "vault",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 14191205,
+        "cpu": 8258431871
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 1708,
+        "cpu": 100078772
+      }
+    },
+    {
+      "id": "refusal/vault/output-changed/spend#0",
+      "kind": "refuse",
+      "contract": "vault",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 14190979,
+        "cpu": 8265782954
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 1708,
+        "cpu": 100078772
+      }
+    },
+    {
+      "id": "refusal/vault/other-output-signature/spend#0",
+      "kind": "refuse",
+      "contract": "vault",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 14211470,
+        "cpu": 8280993535
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 1708,
+        "cpu": 100078772
+      }
+    },
+    {
+      "id": "vault:spend-1/spend#0",
+      "kind": "accept",
+      "contract": "vault",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 14200626,
+        "cpu": 8264731545
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 19508,
+        "cpu": 102926772
+      }
+    },
+    {
+      "id": "vault:spend-2/spend#0",
+      "kind": "accept",
+      "contract": "vault",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 14182777,
+        "cpu": 8258139745
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 19508,
+        "cpu": 102926772
+      }
+    },
+    {
+      "id": "refusal/account-verify/flipped-bit/spend#0",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "refusal/account-verify/flipped-bit/spend#1",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "refusal/account-verify/flipped-bit/spend#2",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "refusal/account-verify/flipped-bit/withdraw#0",
+      "kind": "refuse",
+      "contract": "account-verify",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 14150383,
+        "cpu": 8348931487
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 2319,
+        "cpu": 205450762
+      }
+    },
+    {
+      "id": "refusal/account-spend/other-key/spend#0",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 369,
+        "cpu": 7262808
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 369,
+        "cpu": 7262808
+      }
+    },
+    {
+      "id": "refusal/account-spend/other-key/spend#1",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 369,
+        "cpu": 7262808
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 369,
+        "cpu": 7262808
+      }
+    },
+    {
+      "id": "refusal/account-spend/other-key/spend#2",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 369,
+        "cpu": 7262808
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 369,
+        "cpu": 7262808
+      }
+    },
+    {
+      "id": "refusal/account-spend/other-key/withdraw#0",
+      "kind": "refuse",
+      "contract": "account-verify",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 14172873,
+        "cpu": 8360281648
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 19419,
+        "cpu": 208186762
+      }
+    },
+    {
+      "id": "refusal/account-verify/output-changed/spend#0",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "refusal/account-verify/output-changed/spend#1",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "refusal/account-verify/output-changed/spend#2",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "refusal/account-verify/output-changed/withdraw#0",
+      "kind": "refuse",
+      "contract": "account-verify",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 14171413,
+        "cpu": 8360877496
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 2319,
+        "cpu": 205450762
+      }
+    },
+    {
+      "id": "refusal/account-spend/no-withdrawal/spend#0",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "refused",
+        "why": "case: Expected non-empty list, got empty list for casing list",
+        "mem": 299,
+        "cpu": 4281377
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "case: Expected non-empty list, got empty list for casing list",
+        "mem": 299,
+        "cpu": 4281377
+      }
+    },
+    {
+      "id": "refusal/account-spend/no-withdrawal/spend#1",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "refused",
+        "why": "case: Expected non-empty list, got empty list for casing list",
+        "mem": 299,
+        "cpu": 4281377
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "case: Expected non-empty list, got empty list for casing list",
+        "mem": 299,
+        "cpu": 4281377
+      }
+    },
+    {
+      "id": "refusal/account-spend/no-withdrawal/spend#2",
+      "kind": "refuse",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "refused",
+        "why": "case: Expected non-empty list, got empty list for casing list",
+        "mem": 299,
+        "cpu": 4281377
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "case: Expected non-empty list, got empty list for casing list",
+        "mem": 299,
+        "cpu": 4281377
+      }
+    },
+    {
+      "id": "account:spend/spend#0",
+      "kind": "accept",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "account:spend/spend#1",
+      "kind": "accept",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "account:spend/spend#2",
+      "kind": "accept",
+      "contract": "account-spend",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 17769,
+        "cpu": 10046808
+      }
+    },
+    {
+      "id": "account:spend/withdraw#0",
+      "kind": "accept",
+      "contract": "account-verify",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 14163092,
+        "cpu": 8349663399
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 19419,
+        "cpu": 208186762
+      }
+    },
+    {
+      "id": "refusal/pq-mint/other-key-hash/mint#0",
+      "kind": "refuse",
+      "contract": "pq-mint",
+      "onchain": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 303,
+        "cpu": 4439738
+      },
+      "builtin": {
+        "outcome": "refused",
+        "why": "error",
+        "mem": 303,
+        "cpu": 4439738
+      }
+    },
+    {
+      "id": "refusal/pq-mint/other-key-hash/withdraw#0",
+      "kind": "refuse",
+      "contract": "account-verify",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 14200053,
+        "cpu": 8335019571
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 19101,
+        "cpu": 173960982
+      }
+    },
+    {
+      "id": "mint:token/mint#0",
+      "kind": "accept",
+      "contract": "pq-mint",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 11503,
+        "cpu": 6231738
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 11503,
+        "cpu": 6231738
+      }
+    },
+    {
+      "id": "mint:token/withdraw#0",
+      "kind": "accept",
+      "contract": "account-verify",
+      "onchain": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 14160601,
+        "cpu": 8317935674
+      },
+      "builtin": {
+        "outcome": "unit",
+        "why": "",
+        "mem": 19101,
+        "cpu": 173960982
+      }
+    }
+  ]
+}

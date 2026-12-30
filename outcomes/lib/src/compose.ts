@@ -26,7 +26,7 @@ export const wrapperUplc = (entry: Entry): string => challengePath(entry, 'judge
 export const hexDigits = (file: string): string => readFileSync(file, 'utf8').replace(/\s/g, '').toLowerCase();
 
 /** The term of a `(program 1.1.0 <term>)` text, without `--` comments. */
-function programTerm(text: string, what: string): string {
+export function programTerm(text: string, what: string): string {
   const uncommented = text.replace(/--[^\n]*/g, '');
   const m = /^\s*\(program\s+1\.1\.0\s+([\s\S]*)\)\s*$/.exec(uncommented);
   if (!m) throw new Error(`${what} is not a (program 1.1.0 …) text`);
