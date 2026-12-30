@@ -137,6 +137,10 @@ checkout "$work/blst" "$BLST_URL" "$BLST_SHA"
 # shared library to prefer there.
 
 clibs=$work/clibs
+commits="secp256k1 $SECP_SHA, blst $BLST_SHA"
+# cabal's store has packages compiled with them, and cabal does not notice a change in them.
+[ ! -f "$clibs/done" ] || [ "$(cat "$clibs/done")" = "$commits" ] ||
+    die "$clibs is not of this script's commits ($commits): give another WORK"
 if [ ! -f "$clibs/done" ]; then
     (
         cd "$work/secp256k1"
@@ -167,7 +171,7 @@ PC
     mkdir -p "$clibs/static"
     cp "$clibs/lib/libsecp256k1.a" "$clibs/lib/libblst.a" \
         "$(pkg-config --variable=libdir libsodium)/libsodium.a" "$clibs/static/"
-    touch "$clibs/done"
+    printf '%s\n' "$commits" >"$clibs/done"
 fi
 export PKG_CONFIG_PATH=$clibs/lib/pkgconfig LD_LIBRARY_PATH=$clibs/lib
 
@@ -176,7 +180,8 @@ export PKG_CONFIG_PATH=$clibs/lib/pkgconfig LD_LIBRARY_PATH=$clibs/lib
 package=()
 if [ "$kind" = patched ]; then
     git -C "$tree" apply --index "$here/verifyMlDsaSignature.patch"
-    # The patch has the largest price there is, so that nobody runs it without a real one.
+    # The patch has the largest price there is, in steps and in memory, so that a tool that was built
+    # without this step cannot look cheap.
     python3 -I - "$here/price.json" "$tree"/plutus-core/cost-model/data/builtinCostModel*.json <<'PY'
 import json, pathlib, sys
 
@@ -186,7 +191,7 @@ if len(sys.argv) != 7:
 for name in sys.argv[2:]:
     path = pathlib.Path(name)
     text = path.read_text(encoding="utf-8")
-    for argument, field in (("intercept", "cpu_constant"), ("slope", "cpu_per_word")):
+    for argument, field in (("intercept", "cpu_constant"), ("slope", "cpu_per_word"), ("arguments", "memory")):
         number = price[field]
         if type(number) is not int or not 0 < number < 2**63 - 1:
             sys.exit(f"build.sh: price.json: {field} is {number!r}")
@@ -337,21 +342,23 @@ mapfile -t external <"$work/external"
 "$cabal" build -v1 -j1 "${in_project[@]}" "$target" ||
     die "stage 2 of the build failed: the project's own packages, or one that stage 1 left (cabal's reason is above)"
 built=$("$cabal" list-bin -v0 "${in_project[@]}" "$target")
-strip -o "$bin/uplc" "$built"
-chmod 755 "$bin/uplc"
+new=$bin/uplc.new
+strip -o "$new" "$built"
+chmod 755 "$new"
 
-### Checks
+### Checks, and then its name
 
 # Every library it needs is one that ubuntu:24.04 has a package for: see the Dockerfile.
 unset LD_LIBRARY_PATH
-libraries=$(ldd "$bin/uplc") || die "ldd cannot read uplc"
+libraries=$(ldd "$new") || die "ldd cannot read $new"
 while read -r name _; do
     case "${name##*/}" in
     "$loader" | linux-vdso.so.1 | libc.so.6 | libm.so.6 | libgmp.so.10 | libtinfo.so.6 | libz.so.1 | \
         libstdc++.so.6 | libgcc_s.so.1) ;;
-    *) die "uplc needs $name" ;;
+    *) die "$new needs $name" ;;
     esac
 done <<<"$libraries"
-has=$("$bin/uplc" print-builtin-signatures | grep -c '^verifyMlDsaSignature ' || true)
-[ "$kind:$has" = patched:1 ] || [ "$kind:$has" = unpatched:0 ] || die "the $kind uplc lists verifyMlDsaSignature $has times"
+has=$("$new" print-builtin-signatures | grep -c '^verifyMlDsaSignature ' || true)
+[ "$kind:$has" = patched:1 ] || [ "$kind:$has" = unpatched:0 ] || die "the $kind $new lists verifyMlDsaSignature $has times"
+mv "$new" "$bin/uplc"
 echo "build.sh: built the $kind uplc: $bin/uplc"
