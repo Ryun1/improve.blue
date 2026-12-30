@@ -127,13 +127,13 @@ test("a menu group with no items has no label", () => {
   assert.ok(!onlySoon.includes(">Open now<") && onlySoon.includes(">Coming up<"));
 });
 
-test("friends' challenges have a menu of their own, last in the nav, linking off the site", () => {
+test("More challenges is a menu of its own, last in the nav, linking off the site", () => {
   const t = page(shell({ menu: [item(Href.internal("a/index.html", 0), null)] }), main);
   const [, own, friends] = t.split('<details class="menu">');
   assert.ok(own!.startsWith("<summary>Challenges ") && !own!.includes("rel=\"noopener"), own);
-  assert.match(friends!, /^<summary>Friends(&#39;|') challenges /);
+  assert.match(friends!, /^<summary>More challenges /);
   const panel = friends!.slice(0, friends!.indexOf("</details>"));
-  for (const [name, url] of [["RSS-Gov", "https://rssgov.xyz/index.html"], ["Gigsy", "https://gigsy-demo.vercel.app/challenges"]]) {
+  for (const [name, url] of [["RSS-Gov", "https://rssgov.xyz/"], ["Gigsy", "https://gigsy-demo.vercel.app/challenges"]]) {
     assert.ok(panel.includes(`<a href="${url}" class="mi" rel="noopener noreferrer">`), panel);
     assert.ok(panel.includes(`<b>${name}</b>`), panel);
   }
@@ -164,7 +164,7 @@ test("menuItems lists open then upcoming at their depth", () => {
   };
   const m = menuItems(d, cfg, 1);
   assert.deepEqual(m.map((i) => i.name), ["A", "C", ...cfg.upcoming.map((u) => u.title)]);
-  assert.equal(m[0]!.href!.asStr(), "../a/index.html");
+  assert.equal(m[0]!.href!.asStr(), "../a/");
   assert.equal(m[0]!.headline, "Make A cheap.");
   assert.equal(m[0]!.cost, "0.002 ₳");
   assert.deepEqual([m[1]!.cost, m[1]!.headline], [null, ""]);
@@ -185,7 +185,7 @@ test("menuItems lists open then upcoming at their depth", () => {
   const d2: Json = { challenges: [{ slug, state: "open", page: `${slug}/index.html`, display: { name: "S" } }] };
   const m2 = menuItems(d2, cfg, 0);
   assert.equal(m2.length, cfg.upcoming.length);
-  assert.equal(m2[0]!.href!.asStr(), `${slug}/index.html`);
+  assert.equal(m2[0]!.href!.asStr(), `${slug}/`);
 });
 
 test("the aero brand is an orb and title, menu in order, no style attribute", () => {
@@ -228,15 +228,15 @@ test("notFound links absolutely under the base URL and loads its sheets", () => 
     '<link rel="alternate" type="application/json" href="https://improve.blue/challenges.json">',
     "<title>Page not found: improve.blue</title>",
     "<h1>Page not found</h1>",
-    'href="https://improve.blue/index.html" rel="noopener noreferrer">See every challenge</a>',
+    'href="https://improve.blue/" rel="noopener noreferrer">See every challenge</a>',
   ]) {
     assert.ok(t.includes(want), want);
   }
   assert.ok(!/(href|src)="(?!https:|#)/.test(t));
-  // No data, so Challenges is a plain link; the friends' menu needs none.
+  // No data, so Challenges is a plain link; the More challenges menu needs none.
   assert.equal(t.split('<details class="menu">').length, 2);
   assert.ok(!t.includes("<summary>Challenges"));
-  assert.ok(t.includes('<a href="https://improve.blue/index.html" rel="noopener noreferrer">Challenges</a>'));
+  assert.ok(t.includes('<a href="https://improve.blue/" rel="noopener noreferrer">Challenges</a>'));
   // A refused base URL: blank icon, no sheets, plain spans.
   const bad = notFound(cfg, "ftp://x", AT);
   assert.ok(bad.includes('<link rel="icon" href="data:,">'));

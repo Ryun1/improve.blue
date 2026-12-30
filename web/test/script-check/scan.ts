@@ -216,7 +216,7 @@ export const ENHANCE_JS: Expect = {
   lines: [
     [String.raw`var ROOT = /^(\.\.\/)*$/.test(root) ? root : "";`, 1],
     [String.raw`if (!/^[a-z][a-z0-9 -]*$/.test(cls)) throw new Error("class not allowed");`, 1],
-    [String.raw`var m = /^([a-z0-9-]+)\/index\.html$/.exec(a.getAttribute("href") || "");`, 1],
+    [String.raw`var m = /^([a-z0-9-]+)\/$/.exec(a.getAttribute("href") || "");`, 1],
     [String.raw`if (!/^[a-z0-9-]+$/.test(slug) || typeof fetch !== "function") return;`, 1],
   ],
   fetches: ['fetch(ROOT + "state.json", { cache: "no-store" })'],

@@ -50,7 +50,7 @@ test("a card per challenge with its own figures", () => {
   assert.equal(count(h, '<li class="cc">'), 2, h);
   assert.equal(count(h, '<li class="cc soon">'), 1, h);
   assert.equal(count(h, '<div class="cc soon cc-new">'), 1, h);
-  assert.ok(h.includes('<h2 class="cc-h"><a href="lms/index.html">LMS</a> <span class="pill open">Open</span></h2>'), h);
+  assert.ok(h.includes('<h2 class="cc-h"><a href="lms/">LMS</a> <span class="pill open">Open</span></h2>'), h);
   assert.ok(
     h.endsWith(
       '<a href="https://github.com/o/r/issues/new?template=propose-a-challenge.yml" class="button outline" rel="noopener noreferrer">Propose a challenge ↗</a></p></div>',
@@ -59,7 +59,7 @@ test("a card per challenge with its own figures", () => {
   );
   const lmsCard = h.slice(0, h.indexOf("</li>"));
   for (const s of [
-    '<a href="lms/index.html">LMS</a>',
+    '<a href="lms/">LMS</a>',
     "Cheaper LMS.",
     "0.185 ₳</span> per check",
     "<b>3.48× cheaper</b> · was 0.643 ₳",

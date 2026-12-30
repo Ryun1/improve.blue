@@ -21,13 +21,13 @@ const asset = (n) => readFileSync(path.join(__dirname, "../assets", n), "utf8");
 
 const WIN = (id, title, body) =>
   `<section class="win" id="${id}"><div class="tb"><span class="wt">${title}</span><span class="caps"></span></div><div class="client">${body}</div></section>`;
-const HUB = `<header class="site-header"><nav><details class="menu"><summary>Challenges</summary><a href="x/index.html" id="in-menu">x</a></details><a href="people/index.html" id="after-menu">People</a></nav>
-  <a class="button small" href="join/index.html">Bring your agent</a><button type="button" class="theme" hidden></button></header>
+const HUB = `<header class="site-header"><nav><details class="menu"><summary>Challenges</summary><a href="x/" id="in-menu">x</a></details><a href="people/" id="after-menu">People</a></nav>
+  <a class="button small" href="join/">Bring your agent</a><button type="button" class="theme" hidden></button></header>
   <main id="main" tabindex="-1">${WIN("welcome", "Welcome", '<a href="#challenges" id="see">See the challenges</a>')}${WIN("challenges", "Challenges", '<h2 id="inside">Cards</h2>')}</main>
   <footer class="site-footer"><a href="challenges.json">Data</a></footer>`;
 
 /** A page with `body`, its scripts run as a browser runs them. `wide` is what the 720 px media query says. */
-async function load(body, { url = "https://improve.blue/index.html", wide = true, stored = null, state = null } = {}) {
+async function load(body, { url = "https://improve.blue/", wide = true, stored = null, state = null } = {}) {
   const dom = new JSDOM(`<!doctype html><html lang="en"><head></head><body data-root="">${body}</body></html>`, { url, runScripts: "outside-only", pretendToBeVisual: true });
   const w = dom.window;
   // jsdom's own DOMContentLoaded first: the scripts below then see exactly one.

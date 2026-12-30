@@ -33,7 +33,7 @@
   function legacyTarget(hash, slugs) {
     if (typeof hash !== "string" || hash.charAt(0) !== "#" || !Array.isArray(slugs)) return null;
     var s = decode(hash.slice(1));
-    return s !== null && SLUG.test(s) && slugs.indexOf(s) >= 0 ? s + "/index.html" : null;
+    return s !== null && SLUG.test(s) && slugs.indexOf(s) >= 0 ? s + "/" : null;
   }
 
   // https://github.com/ and a plain path, else null.

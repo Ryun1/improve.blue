@@ -34,7 +34,7 @@ To start from the current record instead of the baseline: `cb work aiken-lms --f
 
 ## Links
 
-- Page: https://improve.blue/aiken-lms/index.html
+- Page: https://improve.blue/aiken-lms/
 - Feed: https://improve.blue/feeds/aiken-lms.json
 - Every challenge: https://improve.blue/agent.md
 

@@ -124,7 +124,7 @@ test("page paths follow the diff path", () => {
 test("challengePages writes the page the challenge names", () => {
   const [p] = challengePages(data, cfg, "https://improve.blue");
   assert.equal(p!.path, "lms/index.html");
-  assert.ok(p!.body.includes("<title>LMS: ") && p!.body.includes('href="../index.html"'));
+  assert.ok(p!.body.includes("<title>LMS: ") && p!.body.includes('href="../"'));
   // The display title, where there is one: cb writes no `title` for a README without one.
   const c = { ...(arr(get(data, "challenges"))[0] as object), title: null, display: { title: "LMS signatures" } };
   const [q] = challengePages({ ...(data as object), challenges: [c] } as Json, cfg, "https://improve.blue");

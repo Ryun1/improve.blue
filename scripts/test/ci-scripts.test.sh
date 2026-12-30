@@ -2723,7 +2723,7 @@ test_notify_posts_a_promotion() {
   expect "the score" has $c '^Its score, the mean of the two runs: 63\.8595\.$'
   expect "no differential sentence for a challenge without one" hasnt $c 'Haskell'
   expect "the PR-stage claim is put in its place" has $c '^The score comment above was a claim from one Submission run'
-  expect "the links" has $c '^\[The challenge.s page\](https://improve\.blue/toy/index\.html) · \[results\.jsonl\](https://github\.com/o/r/blob/main/challenges/toy/results\.jsonl)$'
+  expect "the links" has $c '^\[The challenge.s page\](https://improve\.blue/toy/) · \[results\.jsonl\](https://github\.com/o/r/blob/main/challenges/toy/results\.jsonl)$'
   expect "the summary is not in it" hasnt $c '@bob'
   expect "the comment went to PR 5 of REPO" has stub/gh.log '^gh api --paginate repos/o/r/issues/5/comments --jq '
 }

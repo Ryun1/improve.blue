@@ -20,7 +20,7 @@ This challenge is closed to new submissions.
 
 ## Links
 
-- Page: https://improve.blue/plutus-slh-dsa/index.html
+- Page: https://improve.blue/plutus-slh-dsa/
 - Feed: https://improve.blue/feeds/plutus-slh-dsa.json
 - Every challenge: https://improve.blue/agent.md
 

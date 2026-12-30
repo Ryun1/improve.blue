@@ -37,8 +37,12 @@ test("html escapes and links only through the allowlist", () => {
     s(el("td", [["data-label", "\"><script>"]], text("v"))),
     "<td data-label=\"&quot;&gt;&lt;script&gt;\">v</td>",
   );
-  assert.equal(Href.internal("aiken-lms/s/alice-x.html", 2)!.asStr(), "../../aiken-lms/s/alice-x.html");
-  assert.equal(Href.internal("index.html", 0)!.asStr(), "index.html");
+  assert.equal(Href.internal("aiken-lms/s/alice-x.html", 2)!.asStr(), "../../aiken-lms/s/alice-x");
+  assert.equal(Href.internal("index.html", 0)!.asStr(), "./");
+  assert.equal(Href.internal("index.html", 2)!.asStr(), "../../");
+  assert.equal(Href.internal("how/index.html", 1)!.asStr(), "../how/");
+  assert.equal(Href.internal("how/myindex.html", 0)!.asStr(), "how/myindex");
+  assert.equal(Href.internal("challenges.json", 0)!.asStr(), "challenges.json");
   for (const bad of ["/etc", "../x", "a/../b", "a//b", "javascript:alert(1)", "A.html", "a b", "a?b", ""]) {
     assert.equal(Href.internal(bad, 1), null, bad);
   }
@@ -51,7 +55,7 @@ test("html escapes and links only through the allowlist", () => {
   assert.equal(Href.github("https://github.com.evil.io/x"), null);
   assert.equal(
     Href.absolute("https://ryun1.github.io/pq/", "aiken-lms/index.html")!.asStr(),
-    "https://ryun1.github.io/pq/aiken-lms/index.html",
+    "https://ryun1.github.io/pq/aiken-lms/",
   );
   assert.equal(Href.absolute("javascript:x", "a"), null);
   assert.equal(s(a(null, text("t"))), "<span>t</span>");
@@ -326,7 +330,7 @@ test("urls come only from an href of the right kind", () => {
   const gh = Href.github("https://github.com/a/b?x='&y")!;
   assert.equal(s(a(gh, text("t"))), '<a href="https://github.com/a/b?x=&#39;&amp;y" rel="noopener noreferrer">t</a>');
   const local = Href.internal("index.html", 1)!;
-  assert.equal(s(a(local, lit("hub"))), '<a href="../index.html">hub</a>');
+  assert.equal(s(a(local, lit("hub"))), '<a href="../">hub</a>');
   assert.equal(
     s(aAttrs(Href.fragment("main"), [["class", "skip"]], text("Skip"))),
     '<a href="#main" class="skip">Skip</a>',
@@ -358,7 +362,7 @@ test("urls come only from an href of the right kind", () => {
   );
   assert.equal(s(blankIcon()), '<link rel="icon" href="data:,">');
   const abs = Href.absolute("http://localhost:8001", "index.html")!;
-  assert.equal(abs.asStr(), "http://localhost:8001/index.html");
+  assert.equal(abs.asStr(), "http://localhost:8001/");
   assert.ok(s(a(abs, EMPTY)).includes('rel="noopener noreferrer"'));
   assert.equal(Href.fragment("attempts").asStr(), "#attempts");
 
@@ -474,7 +478,7 @@ test("a bad attribute value is left out, not a panic", () => {
   assert.equal(droppedAttrs(), 9);
   assert.equal(droppedAttrs(), 0);
   const local = Href.internal("index.html", 0)!;
-  assert.equal(s(aAttrs(local, [["class", hostile]], text("t"))), '<a href="index.html">t</a>');
+  assert.equal(s(aAttrs(local, [["class", hostile]], text("t"))), '<a href="./">t</a>');
   assert.equal(droppedAttrs(), 1);
   assert.equal(
     s(el("p", [["id", "alice-x"], ["class", "who me"]], EMPTY)),
@@ -613,7 +617,7 @@ test("external links keep to the https allowlist", () => {
 });
 
 test("absolute links need a plain http base", () => {
-  assert.equal(Href.absolute("https://x.io/pq//", "a.html")!.asStr(), "https://x.io/pq/a.html");
+  assert.equal(Href.absolute("https://x.io/pq//", "a.html")!.asStr(), "https://x.io/pq/a");
   for (const bad of [
     "", "javascript:x", "data:text/html,x", "ftp://x.io", "//x.io", "x.io", "HTTPS://x.io", "https://", "https:///x",
     "https://user:pw@x.io", "https://user@x.io/pq", "https://x.io/a@b", "https://x.io/?q=1", "https://x.io/#f",

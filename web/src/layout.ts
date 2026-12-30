@@ -1,5 +1,5 @@
 // The page shell every page of the site is rendered in, and `404.html` (cb 0.6.3
-// pages/layout.rs). Every link a page makes is relative to its own depth and names a file; the
+// pages/layout.rs). Every link a page makes is relative to its own depth, without `.html`; the
 // one exception is `404.html`, which links, and loads its style sheets, with absolute URLs under
 // the base URL. The document is built from `html`'s typed builders; `page` and `notFound` turn
 // the `Html` into text at the very end. The Rust `data` field (`json_script`) is not ported.
@@ -220,7 +220,7 @@ function menu(items: MenuItem[], home: Href | null): Html {
   return dropdown("Challenges", panel);
 }
 
-/** The Friends' challenges menu: a link to each friend's site (one whose URL is not https is
+/** The More challenges menu: a link to each friend's site (one whose URL is not https is
  * left out, and with none left the menu is too). */
 function friendsMenu(friends: readonly Friend[] = FRIENDS): Html {
   const pals: Html[] = [];
@@ -235,11 +235,11 @@ function friendsMenu(friends: readonly Friend[] = FRIENDS): Html {
     ]);
     pals.push(aAttrs(h, [["class", "mi"]], body));
   }
-  return pals.length > 0 ? dropdown("Friends' challenges", pals) : EMPTY;
+  return pals.length > 0 ? dropdown("More challenges", pals) : EMPTY;
 }
 
 /** The header: the brand, the Challenges menu (a plain link where there is none), People, How it
- * works, the Friends' challenges menu, the "Bring your agent" button and the theme toggle. */
+ * works, the More challenges menu, the "Bring your agent" button and the theme toggle. */
 function header(cfg: SiteConfig, nav: Nav, items: MenuItem[] | null): Html {
   const challenges = items !== null ? menu(items, nav.home) : a(nav.home, text("Challenges"));
   return el(

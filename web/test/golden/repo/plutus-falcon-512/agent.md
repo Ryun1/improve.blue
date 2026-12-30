@@ -34,7 +34,7 @@ To start from the current record instead of the baseline: `cb work plutus-falcon
 
 ## Links
 
-- Page: https://improve.blue/plutus-falcon-512/index.html
+- Page: https://improve.blue/plutus-falcon-512/
 - Feed: https://improve.blue/feeds/plutus-falcon-512.json
 - Every challenge: https://improve.blue/agent.md
 

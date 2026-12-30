@@ -44,18 +44,22 @@ test("check_links finds broken links", () => {
   const out = mkdtempSync(join(tmpdir(), "web-links-"));
   mkdirSync(join(out, "d"));
   const TX = "https://preview.cardanoscan.io/transaction/";
-  writeFileSync(join(out, "index.html"), PAGE(`<h1>a</h1><a href="d/p.html#x">p</a><a href="gone.html">g</a><a href="https://example.com/">e</a><a href="${FRIENDS[0]!.url}">f</a><a href="${TX}${"a".repeat(64)}">t</a><a href="${TX}no-hash">n</a>`));
+  writeFileSync(join(out, "index.html"), PAGE(`<h1>a</h1><a href="d/p#x">p</a><a href="gone">g</a><a href="d/">i</a><a href="d/q.html">q</a><a href="./">h</a><a href="https://example.com/">e</a><a href="${FRIENDS[0]!.url}">f</a><a href="${TX}${"a".repeat(64)}">t</a><a href="${TX}no-hash">n</a>`));
   writeFileSync(join(out, "d/p.html"), PAGE("<h1>p</h1>"));
+  writeFileSync(join(out, "d/q.html"), PAGE("<h1>q</h1>"));
+  writeFileSync(join(out, "d/index.html"), PAGE("<h1>i</h1>"));
   writeFileSync(join(out, "d/orphan.html"), PAGE("<h1>o</h1>"));
   const p = checkLinks(out, "https://improve.blue");
   assert.ok(p.some((x) => x.includes("not relative, nor under the base URL")));
   assert.ok(p.some((x) => x.includes("no such id on the target page")));
-  assert.ok(p.some((x) => x.includes("no such file")));
-  // A friend's site (the Friends' challenges menu) is allowed, as a challenge's own [[links]] are.
+  assert.deepEqual(p.filter((x) => x.includes("no such file")), ['index.html: href="gone": no such file']);
+  // A page's address has no .html.
+  assert.deepEqual(p.filter((x) => x.includes("without .html")), ['index.html: href="d/q.html": a page\'s address without .html']);
+  // A friend's site (the More challenges menu) is allowed, as a challenge's own [[links]] are.
   assert.ok(!p.some((x) => x.includes(FRIENDS[0]!.url)));
   // So is a transaction on the preview explorer (a closed challenge's results), and nothing else there.
   assert.deepEqual(p.filter((x) => x.includes(TX)), [`index.html: href="${TX}no-hash": not a transaction hash`]);
-  assert.ok(p.some((x) => x.includes("not reachable")));
+  assert.deepEqual(p.filter((x) => x.includes("not reachable")), ["d/orphan.html: not reachable from index.html"]);
 });
 
 test("raw markup check reads tags, not text", () => {

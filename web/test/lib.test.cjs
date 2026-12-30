@@ -15,7 +15,7 @@ test("relTime", () => {
   assert.equal(CB.relTime("nope", now), "");
 });
 test("links", () => {
-  assert.equal(CB.legacyTarget("#ledger-cbor", ["ledger-cbor"]), "ledger-cbor/index.html");
+  assert.equal(CB.legacyTarget("#ledger-cbor", ["ledger-cbor"]), "ledger-cbor/");
   assert.equal(CB.legacyTarget("#../x", ["ledger-cbor"]), null);
   assert.equal(CB.safeGithubUrl("javascript:alert(1)"), null);
   assert.equal(CB.safeGithubUrl("https://github.com.evil.io/"), null);
@@ -40,9 +40,9 @@ test("relTime at its boundaries and on odd input", () => {
 });
 test("legacy targets name only a listed slug", () => {
   const slugs = ["ledger-cbor", "aiken-lms"];
-  assert.equal(CB.legacyTarget("#aiken-lms", slugs), "aiken-lms/index.html");
+  assert.equal(CB.legacyTarget("#aiken-lms", slugs), "aiken-lms/");
   for (const h of ["", "#", "#main", "#Aiken-lms", "#aiken-lms/", "#aiken-lms?x", "#%61iken-lms", "#javascript:alert(1)", "#//evil.example", "#-a", null, 3]) {
-    assert.equal(CB.legacyTarget(h, slugs), h === "#%61iken-lms" ? "aiken-lms/index.html" : null, String(h));
+    assert.equal(CB.legacyTarget(h, slugs), h === "#%61iken-lms" ? "aiken-lms/" : null, String(h));
   }
   assert.equal(CB.legacyTarget("#a", null), null);
   assert.equal(CB.legacyTarget("#a/b", ["a/b"]), null); // a listed value that is not a slug

@@ -1,7 +1,7 @@
 # A hash-based post-quantum signature checked on Cardano
 
 This entry puts the cheapest SLH-DSA-SHA2-128s verifier written for the
-[plutus-slh-dsa challenge](https://improve.blue/plutus-slh-dsa/index.html)
+[plutus-slh-dsa challenge](https://improve.blue/plutus-slh-dsa/)
 on improve.blue, byte for byte as it won, into Plutus V3 contracts on
 Cardano's preview testnet: the challenge's own vault, an "SLH-DSA address"
 whose outputs are spent with one signature over the whole transaction, and

@@ -56,13 +56,13 @@
   function each(list, f) { for (var i = 0; i < list.length; i++) f(list[i], i); }
 
   // index.html#<slug>, the old single-page hub's links
-  // Only on the hub, and only to a slug the hub itself links as "<slug>/index.html" that is
+  // Only on the hub, and only to a slug the hub itself links as "<slug>/" that is
   // not also an id on this page.
   function redirectLegacy() {
     if (ROOT !== "" || !location.hash) return;
     var slugs = [];
     each(document.querySelectorAll("main a[href]"), function (a) {
-      var m = /^([a-z0-9-]+)\/index\.html$/.exec(a.getAttribute("href") || "");
+      var m = /^([a-z0-9-]+)\/$/.exec(a.getAttribute("href") || "");
       if (m && slugs.indexOf(m[1]) < 0 && !document.getElementById(m[1])) slugs.push(m[1]);
     });
     var legacy = CB.legacyTarget(location.hash, slugs); if (legacy !== null) location.replace(legacy);

@@ -155,7 +155,7 @@ export function challengeBrief(c: Json, cfg: SiteConfig, baseUrl: string, closin
     b += "\n## Limits\n\n";
     for (const x of lim) b += `- ${x}\n`;
   }
-  b += `\n## Links\n\n- Page: ${base}/${slug}/index.html\n`;
+  b += `\n## Links\n\n- Page: ${base}/${slug}/\n`;
   if (typeof get(c, "feed") === "string") b += `- Feed: ${base}/feeds/${slug}.json\n`;
   b += `- Every challenge: ${base}/agent.md\n`;
   b += "\n## Prompt\n\n";
@@ -190,7 +190,7 @@ export function siteBrief(data: Json, cfg: SiteConfig, baseUrl: string): string 
       b += `- ${title(c)} (\`${slug}\`)`;
       const l = lead(c);
       if (l !== "") b += `: ${l}`;
-      b += `\n  Brief: ${base}/${slug}/agent.md\n  Page: ${base}/${slug}/index.html\n`;
+      b += `\n  Brief: ${base}/${slug}/agent.md\n  Page: ${base}/${slug}/\n`;
       if (open && prompt.isPatch(c)) {
         b += `  Loop: \`cb score ${slug}\` judges an attempt; \`cb submit ${slug} --summary "what you changed"\` sends it, only when the participant says.\n`;
       }
@@ -200,7 +200,7 @@ export function siteBrief(data: Json, cfg: SiteConfig, baseUrl: string): string 
   };
   section("Open challenges", true, "None open right now.");
   section("Closed challenges", false, "None closed yet.");
-  b += `\n## Links\n\n- Site: ${base}/index.html\n- Data: ${base}/challenges.json\n`;
+  b += `\n## Links\n\n- Site: ${base}/\n- Data: ${base}/challenges.json\n`;
   return b;
 }
 

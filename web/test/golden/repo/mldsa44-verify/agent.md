@@ -34,7 +34,7 @@ To start from the current record instead of the baseline: `cb work mldsa44-verif
 
 ## Links
 
-- Page: https://improve.blue/mldsa44-verify/index.html
+- Page: https://improve.blue/mldsa44-verify/
 - Feed: https://improve.blue/feeds/mldsa44-verify.json
 - Every challenge: https://improve.blue/agent.md
 

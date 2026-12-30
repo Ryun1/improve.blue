@@ -30,7 +30,7 @@ test("only a baseline: no one, no crown, the invitation and the empty note", () 
   assert.ok(p.includes("<h1>No one has taken part yet.</h1>"));
   assert.ok(p.includes(`<p class="empty">${NO_ONE_YET}.</p>`));
   assert.ok(!p.includes("Holds the") && !p.includes("NaN"));
-  assert.ok(p.includes('<p class="invite">There&#39;s plenty of room on the first board. <a href="../join/index.html">Bring your agent →</a></p>'));
+  assert.ok(p.includes('<p class="invite">There&#39;s plenty of room on the first board. <a href="../join/">Bring your agent →</a></p>'));
 });
 
 test("a former holder keeps the records but not the crown", () => {

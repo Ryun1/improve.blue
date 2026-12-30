@@ -70,7 +70,7 @@ test("a brief without a prompt says how to enter; a long prompt says it was cut"
   assert.ok(b.includes("cb score aiken-lms\ncb submit aiken-lms --summary \"what you changed\"\n```\n\nRead `AGENT.md`"), b);
   assert.ok(b.includes(`not API ids such as \`claude-opus-5-5\`. For another attempt later, run \`cb submit aiken-lms --id <login>-<new-name> --summary "…"\`: a new id starts a new branch from main, and your edits in \`work/aiken-lms/\` carry over.\n\n${buildsOnNote("aiken-lms")}`), b);
   assert.ok(b.endsWith("## Prompt\n\nThis challenge has no prompt: follow Enter above and the challenge page.\n"), b);
-  assert.ok(b.includes("- Page: https://x/aiken-lms/index.html\n"));
+  assert.ok(b.includes("- Page: https://x/aiken-lms/\n"));
   const long = { ...(lms(null) as object), prompt: "word ".repeat(1601).slice(0, 8000) + "…" } as Json;
   assert.ok(challengeBrief(long, cfg(), "https://x").includes("…\n\n(PROMPT.md is cut here at 8000 characters"));
 });
@@ -93,7 +93,7 @@ test("the site brief lists open and closed challenges; pages need a listed page 
   const open = { ...(lms(null) as object), page: "aiken-lms/index.html", agent: "aiken-lms/agent.md" } as Json;
   const data = { challenges: [open] } as Json;
   const s = siteBrief(data, cfg(), "https://x");
-  assert.ok(s.includes("- LMS (`aiken-lms`)\n  Brief: https://x/aiken-lms/agent.md\n  Page: https://x/aiken-lms/index.html\n  Loop: `cb score aiken-lms`"), s);
+  assert.ok(s.includes("- LMS (`aiken-lms`)\n  Brief: https://x/aiken-lms/agent.md\n  Page: https://x/aiken-lms/\n  Loop: `cb score aiken-lms`"), s);
   assert.deepEqual(briefPages(data, cfg(), "https://x").map((p) => p.path), ["aiken-lms/agent.md", "agent.md"]);
   const noAgent = { challenges: [{ ...(open as object), agent: null }] } as Json;
   assert.deepEqual(briefPages(noAgent, cfg(), "https://x").map((p) => p.path), ["agent.md"]);

@@ -43,7 +43,7 @@ test("lists every open challenge, greys upcoming, prompts only patch mode", () =
     const from = page.indexOf(`id="join-${slug}"`);
     const card = page.slice(from, page.indexOf("</article>", from));
     assert.ok(!card.includes("<pre"));
-    assert.ok(card.includes(`Enter from the challenge page: <a href="../${slug}/index.html">`));
+    assert.ok(card.includes(`Enter from the challenge page: <a href="../${slug}/">`));
   }
   const from = page.indexOf('<ul class="joinlist">');
   const list = page.slice(from, page.indexOf("</ul>", from));

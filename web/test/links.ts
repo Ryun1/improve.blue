@@ -128,6 +128,14 @@ export function resolveFrom(dir: string[], path: string): string | null {
   return segs.join("/");
 }
 
+/** The file GitHub Pages serves for `path` from the directory `dir`: a path ending in `/` is
+ * that directory's index.html, and one that names no file is the page `<path>.html`. */
+function pageFile(out: string, dir: string[], path: string): string | null {
+  if (path === "" || path.endsWith("/")) return resolveFrom(dir, `${path}index.html`);
+  const r = resolveFrom(dir, path);
+  return r !== null && kind(join(out, r)) === "none" && kind(join(out, `${r}.html`)) === "file" ? `${r}.html` : r;
+}
+
 function kind(p: string): "file" | "dir" | "none" {
   try {
     const s = statSync(p);
@@ -161,7 +169,8 @@ type Json = any; // challenges.json, read as the Rust reads it: a missing key is
  * avatar; a `[[links]]` URL challenges.json lists or a friend's (web/src/friends.ts); `https://github.com/` then `[A-Za-z0-9._/-]+`;
  * a transaction on the preview explorer (a closed challenge's results);
  * `<base>/<path>[#id]` naming an existing file; or, except in `404.html`, a relative
- * `<path>[#id]` naming an existing file inside `out`. Also: no `id` twice on a page, exactly one
+ * `<path>[#id]` naming an existing file inside `out`. A page is named as GitHub Pages serves it,
+ * without `.html` (`pageFile`). Also: no `id` twice on a page, exactly one
  * `<h1>`, every page but 404.html reachable from index.html, and every page and agent that
  * challenges.json names exists. */
 export function checkLinks(out: string, base: string): string[] {
@@ -233,10 +242,11 @@ export function checkLinks(out: string, base: string): string[] {
         } else {
           let trimmed = path;
           while (trimmed.startsWith(prefix)) trimmed = trimmed.slice(prefix.length);
-          if (!pathOk(trimmed)) {
+          if (path.endsWith(".html")) say(bad("a page's address without .html"));
+          if (!pathOk(trimmed) && path !== prefix) {
             say(bad("characters outside [A-Za-z0-9._/-]"));
           } else {
-            const r = fromRoot !== null ? resolveFrom([], fromRoot) : resolveFrom(dir, path);
+            const r = pageFile(out, fromRoot !== null ? [] : dir, fromRoot ?? path);
             if (r === null) {
               say(bad("leaves the site or has an empty segment"));
             } else {

@@ -624,6 +624,10 @@ function isPath(path: string, ok: (c: number) => boolean): boolean {
 const internalByte = (c: number): boolean =>
   isLower(c) || isDigit(c) || c === 0x2e || c === 0x5f || c === 0x2f || c === 0x2d;
 
+/** A page's file as its address, which GitHub Pages serves too: `x/index.html` is `x/`, and
+ * `x/y.html` is `x/y`. Any other file keeps its name. */
+const pageUrl = (path: string): string => path.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "");
+
 const validDepth = (d: number): boolean => Number.isInteger(d) && d >= 0 && d <= MAX_DEPTH;
 
 /** A URL that passed the allowlist. Only the builders below make one. */
@@ -671,12 +675,12 @@ export class Href {
     return new Href(`${base.value}/${rel.url}`, "absolute-asset");
   }
 
-  /** A path from the site root ("aiken-lms/s/x.html"), seen from a page `depth` dirs deep. Some
-   * only if every char is `[a-z0-9._/-]`, no segment is "" "." or ".." (nor ends with "."), and
+  /** A path from the site root ("aiken-lms/s/x.html"), seen from a page `depth` dirs deep,
+   * without its `.html` (`pageUrl`; the site root is `./` from the root itself). Some only if every char is `[a-z0-9._/-]`, no segment is "" "." or ".." (nor ends with "."), and
    * it doesn't start with "/". */
   static internal(path: string, depth: number): Href | null {
     return validDepth(depth) && isPath(path, internalByte)
-      ? new Href(`${"../".repeat(depth)}${path}`, "internal")
+      ? new Href(`${"../".repeat(depth)}${pageUrl(path)}` || "./", "internal")
       : null;
   }
 
@@ -727,12 +731,12 @@ export class Href {
     return isLink(url) ? new Href(url, "github") : null;
   }
 
-  /** `path` (as in `internal`) under the site's `--base-url`, checked again here, with no `@`
+  /** `path` (as in `internal`, its `.html` dropped too) under the site's `--base-url`, checked again here, with no `@`
    * anywhere in it. */
   static absolute(baseUrlRaw: string, path: string): Href | null {
     const base = baseUrl(baseUrlRaw);
     if (!base.ok || base.value.includes("@") || !isPath(path, internalByte)) return null;
-    return new Href(`${base.value}/${path}`, "absolute");
+    return new Href(`${base.value}/${pageUrl(path)}`, "absolute");
   }
 
   /** A file the export step wrote under `<base>/<slug>/` (`record.json`'s URLs): `url` must be

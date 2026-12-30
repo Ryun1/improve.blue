@@ -1,7 +1,7 @@
 # A one-time signature, used one leaf at a time, on Cardano
 
 This entry puts the cheapest LMS verifier written for the
-[aiken-lms challenge](https://improve.blue/aiken-lms/index.html) on
+[aiken-lms challenge](https://improve.blue/aiken-lms/) on
 improve.blue, byte for byte as it won, into a contract on Cardano's
 preview testnet: a lock whose datum carries a counter, spent again and
 again, each spend signed at a fresh leaf of a hash-based, post-quantum key.

@@ -4,7 +4,7 @@ On 14 December 2026, [this transaction](https://preview.cardanoscan.io/transacti
 spent three outputs on Cardano's preview testnet with one ML-DSA-44
 signature. A Plutus V3 script checked the signature on chain, using the
 cheapest ML-DSA-44 verifier then written for the
-[plutus-ml-dsa-44 challenge](https://improve.blue/plutus-ml-dsa-44/index.html)
+[plutus-ml-dsa-44 challenge](https://improve.blue/plutus-ml-dsa-44/)
 on improve.blue, byte for byte as it won.
 
 > **Warning.** Nothing here is audited. These contracts are demonstrations

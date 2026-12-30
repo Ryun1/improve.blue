@@ -34,7 +34,7 @@ To start from the current record instead of the baseline: `cb work plutus-ml-dsa
 
 ## Links
 
-- Page: https://improve.blue/plutus-ml-dsa-44/index.html
+- Page: https://improve.blue/plutus-ml-dsa-44/
 - Feed: https://improve.blue/feeds/plutus-ml-dsa-44.json
 - Every challenge: https://improve.blue/agent.md
 
