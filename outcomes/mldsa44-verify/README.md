@@ -38,6 +38,9 @@ not supported. The CIP's four-byte headers are not parsed here.
 A Haskell package around the library, which does parse them, is in
 [`haskell/`](haskell/).
 
+Plutus's `uplc` with the builtin itself, calling that package, is in
+[`plutus/`](plutus/).
+
 ```sh
 cd c
 make              # build/libmldsa44verify.a
