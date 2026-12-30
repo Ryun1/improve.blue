@@ -13,7 +13,7 @@ import { chain, meanRatio, recordAt } from "./chain.ts";
 import { ada, adaCost, isCommit } from "./data.ts";
 import { aAttrs, concat, EMPTY, el, Href, svgAvatar, text, untrustedPlain, type Html } from "./html.ts";
 import { arr, asU64, finite, get, strOf, type Json } from "./json.ts";
-import { barFor, epoch, minus, outcome, ratioNeeded, recordIsBaseline, targetText, utc, valueText, ymd } from "./num.ts";
+import { barFor, epoch, minus, outcome, ratioNeeded, recordIsBaseline, stepPct, targetText, utc, valueText, ymd } from "./num.ts";
 import { rustExp, rustFixed } from "./rustfmt.ts";
 import { rustTrim, splitWhitespace } from "./text.ts";
 
@@ -648,10 +648,13 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     const ty = y(s.toBeat);
     const parts: Html[] = [line("", l, w - r, ty, ty, EMPTY)];
     const tt = targetText(c);
+    // On a chain a value would be read against the wrong scale: the step instead.
+    const pct = stepPct(bipsOf(c));
+    const chainedBar = pct === null ? "bar: any improvement" : `bar: ${pct} past ${size === "wide" ? "the " : ""}record`;
     if (tt !== null) {
       // Under the line (the bar is always better than the record, so below it) and at its start,
       // where the line is still up at the baseline and the newest faces are not.
-      parts.push(place("", "start", s.chained ? `bar ${ratioNeeded(maxi, bipsOf(c))}${size === "wide" ? " the record" : ""}` : `bar ${minus(tt)}`, along(ty + 14, ty - 5)));
+      parts.push(place("", "start", s.chained ? chainedBar : `bar ${minus(tt)}`, along(ty + 14, ty - 5)));
     }
     body.push(el("g", [["class", "bar-line"]], concat(parts)));
   }

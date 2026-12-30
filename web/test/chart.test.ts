@@ -447,7 +447,7 @@ test("a CPU-timed challenge's line only steps towards better", () => {
     assert.equal(ys.length, 2);
     assert.ok(ys[1]! > ys[0]!, `a step back up: ${ys}`);
     assert.ok(w.includes("Record 1.545× cumulative<"), w);
-    assert.ok(w.includes(w.includes("chart-wide") ? "bar at least 1.0100× the record<" : "bar at least 1.0100×<"), w);
+    assert.ok(w.includes(w.includes("chart-wide") ? ">bar: 1% past the record<" : ">bar: 1% past record<"), w);
     assert.ok(w.includes("Record: 1.500× cumulative, 1.5000× the baseline, measured 1.600×, a, 2026-12-02 00:00 UTC"), w);
     assert.ok(w.includes("Record: 1.545× cumulative, 1.0300× the record before it, measured 1.400×, b, 2026-12-03 00:00 UTC"), w);
     assert.ok(w.includes("Valid, not a record: 1.0050× the record, measured 1.700×, c, 2026-12-03 12:00 UTC"), w);

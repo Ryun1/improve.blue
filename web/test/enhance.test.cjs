@@ -183,18 +183,45 @@ function observer() {
 const CHARTS = '<svg class="chart chart-wide"></svg><svg class="chart chart-narrow"></svg>';
 const chartClasses = (p) => [...p.w.document.querySelectorAll("svg")].map((e) => e.getAttribute("class"));
 
-test("a graph waits until it is seen, then draws once", { skip }, async () => {
+/** What an observer reports of `e`: `ratio` of its height is on a screen `screen` px high. */
+const seen = (e, ratio, height = 400, screen = 900) => ({
+  target: e, isIntersecting: ratio > 0, intersectionRatio: ratio, intersectionRect: { height: ratio * height }, rootBounds: { height: screen },
+});
+
+test("a graph waits until most of it is seen, then draws once", { skip }, async () => {
   const { made, Observer } = observer();
   const p = await load(CHARTS, { observer: Observer });
   assert.deepEqual(chartClasses(p), ["chart chart-wide chart-wait", "chart chart-narrow chart-wait"]);
   const [io] = made;
-  assert.equal(io.options.threshold, 0.35);
   const [wide, narrow] = io.on;
-  io.f([{ target: wide, isIntersecting: false }]);
+  // Its top half is on screen as the page opens: the steps and faces are still below the fold.
+  io.f([seen(wide, 0.55), seen(narrow, 0)]);
   assert.deepEqual(chartClasses(p), ["chart chart-wide chart-wait", "chart chart-narrow chart-wait"]);
-  io.f([{ target: wide, isIntersecting: true }]);
+  const timers = [];
+  p.w.setTimeout = (f, ms) => timers.push([f, ms]);
+  io.f([seen(wide, 0.85)]);
   assert.deepEqual(chartClasses(p), ["chart chart-wide chart-play", "chart chart-narrow chart-wait"]);
   assert.deepEqual(io.on, [narrow]);
+  // Once drawn (1.85 s) it is a plain graph again: nothing is left to replay on a resize.
+  assert.equal(timers.length, 1);
+  assert.ok(timers[0][1] > 1850);
+  timers[0][0]();
+  assert.deepEqual(chartClasses(p), ["chart chart-wide", "chart chart-narrow chart-wait"]);
+});
+
+test("a graph taller than the screen draws when it fills most of it", { skip }, async () => {
+  const { made, Observer } = observer();
+  const p = await load(CHARTS, { observer: Observer });
+  const [io] = made;
+  const [wide] = io.on;
+  io.f([seen(wide, 0.3, 560, 340)]); // half the screen
+  assert.equal(chartClasses(p)[0], "chart chart-wide chart-wait");
+  io.f([seen(wide, 0.4, 560, 340)]); // two thirds of it
+  assert.equal(chartClasses(p)[0], "chart chart-wide chart-play");
+  // It is told at every twentieth on the way, not only at the two ends.
+  const t = io.options.threshold;
+  for (let i = 1; i < t.length; i++) assert.ok(t[i] - t[i - 1] < 0.051, `${t}`);
+  assert.ok(t[0] <= 0.1 && t.at(-1) >= 0.8, `${t}`);
 });
 
 test("a browser that cannot say what is seen shows the finished graph", { skip }, async () => {

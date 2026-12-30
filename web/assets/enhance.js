@@ -363,18 +363,21 @@
     });
   }
 
-  // A record graph's line is drawn when the graph is first seen (style.css). It is hidden only
-  // once something watches for that.
+  // A record graph's line is drawn when most of the graph is first seen (style.css), or, on a
+  // screen it does not fit, when it fills most of that. It is hidden only once something watches
+  // for that, and drawn once: the class goes when the last face is in, after 1.85 s.
   function charts() {
     if (typeof IntersectionObserver !== "function") return;
     var io = new IntersectionObserver(function (entries) {
       each(entries, function (en) {
         var c = en.target;
         if (!en.isIntersecting) return;
+        if (en.intersectionRatio < 0.8 && en.rootBounds && en.intersectionRect.height < 0.6 * en.rootBounds.height) return;
         io.unobserve(c);
         attr(c, "class", c.getAttribute("class").replace("chart-wait", "chart-play"));
+        setTimeout(function () { attr(c, "class", c.getAttribute("class").replace(" chart-play", "")); }, 2500);
       });
-    }, { threshold: 0.35 });
+    }, { threshold: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8] });
     each(document.querySelectorAll("svg.chart"), function (c) {
       io.observe(c);
       attr(c, "class", c.getAttribute("class") + " chart-wait");
