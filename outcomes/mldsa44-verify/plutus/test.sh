@@ -173,6 +173,7 @@ for case in json.loads((here / "long-messages.json").read_text(encoding="utf-8")
     check("long messages", f"{size} bytes", outcome(case["key"], long.hex(), case["signature"]), ("true", None))
     other = long[:-1] + bytes([long[-1] ^ 1])
     check("long messages", f"{size} bytes, the last bit flipped", outcome(case["key"], other.hex(), case["signature"]), ("false", None))
+check("long messages", "how many", counts["long messages"], 4)
 check("long messages", "65,537 bytes", outcome(key, "33" * 65537, signature), ("refused", "verifyMlDsaSignature: ByteString overflow"))
 
 # 5. The unpatched tool. What is left in models is without the new builtin's lines.
