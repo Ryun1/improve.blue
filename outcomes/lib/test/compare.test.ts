@@ -41,9 +41,16 @@ test('each row and the text name the network of the entry, and the links go to i
   for (const r of tableRows.slice(1)) assert.match(r, /\(https:\/\/preview\.cardanoscan\.io\/transaction\/[0-9a-f]{64}\) \|$/);
   assert.ok(block.includes("vault spend as it ran on its test network: preprod for ML-DSA-44, preview for SLH-DSA-SHA2-128s and LMS (`vault:spend-1` for"), block);
   assert.ok(block.includes('the rest from its results file (`results/preprod.json` or `results/preview.json`)'));
-  assert.ok(block.includes('the per-transaction limits, which are the same on both networks;'));
+  assert.ok(block.includes('The rows are from two networks, but these limits and the prices that make up a fee are the same on both.'));
+  // Which is so of the parameters that preview and preprod gave.
+  const [a, b] = [PREVIEW, PREPROD].map((n) => {
+    const p = JSON.parse(readFileSync(join(import.meta.dirname, `fixtures/${n.name}-protocol-params.json`), 'utf8'));
+    return [p.maxTxExecutionUnits, p.maxTxSize, p.executionUnitPrices, p.txFeePerByte, p.txFeeFixed, p.minFeeRefScriptCostPerByte];
+  });
+  assert.ok(a.every((x) => x !== undefined));
+  assert.deepEqual(a, b);
   const same = renderCompare([{ ...mlDsa, network: PREVIEW }, rows[1], rows[2]]);
-  assert.ok(same.includes('as it ran on preview (`vault:spend-1`') && same.includes('(`results/preview.json`)') && same.includes('the per-transaction limits of preview;'));
+  assert.ok(same.includes('as it ran on preview (`vault:spend-1`') && same.includes('(`results/preview.json`)') && same.includes('the per-transaction limits of preview;') && !same.includes('two networks'));
   assert.doesNotMatch(same, /preprod/);
 });
 

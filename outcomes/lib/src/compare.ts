@@ -148,7 +148,7 @@ export function renderCompare(rows: CompareRow[]): string {
   const fees = rows.map((r) => BigInt(r.spend.fee));
   const cheapest = rows[fees.indexOf(fees.reduce((a, b) => (b < a ? b : a)))];
   const checks: [boolean, string][] = [
-    [peak(ml) > 0.9 && peak(ml) > sizeShare(ml), 'ML-DSA-44 is no longer bound by its execution budget'],
+    [peak(ml) > 0.5 && memShare(ml) > cpuShare(ml) && peak(ml) > sizeShare(ml), 'ML-DSA-44 is no longer bound by its execution budget, memory first'],
     [peak(slh) < 0.5 && peak(lms) < 0.5, 'SLH-DSA or LMS uses half of a budget limit or more'],
     [slhSig > room, 'a second SLH-DSA signature now fits in the spend'],
     [cheapest === lms && lms.leaves !== null, 'LMS is not the cheapest spend, or lms.ts gives no LEAVES'],
@@ -165,7 +165,7 @@ export function renderCompare(rows: CompareRow[]): string {
   const names = [...byNetwork.keys()];
   const where = `on ${names.length === 1 ? names[0] : `its test network: ${[...byNetwork].map(([name, schemes]) => `${name} for ${listed(schemes)}`).join(', ')}`}`;
   const text = [
-    `Each row is the entry's first vault spend as it ran ${where} (${which}). The key, signature and record sizes come from each entry's scheme module and \`verifier/\`, the vault's size from its \`contracts/build/scripts.json\`, the rest from its results file (${names.map((n) => `\`results/${n}.json\``).join(' or ')}). Memory and steps are the units the transaction declared, with their share of the per-transaction limits${names.length === 1 ? ` of ${names[0]}` : ', which are the same on both networks'}; a transaction may also be at most ${int(MAX_TX_BYTES)} bytes.`,
+    `Each row is the entry's first vault spend as it ran ${where} (${which}). The key, signature and record sizes come from each entry's scheme module and \`verifier/\`, the vault's size from its \`contracts/build/scripts.json\`, the rest from its results file (${names.map((n) => `\`results/${n}.json\``).join(' or ')}). Memory and steps are the units the transaction declared, with their share of the per-transaction limits${names.length === 1 ? ` of ${names[0]}` : ''}; a transaction may also be at most ${int(MAX_TX_BYTES)} bytes.${names.length === 1 ? '' : ' The rows are from two networks, but these limits and the prices that make up a fee are the same on both.'}`,
     '',
     table(head, ['l', 'l', 'r', 'r', 'l', 'r', 'r', 'r', 'r', 'r', 'l', 'l'], body),
     '',

@@ -51,6 +51,10 @@ network, whatever `PQ_DEMO_KOIOS` says. A results file names its network and
 magic, and one of the other network is refused. Addresses do not tell the two
 apart: the same key has the same address on both.
 
+On 30 December 2026 preprod was at protocol version 11, as mainnet was, and
+preview at version 12. The recorded runs of `aiken-lms` and `plutus-slh-dsa`
+are from before preview moved. No run at version 12 is recorded here.
+
 ## Environment variables
 
 | Variable | Default | What it changes |

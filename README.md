@@ -32,7 +32,7 @@ prices of new Plutus builtins and how wallets should pay:
 A closed challenge takes no more submissions, but its work is there to pick
 up: its page shows the result and what is left to try, `cb work <slug> --from
 record` still copies out the final program, and [`outcomes/`](outcomes/) has
-the contracts that ran it on Cardano's preview testnet.
+the contracts that ran it on a Cardano test network.
 
 The record of each challenge, open or closed, can be downloaded from the site:
 `https://improve.blue/<slug>/record.tar.gz` (its source), `record.patch` (the

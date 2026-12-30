@@ -51,7 +51,7 @@ const shape = (memMax: number, cpuMax: number): Shape => ({
   samples: [],
 });
 const headroom: Headroom = { n: 1000, limits: { mem: 16_500_000, cpu: 10_000_000_000 }, vault: shape(15_978_842, 9_050_661_100), account: shape(16_028_966, 9_181_563_381) };
-const record: ChallengeRecord = { submission: 'sub', by: 'someone', pr: 1, buildsOn: 'prev', value: 2, runs: [{ feeRatio: 2, wrapperFee: 1_703_564.3, wrapperExecFee: 1_567_574.3 }] };
+const record: ChallengeRecord = { submission: 'sub', by: 'someone', pr: 1, buildsOn: 'prev', value: 2, runs: [{ feeRatio: 2, memMax: 3, wrapperFee: 1_703_564.3, wrapperExecFee: 1_567_574.3 }] };
 
 /** The fixture as a results file, read back as the report reads one. */
 function fixtureFile(r: Results): Results {
@@ -158,18 +158,24 @@ test('the headline numbers in the prose match the results files and the challeng
   const rec = readChallengeRecord();
   const step = (name: string) => r.steps.find((s) => s.step === name)!;
   const tadaRound = (fee: string, places: number): string => (Number(fee) / 1e6).toFixed(places);
+  const spareMem = (s: Shape): number => Math.round((1 - s.mem.max / h.limits.mem) * 100);
   const claims: [string, boolean][] = [
     [`the demo made ${WORDS[r.steps.length]} transactions on preprod, every one confirmed`, r.steps.every((s) => s.status === 'confirmed')],
     [`${WORDS[r.refusals.length][0].toUpperCase()}${WORDS[r.refusals.length].slice(1)} tampered transactions`, true],
     [`All ${WORDS[r.refusals.length]} were refused by both`, r.refusals.every((f) => f.local === 'error' && f.ogmios.startsWith('Ogmios 3010'))],
-    ['each cost about 1.99 tADA in fees', tadaRound(step('vault:spend-1').fee, 2) === '1.99' && tadaRound(step('vault:spend-2').fee, 2) === '1.99'],
-    ['a vault spend is larger, about 1.99 tADA', tadaRound(step('vault:spend-1').fee, 2) === '1.99'],
+    ['each cost about 1.87 tADA in fees', tadaRound(step('vault:spend-1').fee, 2) === '1.87' && tadaRound(step('vault:spend-2').fee, 2) === '1.87'],
+    ['a vault spend is larger, about 1.87 tADA', tadaRound(step('vault:spend-1').fee, 2) === '1.87'],
     [
       'On every script of every transaction the two gave exactly the same units',
       r.steps.every((s) => s.scripts.every((x) => x.local.mem === x.ogmios.mem && x.local.cpu === x.ogmios.cpu)),
     ],
     ['No signature needed re-signing', r.steps.every((s) => s.resigns === 0)],
-    [`came to about ${(r.steps.reduce((a, s) => a + Number(s.fee), 0) / 1e6).toFixed(1)} tADA`, true],
+    [
+      'The other five (`setup`, `publish:vault-ref`, `publish:account-refs`, `vault:lock` and `account:fund`) run no script',
+      r.steps.filter((s) => s.scripts.length === 0).map((s) => s.step).join() === 'setup,publish:vault-ref,publish:account-refs,vault:lock,account:fund',
+    ],
+    ['stake credential was registered on preprod already', step('smoke:register') === undefined],
+    [`the ${WORDS[r.steps.length]} transactions came to about ${(r.steps.reduce((a, s) => a + Number(s.fee), 0) / 1e6).toFixed(1)} tADA`, true],
     ['with a 0.5% margin', r.steps.every((s) => s.marginBips === 50)],
     ['paid about 2 tADA here', ['vault:spend-1', 'vault:spend-2', 'account:spend', 'mint:token'].every((n) => tadaRound(step(n).fee, 0) === '2')],
     [`such as \`account:fund\`, paid ${tada(step('account:fund').fee)} tADA`, step('account:fund').scripts.length === 0],
@@ -182,6 +188,10 @@ test('the headline numbers in the prose match the results files and the challeng
     [`None of the ${h.n.toLocaleString('en')} went over the limits`, h.vault.overLimit === 0 && h.account.overLimit === 0],
     [`account transaction left ${(((h.limits.mem - h.account.mem.max) / h.limits.mem) * 100).toFixed(2)}% of the memory limit`, true],
     [`vault transaction ${(((h.limits.mem - h.vault.mem.max) / h.limits.mem) * 100).toFixed(2)}%`, true],
+    // Always for a 32-byte message; the dearest message of the challenge's workload does not fit.
+    ['For a 32-byte message a verification fits, with about 13% of the memory to spare', spareMem(h.vault) === 13 && spareMem(h.account) === 13],
+    ['for a 32-byte message about 13% of the memory is spare', true],
+    ['the dearest used 17.6 million memory units, and the limit is 16.5 million', h.limits.mem === 16_500_000 && rec.runs.every((x) => (x.memMax / 1e6).toFixed(1) === '17.6')],
     ['Memory is the limit that binds', h.vault.mem.max / h.limits.mem > h.vault.cpu.max / h.limits.cpu && h.account.mem.max / h.limits.mem > h.account.cpu.max / h.limits.cpu],
     [`**Vault** (${r.scripts.find((s) => s.name === 'vault')!.bytes.toLocaleString('en')} bytes)`, true],
     [`**\`account-verify\`** (${r.scripts.find((s) => s.name === 'account-verify')!.bytes.toLocaleString('en')} bytes)`, true],
@@ -189,11 +199,10 @@ test('the headline numbers in the prose match the results files and the challeng
     [`**\`pq-mint\`** (${r.scripts.find((s) => s.name === 'pq-mint')!.bytes} bytes)`, true],
     [`${(r.key!.pk.length / 2).toLocaleString("en")}-byte public key`, true],
     // The challenge, from its results.jsonl and SCORING.md.
-    [`As of 13 December 2026, the record was [\`${rec.submission}\`](https://github.com/Ryun1/improve.blue/pull/${rec.pr})`, true],
-    [`by ${rec.by}, which builds on [\`${rec.buildsOn}\`](https://github.com/Ryun1/improve.blue/pull/116)`, true],
+    [`The final record is [\`${rec.submission}\`](https://github.com/Ryun1/improve.blue/pull/${rec.pr}) by ${rec.by}, which builds on [\`${rec.buildsOn}\`](https://github.com/Ryun1/improve.blue/pull/162) by maxalexweber1`, true],
     [`of ${rec.value.toFixed(2)}; its two scoring runs measured ${rec.runs.map((x) => x.feeRatio.toFixed(2)).join(' and ')}`, rec.runs.length === 2],
     [`about ${(114_225_659 / rec.value / 1e6).toFixed(2)} ₳`, true],
-    ['8,931 bytes of flat', readFileSync(join(O_ROOT, 'verifier/program.flat.hex'), 'utf8').trim().length === 2 * 8931],
+    ['11,015 bytes of flat', readFileSync(join(O_ROOT, 'verifier/program.flat.hex'), 'utf8').trim().length === 2 * 11_015],
   ];
   for (const [phrase, holds] of claims) {
     assert.ok(flat.includes(phrase), `README.md no longer says: ${phrase}`);
@@ -208,39 +217,47 @@ test('the challenge facts in the prose match the challenge files', () => {
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l))
-    .filter((x) => x.by !== 'baseline' && x.at.slice(0, 10) <= '2026-12-13'); // the README's "as of": later rows change nothing it says
+    .filter((x) => x.by !== 'baseline' && x.at.slice(0, 10) <= '2026-12-30'); // the day of the run: later rows change nothing the README says
   const subs = new Set(rows.map((x) => x.submission));
   const people = new Set(rows.map((x) => x.by));
   const days = rows.map((x) => x.at.slice(0, 10)).sort();
   assert.equal(days[0], '2026-12-10');
-  assert.equal(days.at(-1), '2026-12-13');
-  assert.ok(flat.includes(`Between 10 and 13 December 2026, ${people.size} people sent ${subs.size} submissions`));
+  assert.equal(days.at(-1), '2026-12-18');
+  assert.ok(flat.includes(`Between 10 and 18 December 2026, ${people.size} people sent ${subs.size} submissions`));
   const rec = readChallengeRecord();
   assert.equal(rows.filter((x) => x.status === 'promoted').at(-1).submission, rec.submission);
-  assert.ok(flat.includes(`"The record" below is \`${RAN}\`.`));
-  assert.equal(rec.pr, 122);
-  assert.ok(rows.some((x) => x.submission === rec.buildsOn && x.pr === 116 && x.by === 'colll78'));
+  assert.equal(rec.submission, RAN);
+  assert.equal(rec.pr, 175);
+  assert.ok(rows.some((x) => x.submission === rec.buildsOn && x.pr === 162 && x.by === 'maxalexweber1'));
+  // "and through it on earlier entries by both"
+  const line: any[] = [];
+  for (let s = rec.buildsOn; s !== 'baseline'; s = line.at(-1).builds_on) line.push(rows.find((x) => x.submission === s));
+  // The credits name every entry the record builds on, in order.
+  const credits = flat.slice(flat.indexOf('## Credits and licence'));
+  assert.deepEqual(
+    [...credits.matchAll(/\[`([^`]+)`\]\(https:\/\/github\.com\/Ryun1\/improve\.blue\/pull\/(\d+)\)/g)].map((m) => `${m[1]} ${m[2]}`),
+    [`${rec.submission} ${rec.pr}`, ...line.map((x) => `${x.submission} ${x.pr}`)],
+  );
+  assert.deepEqual([...new Set(line.slice(1).map((x) => x.by))].sort(), ['colll78', 'maxalexweber1']);
   assert.ok(rows.filter((x) => x.submission === rec.submission).every((x) => x.runs.every((run: any) => run.metrics.fits_tx === false)));
 });
 
-test('every transaction linked in the prose is a confirmed step or one of the three preparation transactions', () => {
+test('every transaction linked in the prose is a confirmed step on preprod, and preview is named only for the older run', () => {
   const { r } = loadInputs();
   const confirmed = new Set(r.steps.filter((s) => s.status === 'confirmed').map((s) => s.txHash));
-  const prep = new Set([
-    '78b683a44f19b1984f436a4deebf50aba1d61fa81a9e207bf8abbe9e131e120a',
-    'f1aa4eb4d9d61112c1b1a60645df6ff19447c6782081c8ed1f1de5a5101e8d97',
-    '7e2e410272fded00866d1ee19e459f6d87ee9cb9acd250c7680f12bc51eec5ee',
-  ]);
   const linked = [...prose.matchAll(/https:\/\/preprod\.cardanoscan\.io\/transaction\/([0-9a-f]{64})/g)].map((m) => m[1]);
   assert.ok(linked.length > 0);
   // The run is on the entry's network, and the text says so.
-  assert.doesNotMatch(prose, /preview\.cardanoscan|\bon preview\b|preview testnet|public\s+preview API/);
-  for (const h of linked) assert.ok(confirmed.has(h) || prep.has(h), `README.md links ${h}, which is neither recorded nor a preparation transaction`);
-  for (const h of prep) assert.ok(!confirmed.has(h));
+  assert.doesNotMatch(flat, /preview\.cardanoscan|public preview API/);
+  const why = 'On 30 December 2026 the preview testnet had moved to protocol version 12';
+  const older = 'An earlier version of this demo ran on preview on 14 December 2026, with the record of the day before. Its write-up, results and transactions are [in the repository\'s history](https://github.com/Ryun1/improve.blue/tree/6d416efe8c0450da75458e7bc4d36e206ddb66c8/outcomes/plutus-ml-dsa-44)';
+  for (const said of [why, older]) assert.ok(flat.includes(said), `README.md no longer says: ${said}`);
+  assert.doesNotMatch(flat.replace(why, '').replace(older, ''), /\bpreview\b(?!-demo)/);
+  for (const h of linked) assert.ok(confirmed.has(h), `README.md links ${h}, which is not a confirmed step`);
   // The named links point at the right steps.
   for (const name of ['account:spend', 'vault:spend-1', 'vault:spend-2', 'mint:token'])
     assert.ok(prose.includes(`[\`${name}\`](https://preprod.cardanoscan.io/transaction/${r.steps.find((s) => s.step === name)!.txHash})`), name);
-  assert.ok(prose.includes(`On 14 December 2026, [this transaction](https://preprod.cardanoscan.io/transaction/${r.steps.find((s) => s.step === 'account:spend')!.txHash})`));
+  assert.ok(prose.includes(`On 30 December 2026, [this transaction](https://preprod.cardanoscan.io/transaction/${r.steps.find((s) => s.step === 'account:spend')!.txHash})`));
 });
 
 test('the relative links of both READMEs resolve, and neither names a local path', () => {

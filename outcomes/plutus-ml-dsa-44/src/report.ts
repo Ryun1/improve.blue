@@ -1,8 +1,9 @@
 // The write-up's tables, generated: `node src/report.ts` rewrites the part of
 // README.md between the results markers from the entry's results file
 // (results/preprod.json: ENTRY names the network), results/headroom.json
-// and the challenge's results.jsonl (the record's own scoring rows); `node src/report.ts --check` only says whether README.md is
-// current and exits 1 if it is not. Nothing in the tables is typed by hand.
+// and the challenge's results.jsonl (the record's own scoring rows);
+// `node src/report.ts --check` only says whether README.md is current and
+// exits 1 if it is not. Nothing in the tables is typed by hand.
 // A step still pending is an error: the write-up shows confirmed
 // transactions only.
 
@@ -43,7 +44,7 @@ export type ChallengeRecord = {
   pr: number;
   buildsOn: string;
   value: number;
-  runs: { feeRatio: number; wrapperFee: number; wrapperExecFee: number }[];
+  runs: { feeRatio: number; memMax: number; wrapperFee: number; wrapperExecFee: number }[];
 };
 
 export function readChallengeRecord(file = join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/results.jsonl'), submission = RAN): ChallengeRecord {
@@ -61,6 +62,7 @@ export function readChallengeRecord(file = join(REPO_ROOT, 'challenges/plutus-ml
     value: rec.value,
     runs: rec.runs.map((x: any) => ({
       feeRatio: x.metrics.fee_ratio,
+      memMax: x.metrics.mem_max,
       wrapperFee: x.metrics.fidelity_wrapper_fee,
       wrapperExecFee: x.metrics.fidelity_wrapper_exec_fee,
     })),

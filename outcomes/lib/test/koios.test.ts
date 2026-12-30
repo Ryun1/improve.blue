@@ -223,15 +223,21 @@ test('a Koios error status is an error that names the path', async () => {
   await assert.rejects(tip(PREVIEW), /\/tip.*429/);
 });
 
-for (const [network, since] of [[PREVIEW, 130_000_000], [PREPROD, 142_000_000]] as const)
+// The protocol version each network was at on 30 December 2026. The runs recorded on preview, those of
+// aiken-lms and plutus-slh-dsa, were made at version 11: that this passes does not say that they work at 12.
+for (const [network, since, major] of [[PREVIEW, 130_000_000, 12], [PREPROD, 142_000_000, 11]] as const)
   test(`live: the ${network.name} tip and protocol parameters`, { skip: process.env.PQ_DEMO_OFFLINE === '1' && 'PQ_DEMO_OFFLINE=1' }, async () => {
     const t = await tip(network);
     assert.ok(t.slot > since, `slot ${t.slot}`);
     const params = JSON.parse(readFileSync(await paramsFile(network), 'utf8'));
-    assert.equal(params.protocolVersion.major, 11);
+    assert.equal(params.protocolVersion.major, major);
   });
 
-test('the parameters of each network are its own, fetched once', async () => {
+test('the parameters of each network are its own, fetched once', async (t) => {
+  // Each network's own Koios, even where PQ_DEMO_KOIOS is set, as CI has it. No call leaves: the fetch is a fake.
+  const set = process.env.PQ_DEMO_KOIOS;
+  delete process.env.PQ_DEMO_KOIOS;
+  t.after(() => void (set !== undefined && (process.env.PQ_DEMO_KOIOS = set)));
   const asked: string[] = [];
   useFetch(async (input) => {
     asked.push(new URL(String(input)).host);

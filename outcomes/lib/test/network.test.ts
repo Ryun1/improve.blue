@@ -51,13 +51,17 @@ test('a slot is at the time of its block, for real blocks of both networks', () 
   assert.equal(slotToMs(PREPROD, 4 * 21_600), (1_654_041_600 + 4 * 21_600 * 20) * 1000);
 });
 
-test("a tip of the other network, or of mainnet, is refused, whatever Koios is asked", async () => {
+test("a tip of the other network, or of mainnet, is refused, whatever Koios is asked", async (t) => {
+  // Each network's own Koios, even where PQ_DEMO_KOIOS is set, as CI has it. No call leaves: the fetch is a fake.
+  const set = process.env.PQ_DEMO_KOIOS;
+  delete process.env.PQ_DEMO_KOIOS;
+  t.after(() => void (set !== undefined && (process.env.PQ_DEMO_KOIOS = set)));
   for (const [ours, other] of both) {
     const asked: string[] = [];
-    const answer = (t: unknown): void =>
+    const answer = (rows: unknown): void =>
       useFetch(async (input) => {
         asked.push(String(input));
-        return Response.json(t);
+        return Response.json(rows);
       });
     answer(fixture(`koios-tip-${ours.name}.json`));
     assert.equal((await tip(ours)).slot, fixture(`koios-tip-${ours.name}.json`)[0].abs_slot);
