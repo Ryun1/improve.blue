@@ -1,0 +1,449 @@
+{
+  "network": "preprod",
+  "magic": 1,
+  "operator": "addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6",
+  "mldsa": {
+    "pk": "6518d80555f3830822aa947bb57be589fabac687f9773d2de645b42f066e5b5cc8f0668f39121f291fce4298434e44b4341ca8178db05c65a4f7b82c6b58055166faf02a3410a8d7db935a910150bd4b298e686f0964a58fea12019c9e0c742854a9d59e491cf2426eaed5212874e90fbeb17ed86640ef553fb52bd964ab63b7fdb3a0a1552756d68d1022c113968c0c7d5b62629ec84d8164281adfc6e7e9e8e50de64adc0adab86f9c7b761add01180387a92a6239a26c2028d99593ca22fb4ef68d2c514bbe0e9abbb5ff7034fa0bdff295588a0a3e7afcc626befc6acb5fcf005c339cde4eaefdd1c17e1e19ba9d4fd9d96278b0b59aab31723c7885140ca51c1c3a7337507c9ceb51b50d168b64f92f03d10c41cd5c2206e1e10dcba9eacb19af88c1117e6265d0523bc9e06d09cd30c1952c69b8f27ae76207f7a3a802e680a9f771f1934c38792eaaef21679e1d9b07fe748bcf8b1cddc18f5141e6494ce4fe09df0a41b125cd2af0d76f549f54ead2eb3ca6b0d9e8a4f7521efbdcb528367918fd14c1d1948b29440e2d88a1ae8617e06d150a98b62e226e9fb976dc8e464a02484f47c13dd620c1f8ea1cd76d374b2c72b112d3a9192b865569963d091fe2043d41da356b123d77dbd22320a4e902facb4ab560d7fbc07050ef7a51cc1837a352e27418b44c57b1f08b81ddef834df88378870954ab9cca07d28aba5cf0f93c2b36076964d16b5b5bdf16587f3a9a90747eacbaf4f2627f315c21770d62274877ebe8e879ed413a407d8f99b84125f83b711c67814f2447e351bf55a9d7e107931a677e601c8b25d6312c445e9326c2e8e27cc089ed3035bd47d03e247ef6d5fedd2d9870fa51c0d43878eeabeee310f019a4bc0fd29b8969e69b84b651a2da77224c1e359f869c4f9e44fae5aed4f0b8f35e49a4e4be5be44e3063ba00d22fe63a3802a54c4f75070df0b2d3b17b6f0af5cfd8a857cfb18ad04f1e0e5dcfed1ef50dc8f381aefd9f820ac261c9ed253a4c97a637512d763c01ee43d4f19e4e248994b62a0b8c04272b48333295686246868289f074b55a76843c4f72f4907bd7920ce978cbc40c126fcfc318b2a280b52f2b97a9616b390bca706302d5b595cf0610dc5c8585d382b1025471dd92f59f74999096ecf1f21d6f45e759c8638c69494399be846f7fd08c2093574b8c1b11ffa7fddd8976057c273960f4505846a772e62f3852f94671d8c8cbcaee8a2ce9f634a006a0074439666cd44ce7332be72c450f8c2701e37e141abfc38b038e5e883e456f821f7c6eba3665429ec8d2cd53cc0e0cbe9e76c3c2e5a8ca5376f8665717fb37440baa4cd2c16965abdc4623c99d0f31e3086242041995d4b98d707705cfefc40f2113ba040bdeaece5599f934ea4f043db260c964b7643437a5f4d5b085b72856047d67b5a3b46b3635d7423030d3630a8eba4b492f66051ca86f489db7c3b4710d9aeb49f5f0c952c8e6514696985d400adb2d74701680df6822d49bc160dfad398439b4480936433f53036ce7375438ad09545602d90620cb35001e6d0804bb56af2de02ba7d045811fee937cb0bd5195704ba0314e822a8e5a670cd9891033ec8c5fbcfe9a5a3ea424e7f8c0f74f393843dc889f6cc3e0a5cd956639fcfbf28f75f52d57f2402331e38c7b516ef373ddf9c16c3be883e2f1dcf84e1aff653344838152713a578110b51209557823531916652c7bdcb7e425acb10fcaa42ec99d5ce86dc0c7a2073d0ce66c8f643e0c2cd5279dcff1835b1c7458ff83a2303b5cfbb8c663a2d6c4653f48bc08d60a0ee4e6c7b9a5a75db363fb94ff04562e27e6b37e9b45f7",
+    "keyHash": "de58ab8145ec796b9e674577f490a1cbf0fef76318cb78f27273f4b3c721a4de"
+  },
+  "scripts": [
+    {
+      "name": "vault",
+      "hash": "1698071566e89edd091cb85eeea59c65433ba26f92921ee98f325da7",
+      "bytes": 11142,
+      "refUtxo": "4bd0297dafb060dfcf495293e418fdda476266b42907246fa94f4444850710e7#0"
+    },
+    {
+      "name": "account-verify",
+      "hash": "9c86f59acf03ad97910e0a4816cd981292c942c15bd2ade302674e21",
+      "bytes": 11164,
+      "refUtxo": "0d377be54e0b0ac8c1248f092c6a54b9b2909ec456806bfc0f27909f3e95572e#0"
+    },
+    {
+      "name": "account-spend",
+      "hash": "9d9c61d6307ad83eaa0a39ad1ada45fc34f44ca54acf8e7b9b4d3e27",
+      "bytes": 149,
+      "refUtxo": "0d377be54e0b0ac8c1248f092c6a54b9b2909ec456806bfc0f27909f3e95572e#1"
+    },
+    {
+      "name": "always-true",
+      "hash": "186e32faa80a26810392fda6d559c7ed4721a65ce1c9d4ef3e1c87b4",
+      "bytes": 5,
+      "refUtxo": null
+    },
+    {
+      "name": "pq-mint",
+      "hash": "bfe5d4f2719c6ee8f80482a74e07d54011a4b25d05e53c63a99e8650",
+      "bytes": 164,
+      "refUtxo": null
+    }
+  ],
+  "judgeVault": {
+    "from": "uplc-judge eval of the record in judge/wrapper/wrapper.flat.hex on wrapper-cases 1",
+    "cases": [
+      {
+        "id": "w0",
+        "outcome": "unit",
+        "units": {
+          "mem": 14200027,
+          "cpu": 8250007880
+        },
+        "feeLovelace": "1414167.126048"
+      },
+      {
+        "id": "w1",
+        "outcome": "unit",
+        "units": {
+          "mem": 14213727,
+          "cpu": 8255130429
+        },
+        "feeLovelace": "1415326.9518309"
+      },
+      {
+        "id": "w2",
+        "outcome": "unit",
+        "units": {
+          "mem": 14227124,
+          "cpu": 8280383646
+        },
+        "feeLovelace": "1417920.7156766"
+      },
+      {
+        "id": "w3",
+        "outcome": "unit",
+        "units": {
+          "mem": 14236016,
+          "cpu": 8277894150
+        },
+        "feeLovelace": "1418254.291415"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": "setup",
+      "txHash": "36b96950665e37378b6902688a041decda98b7b4f7a3c8f7e30a537656035cf3",
+      "status": "confirmed",
+      "validToSlot": 142985748,
+      "fee": "166073",
+      "bytes": 243,
+      "scripts": [],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/36b96950665e37378b6902688a041decda98b7b4f7a3c8f7e30a537656035cf3",
+      "slot": 142982189
+    },
+    {
+      "step": "smoke:withdraw",
+      "txHash": "f02562acad14a6b72cbbd553a9737be81fc1a7bcfe1a60b5d6a7916ba25f9126",
+      "status": "confirmed",
+      "validToSlot": 142985838,
+      "fee": "170463",
+      "bytes": 342,
+      "scripts": [
+        {
+          "name": "always-true",
+          "purpose": "withdraw#0",
+          "declared": {
+            "mem": 500,
+            "cpu": 64100
+          },
+          "local": {
+            "mem": 500,
+            "cpu": 64100
+          },
+          "ogmios": {
+            "mem": 500,
+            "cpu": 64100
+          }
+        }
+      ],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/f02562acad14a6b72cbbd553a9737be81fc1a7bcfe1a60b5d6a7916ba25f9126",
+      "slot": 142982276
+    },
+    {
+      "step": "publish:register",
+      "txHash": "bddbaf488bbfa1e14577844907415a40243d3bfbf68572051e7893bbca5837a9",
+      "status": "confirmed",
+      "validToSlot": 142985957,
+      "fee": "717842",
+      "bytes": 11519,
+      "scripts": [
+        {
+          "name": "account-verify",
+          "purpose": "publish#0",
+          "declared": {
+            "mem": 707735,
+            "cpu": 205100752
+          },
+          "local": {
+            "mem": 704213,
+            "cpu": 204080350
+          },
+          "ogmios": {
+            "mem": 704213,
+            "cpu": 204080350
+          }
+        }
+      ],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/bddbaf488bbfa1e14577844907415a40243d3bfbf68572051e7893bbca5837a9",
+      "slot": 142982407
+    },
+    {
+      "step": "publish:vault-ref",
+      "txHash": "4bd0297dafb060dfcf495293e418fdda476266b42907246fa94f4444850710e7",
+      "status": "confirmed",
+      "validToSlot": 142985957,
+      "fee": "657025",
+      "bytes": 11401,
+      "scripts": [],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/4bd0297dafb060dfcf495293e418fdda476266b42907246fa94f4444850710e7",
+      "slot": 142982435
+    },
+    {
+      "step": "publish:account-refs",
+      "txHash": "0d377be54e0b0ac8c1248f092c6a54b9b2909ec456806bfc0f27909f3e95572e",
+      "status": "confirmed",
+      "validToSlot": 142985957,
+      "fee": "666749",
+      "bytes": 11622,
+      "scripts": [],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/0d377be54e0b0ac8c1248f092c6a54b9b2909ec456806bfc0f27909f3e95572e",
+      "slot": 142982449
+    },
+    {
+      "step": "vault:lock",
+      "txHash": "0684ee521c1a60cf2ff169bba488d97bec77f2cb2cfb350deed618a9e08f24fc",
+      "status": "confirmed",
+      "validToSlot": 142986132,
+      "fee": "287909",
+      "bytes": 3012,
+      "scripts": [],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/0684ee521c1a60cf2ff169bba488d97bec77f2cb2cfb350deed618a9e08f24fc",
+      "slot": 142982562
+    },
+    {
+      "step": "vault:spend-1",
+      "txHash": "67fee27f767b54fc0a7fb522b3cfe9542f9fcdc0fe1e7b87fd611d38909d7096",
+      "status": "confirmed",
+      "validToSlot": 142986197,
+      "fee": "1865759",
+      "bytes": 2838,
+      "scripts": [
+        {
+          "name": "vault",
+          "purpose": "spend#0",
+          "declared": {
+            "mem": 14235954,
+            "cpu": 8278994358
+          },
+          "local": {
+            "mem": 14200626,
+            "cpu": 8264731545
+          },
+          "ogmios": {
+            "mem": 14200626,
+            "cpu": 8264731545
+          }
+        }
+      ],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/67fee27f767b54fc0a7fb522b3cfe9542f9fcdc0fe1e7b87fd611d38909d7096",
+      "slot": 142982610
+    },
+    {
+      "step": "vault:spend-2",
+      "txHash": "c46eaebe22c2b6ba2391c7c725b255d00d02d8386edcb210b47f7a96ae52be3e",
+      "status": "confirmed",
+      "validToSlot": 142986314,
+      "fee": "1868558",
+      "bytes": 2838,
+      "scripts": [
+        {
+          "name": "vault",
+          "purpose": "spend#0",
+          "declared": {
+            "mem": 14254891,
+            "cpu": 8302673874
+          },
+          "local": {
+            "mem": 14182777,
+            "cpu": 8258139745
+          },
+          "ogmios": {
+            "mem": 14182777,
+            "cpu": 8258139745
+          }
+        }
+      ],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/c46eaebe22c2b6ba2391c7c725b255d00d02d8386edcb210b47f7a96ae52be3e",
+      "slot": 142982756
+    },
+    {
+      "step": "account:fund",
+      "txHash": "6c96f3db437f9411f8582878edabc14597bb45603ae51fb9664d154fc876ff57",
+      "status": "confirmed",
+      "validToSlot": 142986356,
+      "fee": "175005",
+      "bytes": 446,
+      "scripts": [],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/6c96f3db437f9411f8582878edabc14597bb45603ae51fb9664d154fc876ff57",
+      "slot": 142982823
+    },
+    {
+      "step": "account:spend",
+      "txHash": "f54431fe5cf4623614091643fa44acbd39cebe5a8d02d0a7b6a6b0c640370530",
+      "status": "confirmed",
+      "validToSlot": 142986477,
+      "fee": "1952843",
+      "bytes": 4380,
+      "scripts": [
+        {
+          "name": "account-spend",
+          "purpose": "spend#0",
+          "declared": {
+            "mem": 17769,
+            "cpu": 10046808
+          },
+          "local": {
+            "mem": 17769,
+            "cpu": 10046808
+          },
+          "ogmios": {
+            "mem": 17769,
+            "cpu": 10046808
+          }
+        },
+        {
+          "name": "account-spend",
+          "purpose": "spend#1",
+          "declared": {
+            "mem": 17769,
+            "cpu": 10046808
+          },
+          "local": {
+            "mem": 17769,
+            "cpu": 10046808
+          },
+          "ogmios": {
+            "mem": 17769,
+            "cpu": 10046808
+          }
+        },
+        {
+          "name": "account-spend",
+          "purpose": "spend#2",
+          "declared": {
+            "mem": 17769,
+            "cpu": 10046808
+          },
+          "local": {
+            "mem": 17769,
+            "cpu": 10046808
+          },
+          "ogmios": {
+            "mem": 17769,
+            "cpu": 10046808
+          }
+        },
+        {
+          "name": "account-verify",
+          "purpose": "withdraw#0",
+          "declared": {
+            "mem": 14268071,
+            "cpu": 8411302311
+          },
+          "local": {
+            "mem": 14163092,
+            "cpu": 8349663399
+          },
+          "ogmios": {
+            "mem": 14163092,
+            "cpu": 8349663399
+          }
+        }
+      ],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/f54431fe5cf4623614091643fa44acbd39cebe5a8d02d0a7b6a6b0c640370530",
+      "slot": 142982906
+    },
+    {
+      "step": "mint:token",
+      "txHash": "77ec4d53d52ae6f9e8478343fe0be63be5a045d417fd6ba33ff797e0c3661363",
+      "status": "confirmed",
+      "validToSlot": 142986513,
+      "fee": "1949998",
+      "bytes": 4546,
+      "scripts": [
+        {
+          "name": "pq-mint",
+          "purpose": "mint#0",
+          "declared": {
+            "mem": 11503,
+            "cpu": 6231738
+          },
+          "local": {
+            "mem": 11503,
+            "cpu": 6231738
+          },
+          "ogmios": {
+            "mem": 11503,
+            "cpu": 6231738
+          }
+        },
+        {
+          "name": "account-verify",
+          "purpose": "withdraw#0",
+          "declared": {
+            "mem": 14247483,
+            "cpu": 8375792036
+          },
+          "local": {
+            "mem": 14160601,
+            "cpu": 8317935674
+          },
+          "ogmios": {
+            "mem": 14160601,
+            "cpu": 8317935674
+          }
+        }
+      ],
+      "resigns": 0,
+      "marginBips": 50,
+      "explorer": "https://preprod.cardanoscan.io/transaction/77ec4d53d52ae6f9e8478343fe0be63be5a045d417fd6ba33ff797e0c3661363",
+      "slot": 142982943
+    }
+  ],
+  "refusals": [
+    {
+      "contract": "vault",
+      "case": "flipped-bit",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]"
+    },
+    {
+      "contract": "vault",
+      "case": "other-key",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]"
+    },
+    {
+      "contract": "vault",
+      "case": "output-changed",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]"
+    },
+    {
+      "contract": "vault",
+      "case": "other-output-signature",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]"
+    },
+    {
+      "contract": "account-verify",
+      "case": "flipped-bit",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"withdraw\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]"
+    },
+    {
+      "contract": "account-spend",
+      "case": "other-key",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}},{\"validator\":{\"index\":1,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or fr"
+    },
+    {
+      "contract": "account-verify",
+      "case": "output-changed",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"withdraw\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]"
+    },
+    {
+      "contract": "account-spend",
+      "case": "no-withdrawal",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\n'case' over a value of a built-in type failed with\\nExpected non-empty list, got empty list for casing list\\nCaused by: (con (list (pair data data)) [])\",\"traces\":[]}}},{\"validator\":{\"index\":1,\"purpose\":\"spend\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\n'case' over a value of a built-in type failed with\\nExpected"
+    },
+    {
+      "contract": "pq-mint",
+      "case": "other-key-hash",
+      "local": "error",
+      "ogmios": "Ogmios 3010: Some scripts of the transactions terminated with error(s). [{\"validator\":{\"index\":0,\"purpose\":\"mint\"},\"error\":{\"code\":3012,\"message\":\"Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.\",\"data\":{\"validationError\":\"An error has occurred:\\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\\nCaused by: (error)\",\"traces\":[]}}}]"
+    }
+  ]
+}
