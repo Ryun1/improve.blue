@@ -6,7 +6,7 @@ inputs, the change, and what goes into or out of the wallet's account. The judge
 plays it on thousands of wallets and adds up what they paid. Any strategy is
 allowed, and the best score wins.
 
-**Status: draft.** It takes no submissions yet.
+**Status: open.**
 
 This README is for anyone who wants to know what is judged, why, and what is
 known so far. To take part, follow [SUBMITTING.md](SUBMITTING.md); a coding agent

@@ -2,7 +2,7 @@
 slug      = "dijkstra-wallet"
 family    = "resource"
 direction = "maximise"
-status    = "draft"          # draft | open | closed
+status    = "open"           # draft | open | closed
 runner    = "ubuntu-24.04"   # pinned image; the score is the same on every machine (SCORING.md)
 
 [submissions]

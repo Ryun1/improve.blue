@@ -11,10 +11,3 @@ join = "scripts/join.sh"
 wordmark = """
 █ █▀▄▀█ █▀█ █▀█ █▀█ █ █ █▀▀   █▄▄ █   █ █ █▀▀
 █ █ ▀ █ █▀▀ █▀▄ █▄█ ▀▄▀ ██▄ ▄ █▄█ █▄▄ █▄█ ██▄"""
-
-[[upcoming]]
-slug = "dijkstra-wallet"
-title = "Choosing a wallet's UTxOs in the Dijkstra era"
-one_line = "Find the cheapest way for an ordinary wallet to choose its UTxOs in the Dijkstra era. The results go into a CIP."
-when = "Soon"
-link = "https://github.com/Ryun1/improve.blue/tree/main/challenges/dijkstra-wallet"
