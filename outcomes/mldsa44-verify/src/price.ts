@@ -3,9 +3,10 @@
 // chose the highest ratio of any reading before these timings were taken):
 //
 //   cpu_constant  Plutus's price for verifyEd25519Signature times the ratio
-//                 of the library's PORTABLE time to libsodium's Ed25519 time
-//                 on the same machine, for a 32-byte message; the highest
-//                 ratio of any reading, rounded up to a million steps.
+//                 of the PORTABLE time of the library, or of the record it is
+//                 made from, to libsodium's Ed25519 time on the same machine,
+//                 for a 32-byte message; the highest ratio of any reading,
+//                 rounded up to a million steps.
 //   cpu_per_word  the same for each 8 bytes more, from `make bench`'s 32 and
 //                 16,384-byte messages; the highest, rounded up to a thousand.
 //   memory        10 units, as Plutus has it for its own signature builtins.

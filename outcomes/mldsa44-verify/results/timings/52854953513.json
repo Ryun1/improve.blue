@@ -1,0 +1,46 @@
+{
+  "run": "https://github.com/Ryun1/improve.blue/actions/runs/52854953513",
+  "commit": "c173613bcd952458ee5d1fc84a6ce1bfa06704d2",
+  "at": "2026-12-30T22:40:18Z",
+  "bench": {
+    "cpu": "Arm implementer 0x41 part 0xd49",
+    "arch": "aarch64",
+    "rows": [
+      {
+        "path": "portable",
+        "msglen": 32,
+        "us": 53.411
+      },
+      {
+        "path": "portable",
+        "msglen": 1024,
+        "us": 55.784
+      },
+      {
+        "path": "portable",
+        "msglen": 16384,
+        "us": 89.706
+      },
+      {
+        "path": "aarch64",
+        "msglen": 32,
+        "us": 29.805
+      },
+      {
+        "path": "aarch64",
+        "msglen": 1024,
+        "us": 31.589
+      },
+      {
+        "path": "aarch64",
+        "msglen": 16384,
+        "us": 56.146
+      }
+    ],
+    "ed25519_us": {
+      "32": 55.186,
+      "1024": 57.147,
+      "16384": 83.987
+    }
+  }
+}

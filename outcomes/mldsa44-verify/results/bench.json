@@ -306,6 +306,25 @@
         "32": 16.18
       },
       "ed25519": 56.815
+    },
+    {
+      "run": "https://github.com/Ryun1/improve.blue/actions/runs/52854953513",
+      "commit": "c173613bcd952458ee5d1fc84a6ce1bfa06704d2",
+      "at": "2026-12-30T22:40:18Z",
+      "arch": "aarch64",
+      "cpu": "Arm implementer 0x41 part 0xd49",
+      "source": "make bench",
+      "portable": {
+        "32": 53.411,
+        "1024": 55.784,
+        "16384": 89.706
+      },
+      "native": {
+        "32": 29.805,
+        "1024": 31.589,
+        "16384": 56.146
+      },
+      "ed25519": 55.186
     }
   ],
   "contexts": "749743b38f5953f37496be213c14885e0b1e2e82a92023c16c5ce46adc44eeaa",

@@ -79,9 +79,10 @@ it is a constant, 10 units, as Plutus has it for its own signature builtins
 (Ed25519, and ECDSA and Schnorr over secp256k1). To change the price, edit the file and run `build.sh`
 again: the tool cannot read a price when it runs.
 
-The projection is made like this: time the C library's portable path and
-libsodium's Ed25519 on the same machine, and multiply Plutus's price for
-`verifyEd25519Signature` by the ratio. The portable path, because a real price
+The projection is made like this: time the portable code of the C
+library, or of the record it is made from, and libsodium's Ed25519 on the same
+machine, and multiply Plutus's price for
+`verifyEd25519Signature` by the ratio. The portable code, because a real price
 has to cover the slowest node. The highest ratio of all readings sets the price.
 [`../results/`](../results/README.md) has the readings and how far apart they
 are, and [`../src/price.ts`](../src/price.ts) makes `price.json` of them. A real

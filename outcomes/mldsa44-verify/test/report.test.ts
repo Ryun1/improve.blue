@@ -7,10 +7,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LIB_ROOT } from '../../lib/src/entry.ts';
 import { replaceBlock } from '../../lib/src/report.ts';
-import { BENCH_FILE, RAN, REF_SCRIPT_BYTE, benchOf, loadBench, loadContextRows, renderBench, transactions } from '../src/bench.ts';
+import { BENCH_FILE, RAN, REF_SCRIPT_BYTE, benchOf, loadBench, loadContextRows, renderBench, transactions, uncharged } from '../src/bench.ts';
 import { disagreements } from '../src/compare.ts';
 import { PRICE, ROOT } from '../src/price.ts';
-import { PAGES } from '../src/report.ts';
+import { PAGES, renderEvidence, renderResult } from '../src/report.ts';
 
 const bench = loadBench();
 
@@ -34,6 +34,32 @@ test('its on-chain side is every row of the demo, with the outcome and units rec
   assert.deepEqual(disagreements(bench.cases), []);
   for (const t of transactions(bench.cases)) assert.equal(t.onchain, !t.id.startsWith('refusal/'), t.id);
   assert.deepEqual(bench.agree, { accept: 5, refuse: 9 });
+});
+
+test("the verifier ran in 12 of the 14 cases, its false refused 6, and what refused the other 3 is the same script on both sides", () => {
+  const txs = transactions(bench.cases);
+  assert.equal(txs.filter((t) => t.verifies).length, 12);
+  const refused = txs.filter((t) => !t.onchain);
+  assert.equal(refused.filter((t) => t.saidFalse).length, 6);
+  const others = refused.filter((t) => !t.saidFalse);
+  assert.deepEqual(others.map((t) => t.id).sort(), ['refusal/account-spend/no-withdrawal', 'refusal/account-spend/other-key', 'refusal/pq-mint/other-key-hash']);
+  for (const t of others) for (const r of t.rows.filter((r) => r.onchain.outcome !== 'unit')) assert.deepEqual(r.builtin, r.onchain, r.id);
+  assert.match(renderResult(bench), /The verifier ran in 12 of them\. In 6 it said false/);
+});
+
+test('a refused vault spend lacks the machine steps that the tool had not charged yet, as many in steps as in memory', () => {
+  assert.equal(uncharged(bench.cases), 178);
+  const other = structuredClone(bench.cases);
+  other.find((c) => c.id === 'vault:spend-1/spend#0')!.builtin.cpu += 1;
+  assert.throws(() => uncharged(other), /machine steps/);
+});
+
+test('only a reading on the EPYC 9V45 is called a noisy one', () => {
+  assert.match(renderEvidence(bench), /noisy/);
+  assert.match(readFileSync(join(ROOT, '../../MAINTAINING.md'), 'utf8'), /## Noisy CPUs[^#]*AMD EPYC 9V45/);
+  const other = structuredClone(bench);
+  for (const r of other.timings) if (r.cpu.includes('9V45')) r.cpu = 'AMD EPYC 9V74 80-Core Processor';
+  assert.doesNotMatch(renderEvidence(other), /noisy/i);
 });
 
 test('bench.json has what web/src/closing.ts asks of it', () => {

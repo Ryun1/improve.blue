@@ -15,7 +15,8 @@
 // 3. the builtin's version accepts and refuses the same rows, each refusal the
 //    contract's own and for the same reason as on chain. A run that ends
 //    because a builtin failed is not a refusal;
-// 4. 3 finds fault with verifiers that are wrong on purpose.
+// 4. 3 finds fault with verifiers that are wrong on purpose, and one that always
+//    says true changes just the refusals put down to the verifier's false.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -26,7 +27,7 @@ import { decodeData, type Data } from '../../lib/src/data.ts';
 import { fromHex, toHex } from '../../lib/src/hex.ts';
 import { ENTRY } from '../../plutus-ml-dsa-44/src/entry.ts';
 import { SCHEME } from '../../plutus-ml-dsa-44/src/steps/common.ts';
-import { BENCH_FILE, benchOf, loadContextRows, loadDemo, renderBench, type Case, type Measured, type Ran } from './bench.ts';
+import { BENCH_FILE, benchOf, loadContextRows, loadDemo, renderBench, saidFalse, type Case, type Measured, type Ran } from './bench.ts';
 import { HOLDERS, around, mintTerm, nativeVerifier, program, wrongVerifiers, type Holder } from './contracts.ts';
 import { PRICE } from './price.ts';
 
@@ -159,6 +160,8 @@ export function measure(tool: Tool, rows: ContextRecord[]): Measured {
   for (const [name, verifier] of Object.entries(wrongVerifiers())) {
     const found = disagreements(cases.map((c, i) => ({ ...c, builtin: withVerifier(rows[i], verifier, c.onchain) })));
     if (found.length === 0) throw new Error(`the comparison finds nothing wrong with a verifier that is wrong on purpose (${name})`);
+    const want = cases.filter(saidFalse).map((c) => c.id);
+    if (name === 'always true' && JSON.stringify(found.map((f) => f.split(': ')[0])) !== JSON.stringify(want)) throw new Error(`a verifier that always says true should change just these rows: ${want.join(', ')}`);
     console.log(`a wrong verifier, ${name}: ${found.length} rows differ, as they should, the first ${found[0]}`);
   }
 

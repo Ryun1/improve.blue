@@ -2,6 +2,9 @@
 // with the demo's evidence and the timings. web/src/closing.ts reads `ran`,
 // `rows`, `agree`, `run` and `commit`. All but `price`, `scripts` and `cases`
 // can be made again without the patched uplc, and the tests do.
+//
+// `run` and `commit` name the run on GitHub whose timing set the price. They
+// are not a run of the comparison: that is src/compare.ts, with any patched uplc.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -11,6 +14,7 @@ import type { Units } from '../../lib/src/judge.ts';
 import { execFee, sizeFee } from '../../lib/src/report.ts';
 import { committedResults, parseResults, type Results } from '../../lib/src/results.ts';
 import { ENTRY } from '../../plutus-ml-dsa-44/src/entry.ts';
+import { HOLDERS } from './contracts.ts';
 import { ROOT, loadRuns, projection, readings, type Price, type Reading } from './price.ts';
 
 export const BENCH_FILE: string = join(ROOT, 'results/bench.json');
@@ -29,7 +33,7 @@ export type Bench = {
   ran: string;
   rows: Row[];
   agree: { accept: number; refuse: number };
-  /** The run whose reading set cpu_constant, and its commit. */
+  /** The run whose timing set cpu_constant, and its commit. Not a run of the comparison. */
   run: string;
   commit: string;
   price: Price;
@@ -58,8 +62,11 @@ const total = (units: Units[]): Units => units.reduce((a, u) => ({ mem: a.mem + 
 /** The transaction a row belongs to: "vault:spend-1", or "refusal/vault/flipped-bit". */
 export const transactionOf = (id: string): string => id.slice(0, id.lastIndexOf('/'));
 
+/** Whether this row was refused because the verifier in it said false. compare.ts holds this against a verifier that always says true. */
+export const saidFalse = (c: Case): boolean => (HOLDERS as readonly string[]).includes(c.contract) && c.onchain.outcome === 'refused';
+
 /** The demo's transactions that run one of its contracts, with whether each version accepts them all through. Not the smoke test's, whose script is always-true. */
-export function transactions(cases: Case[]): { id: string; rows: Case[]; onchain: boolean; builtin: boolean; verifies: boolean }[] {
+export function transactions(cases: Case[]): { id: string; rows: Case[]; onchain: boolean; builtin: boolean; verifies: boolean; saidFalse: boolean }[] {
   const by = new Map<string, Case[]>();
   for (const c of cases) if (c.contract !== 'always-true') by.set(transactionOf(c.id), [...(by.get(transactionOf(c.id)) ?? []), c]);
   return [...by].map(([id, rows]) => ({
@@ -69,7 +76,23 @@ export function transactions(cases: Case[]): { id: string; rows: Case[]; onchain
     builtin: rows.every((r) => r.builtin.outcome === 'unit'),
     // A certificate runs account-verify too, but not the verifier in it.
     verifies: rows.some((r) => r.contract === 'vault' || (r.contract === 'account-verify' && !r.id.includes('/publish#'))),
+    saidFalse: rows.some(saidFalse),
   }));
+}
+
+/** What Plutus V3 charges for one step of its machine. */
+const STEP: Units = { mem: 100, cpu: 16_000 };
+/**
+ * The machine steps that a refused vault spend with the builtin lacks. uplc
+ * charges steps 200 at a time, and the rest when a script ends well, but not
+ * when it ends in an error. The vault takes fewer than 200 in all.
+ */
+export function uncharged(cases: Case[]): number {
+  const of = (id: string): Units => cases.find((c) => c.id === id)!.builtin;
+  const [whole, refused] = [of('vault:spend-1/spend#0'), of('refusal/vault/flipped-bit/spend#0')];
+  const [byCpu, byMem] = [(whole.cpu - refused.cpu) / STEP.cpu, (whole.mem - refused.mem) / STEP.mem];
+  if (byCpu !== byMem || !Number.isInteger(byCpu) || byCpu <= 0 || byCpu >= 200) throw new Error(`a refused vault spend lacks ${byCpu} machine steps by its steps and ${byMem} by its memory`);
+  return byCpu;
 }
 
 /** Units used, their fee, and the whole fee of one recorded transaction, on chain and with the builtin. `refs` are its reference scripts. */

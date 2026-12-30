@@ -8,14 +8,15 @@ This page says how the price was made and from what.
 | File | What it is |
 | --- | --- |
 | [`timings/`](timings/) | One file for each run on GitHub's runners: what `make bench` printed and, for the `Evaluator` workflow, what the challenge's judge measured on our copy of the record (`ours`) and on the record as it was entered (`unpatched`). Each file names its run and commit |
-| [`bench.json`](bench.json) | What [`src/compare.ts`](../src/compare.ts) got from the patched `uplc` for every saved case, both ways, and the tables made of it |
+| [`bench.json`](bench.json) | What [`src/compare.ts`](../src/compare.ts) got from the patched `uplc` for every saved case, both ways, and the tables made of it. Its `run` and `commit` name the run whose timing set the price, not a run of the comparison |
 | [`contexts.json`](../../plutus-ml-dsa-44/results/contexts.json) of the demo | The cases: the script contexts of its run on preprod on 30 December 2026 |
 
-Take the C library's **portable** time over libsodium's Ed25519 time on the same
-machine, for a 32-byte message. Take the highest of all readings, since which CPU
-a runner has is luck. Multiply it by 53,384,111, Plutus's price in steps for
-`verifyEd25519Signature`, and round up. We chose the highest reading before these
-timings were taken. [`src/price.ts`](../src/price.ts) does the sum and writes
+Take the time of the **portable** code of the C library, or of the record it is
+made from, over that of libsodium's Ed25519 on the same machine, for a 32-byte
+message. Take the highest of all readings, since which CPU a runner has is luck.
+Multiply it by 53,384,111, Plutus's price in steps for `verifyEd25519Signature`,
+and round up. We chose the highest reading before these timings were taken.
+[`src/price.ts`](../src/price.ts) does the sum and writes
 [`price.json`](../plutus/price.json).
 
 The judge timed our copy with 32-byte messages only. That says nothing about our
@@ -32,11 +33,11 @@ The part below is generated: `node src/report.ts` writes it.
 ### The price
 
 - **For a call, 89,000,000 steps.** The highest ratio of portable code to Ed25519, for a 32-byte message, is 1.6500: 57.906 µs for the portable code and 35.095 µs for Ed25519. Times 53,384,111 that is 88.1 million, rounded up to a million. It was measured in run [52828687347](https://github.com/Ryun1/improve.blue/actions/runs/52828687347) on an AMD EPYC 9V45 96-Core Processor, by the challenge's judge on the record as it was entered. That reading is a noisy one: see [Noisy CPUs](../../../MAINTAINING.md#noisy-cpus). In the same run, on the same CPU, the judge also timed our copy, whose portable code is nearly the same: 56.728 µs for the portable code and 38.097 µs for Ed25519, which gives 79.5 million. The challenge's own 6 scoring runs on this CPU model gave 85.0 to 86.1 million.
-- Without that one reading the highest is 1.6196, or 86.5 million, and the price would be 87,000,000. We chose to take the highest reading before these timings were taken, and kept to it.
-- **For each 8 bytes of the message, 28,000 steps.** `make bench` gives 23,146, 27,541, 26,617, 26,529, 26,552 between 32 and 16,384 bytes. The highest is rounded up to a thousand.
+- Without that one reading the highest is 1.6196, or 86.5 million, by the challenge's judge on our copy of the record, and the price would be 87,000,000. We chose to take the highest reading before these timings were taken, and kept to it.
+- **For each 8 bytes of the message, 28,000 steps.** `make bench` gives 23,146, 27,541, 26,617, 26,529, 26,552, 17,177 between 32 and 16,384 bytes. The highest is rounded up to a thousand.
 - **Memory, 10 units**, as Plutus has it for its own signature builtins.
 
-The spread, in millions of steps for a call: `make bench` 78.6 to 81.1; the challenge's judge in the same runs 79.4 to 88.1; the 76 scoring runs of the challenge up to 30 December 2026 78.4 to 86.2. Those 76 are shown to compare with, and set nothing.
+The spread, in millions of steps for a call: `make bench` 78.6 to 81.1 on x86_64 and 51.7 on aarch64; the challenge's judge in the same runs 79.4 to 88.1; the 76 scoring runs of the challenge up to 30 December 2026 78.4 to 86.2. Those 76 are shown to compare with, and set nothing.
 
 **If every node had the x86_64 path**, the same rule's readings for the assembly are 12.0 to 18.8 million steps for a call. That price is not used: a price has to cover the slowest node, and a node without AVX2 and ADX runs the portable code.
 
@@ -61,6 +62,7 @@ Microseconds of CPU time for one verification of a 32-byte message. "Native" is 
 | [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | `f5a4eb7` | Intel(R) Xeon(R) 6975P-C | `make bench` | 60.537 | 12.782 | 39.851 | 1.5191 | 81.1 million | 17.1 million |
 | [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | `f5a4eb7` | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | judge, our copy | 84.744 | 16.146 | 56.951 | 1.4880 | 79.4 million | 15.1 million |
 | [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | `f5a4eb7` | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | judge, the record | 84.561 | 16.180 | 56.815 | 1.4884 | 79.5 million | 15.2 million |
+| [52854953513](https://github.com/Ryun1/improve.blue/actions/runs/52854953513) | `c173613` | Arm implementer 0x41 part 0xd49 | `make bench` | 53.411 | 29.805 | 55.186 | 0.9678 | 51.7 million | 28.8 million |
 
 `make bench` on longer messages, in microseconds:
 
@@ -76,10 +78,12 @@ Microseconds of CPU time for one verification of a 32-byte message. "Native" is 
 | [52843168380](https://github.com/Ryun1/improve.blue/actions/runs/52843168380) | Intel(R) Xeon(R) 6975P-C | native | 12.695 | 14.506 | 39.091 |
 | [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | Intel(R) Xeon(R) 6975P-C | portable | 60.537 | 63.010 | 101.051 |
 | [52850707327](https://github.com/Ryun1/improve.blue/actions/runs/52850707327) | Intel(R) Xeon(R) 6975P-C | native | 12.782 | 14.555 | 39.111 |
+| [52854953513](https://github.com/Ryun1/improve.blue/actions/runs/52854953513) | Arm implementer 0x41 part 0xd49 | portable | 53.411 | 55.784 | 89.706 |
+| [52854953513](https://github.com/Ryun1/improve.blue/actions/runs/52854953513) | Arm implementer 0x41 part 0xd49 | native | 29.805 | 31.589 | 56.146 |
 
 ### Every case (5 accepted, 9 refused)
 
-One row for each transaction of the demo that runs one of its contracts, with the steps of all its scripts. "The verifier ran" says whether a signature was checked in it. A refused script stops where it fails.
+One row for each transaction of the demo that runs one of its contracts, with the steps of all its scripts. "The verifier ran" says whether a signature was checked in it. A refused run shows a little less than it did: the tool charges machine steps 200 at a time, and leaves out the last ones, not charged yet, when a script ends in an error. The vault with the builtin takes 178 steps in all, so where it refuses none of them is in the table: 2,848,000 less.
 
 | Transaction | The verifier ran | On chain | With the builtin | The script's reason | Steps on chain | Steps with the builtin |
 | --- | --- | --- | --- | --- | ---: | ---: |

@@ -21,11 +21,11 @@ same saved transactions both ways.
 | Account spend, steps | 8,379,803,823 | 248,379,186 | 34 |
 | Account spend, whole fee | 1.942342 ₳ | 0.375306 ₳ | 5.2 |
 
-**The builtin's price is a projection, and no Cardano network has the builtin.** The price is 89,000,000 steps for a call, 28,000 for each 8 bytes of the message and 10 memory units. It comes from CPU time: how much longer the C library's portable code takes than libsodium's Ed25519 on GitHub's runners, times Plutus's price for Ed25519. [`results/`](results/README.md) has every timing. A real price would be measured by Plutus's own benchmarks, and may differ.
+**The builtin's price is a projection, and no Cardano network has the builtin.** The price is 89,000,000 steps for a call, 28,000 for each 8 bytes of the message and 10 memory units. It comes from CPU time on GitHub's runners. We timed the portable code of the C library, or of the record it is made from, and took the highest ratio of its time to that of libsodium's Ed25519, times Plutus's price for Ed25519. [`results/`](results/README.md) has every timing. A real price would be measured by Plutus's own benchmarks, and may differ.
 
 Of what one transaction may use, the vault spend takes 86.06% of the memory and 82.65% of the steps on chain, for a 32-byte message, and 0.12% of the memory and 1.13% of the steps with the builtin. The account spend checks one signature for three inputs.
 
-Both versions gave the same answer on all 14 saved cases: 5 accepted and 9 refused, each refusal for the same reason.
+Both versions gave the same outcome on all 14 saved cases: 5 accepted and 9 refused, each refusal for the same reason. The verifier ran in 12 of them. In 6 it said false, and that is why they were refused. The other 3 were refused by a script that holds no verifier and is the same in both versions.
 <!-- results:end -->
 
 "On chain today" is the final record of
@@ -140,7 +140,8 @@ What the numbers are, and are not:
   the size of the transaction, the units its scripts use, and the bytes of its
   reference scripts. Both sides have the size of the recorded transaction. The
   demo paid slightly more than the on-chain fee here, as it declared a few more
-  units than it used.
+  units than it used. The whole fee with the builtin is computed. No such
+  transaction was built, and no network would take it.
 - **The message is 32 bytes**, a hash, as these contracts sign. On chain a
   longer message costs more, and some of the challenge's, which go up to 1,024
   bytes, do not fit in a transaction.
@@ -157,11 +158,11 @@ node src/report.ts --check
 ```
 
 `compare.ts` exits 0 only if everything above holds and
-[`results/bench.json`](results/bench.json) comes out the same. CI
-builds `uplc` and runs it when this directory, the demo or their library
-changes, and checks the tables against the evidence on every pull request. After a change of the price: `node src/price.ts --write`, build
-`uplc` again, then `node src/compare.ts --write BIN/uplc` and
-`node src/report.ts`.
+[`results/bench.json`](results/bench.json) comes out the same. CI builds
+`uplc` and runs it when this directory, the demo or their library changes, and
+checks the tables against the evidence on every pull request. After a change of
+the price: `node src/price.ts --write`, build `uplc` again, then
+`node src/compare.ts --write BIN/uplc` and `node src/report.ts`.
 
 ## How a long message fits the record
 
