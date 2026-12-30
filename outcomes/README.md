@@ -26,7 +26,8 @@ the library, those three entries and the comparison in `mldsa44-verify/`;
 ([`scripts/ci/check-outcomes.sh`](../scripts/ci/check-outcomes.sh)): the
 type-check, the tests, `aiken-keccak/`'s generated files and `aiken check`, and
 the C library's tests. What needs a long build, the Haskell package and the
-patched `uplc`, runs when `mldsa44-verify/` changes. No demo step is run.
+patched `uplc`, runs when `mldsa44-verify/` or what it reads changes. No demo step
+is run.
 
 ## The three vault spends side by side
 
