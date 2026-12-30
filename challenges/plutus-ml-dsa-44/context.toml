@@ -40,7 +40,7 @@ params = "FIPS 204 · ML-DSA-44 · Plutus V3 · raw UPLC"
 plain = [
   "Every Cardano wallet today proves ownership with a signature (Ed25519) that a large enough quantum computer could forge.",
   "ML-DSA is NIST's main standard for quantum-safe signatures, built on lattice problems that quantum computers are not expected to solve. Its keys and signatures are small enough for a Cardano transaction, but Plutus has no SHAKE hash, so a smart contract must build one from bit operations. The starting program costs about 114 ₳ per check and about 85 times the memory one transaction allows.",
-  "Your job: make that check cheaper, without ever accepting a bad signature. Every saving measures how far a script is from the native builtin Cardano is considering, and a program cheap enough to fit one transaction would make ML-DSA wallets on Cardano possible without a hard fork.",
+  "The challenge was to make that check cheaper, without ever accepting a bad signature. It's closed now, and the result is free to use and build on.",
 ]
 diagram = """
   public key = ρ ‖ t1        signature = c̃ ‖ z ‖ h

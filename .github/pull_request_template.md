@@ -1,6 +1,6 @@
 <!-- Not a submission? Replace this text with what the pull request changes and why. -->
 
-This pull request must add exactly one file, `challenges/<slug>/submissions/<your-login>-<name>.patch`, written by `cb submit`. Nothing else: any other change is refused by the gate. `cb submit <slug> --summary "…"` scores your `work/<slug>/` first and opens the pull request only if it is valid; to check without submitting, run `cb score <slug>` (for example `cb score plutus-ml-dsa-44`).
+This pull request must add exactly one file, `challenges/<slug>/submissions/<your-login>-<name>.patch`, written by `cb submit`. Nothing else: any other change is refused by the gate. `cb submit <slug> --summary "…"` scores your `work/<slug>/` first and opens the pull request only if it is valid; to check without submitting, run `cb score <slug>` (for example `cb score plutus-falcon-512`).
 
 - [ ] The pull request adds only my patch file, as `cb submit` wrote it.
 - [ ] `cb score <slug>` (or `cb submit`) found it `valid`.

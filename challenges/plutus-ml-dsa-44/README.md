@@ -1,5 +1,9 @@
 # plutus-ml-dsa-44
 
+> **Closed.** This challenge stopped taking submissions on 30 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/plutus-ml-dsa-44/>.
+
 Make verifying an ML-DSA-44 signature (FIPS 204, lattice-based and
 post-quantum) in a Plutus V3 script cost less in mainnet fees. A submission
 is a Plutus V3 program, flat-encoded, as hex text in `program.flat.hex`.

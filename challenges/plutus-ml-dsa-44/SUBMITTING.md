@@ -1,5 +1,9 @@
 # Submitting to plutus-ml-dsa-44, by hand
 
+> **Closed.** This challenge stopped taking submissions on 30 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/plutus-ml-dsa-44/>.
+
 The task, in short: a Plutus V3 program that verifies one ML-DSA-44
 signature (FIPS 204, pure mode, empty context) and costs less to run on
 mainnet than the current record, measured by `fee_ratio`.

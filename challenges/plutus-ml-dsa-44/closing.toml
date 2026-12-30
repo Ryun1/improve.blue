@@ -1,0 +1,44 @@
+# Why this challenge closed, what its result is and where to take it next: shown on its page on
+# the public site (web/src/closing.ts; cb does not read this file). The transactions' numbers
+# come from outcomes/plutus-ml-dsa-44/results/preprod.json. MAINTAINING.md, "Closing a challenge".
+
+closed = "2026-12-30"
+result = "A Cardano smart contract can now check an ML-DSA-44 signature of a 32-byte message in one transaction. The starting program cost about 114 ₳ per check and needed about 85 times the memory one transaction allows. The final one costs about 1.66 ₳ on the challenge's workload. In trials with 1,000 fresh keys, the dearest vault spend of a 32-byte message used 87% of a transaction's memory. The challenge also scored messages of up to 1,024 bytes, and its costliest case does not fit."
+why = "No new entry had arrived since 18 December, and the last records were only just past the 2.5% a new one had to beat."
+
+[demo]
+ran = "colll78-v8-20261218"
+summary = "We put the final program, unchanged, into contracts on Cardano's preprod testnet: a vault, an address whose outputs are all spent with one signature, and a token minted under a key's own policy. Each signature checked was over a 32-byte message."
+refused = "a flipped bit, another key, changed outputs, a signature made for another output, a spend that skips the signature check, and a mint under another key"
+
+[[tx]]
+step = "vault:spend-1"
+label = "First vault spend"
+
+[[tx]]
+step = "vault:spend-2"
+label = "Second vault spend"
+
+[[tx]]
+step = "account:spend"
+label = "Three outputs spent with one signature"
+
+[[tx]]
+step = "mint:token"
+label = "Token minted under the key's own policy"
+
+[[next]]
+title = "Build on the contracts"
+text = "The demo's vault, address and minting policy are short wrappers around the verifier, so each is a place to start. They are not audited: keep real funds out."
+url = "https://github.com/Ryun1/improve.blue/tree/main/outcomes/plutus-ml-dsa-44"
+link = "The demo's code and write-up"
+
+[[next]]
+title = "Find out how much room is left"
+text = "We have not worked out how cheap a verifier can get. Split the final program's cost into hashing, arithmetic and unpacking, and ask what each part has to cost. The answer would show whether another round is worth it."
+
+[[next]]
+title = "Use the Keccak library"
+text = "Plutus has no SHAKE builtin, so a script computes it from bit operations. aiken-keccak carries the participants' ways of doing that into plain Aiken, for other schemes that need SHAKE or SHA-3. It is not audited."
+url = "https://github.com/Ryun1/improve.blue/tree/main/outcomes/aiken-keccak"
+link = "The library, with its benchmarks"

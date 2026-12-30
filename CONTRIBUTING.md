@@ -2,9 +2,9 @@
 
 Most contributions here are submissions to a challenge. Each challenge's
 `SUBMITTING.md` says how to make one, step by step
-([`challenges/plutus-ml-dsa-44/SUBMITTING.md`](challenges/plutus-ml-dsa-44/SUBMITTING.md)
-for plutus-ml-dsa-44), and its `RULES.md` gives its rules
-([`challenges/plutus-ml-dsa-44/RULES.md`](challenges/plutus-ml-dsa-44/RULES.md)); a coding
+([`challenges/plutus-falcon-512/SUBMITTING.md`](challenges/plutus-falcon-512/SUBMITTING.md)
+for plutus-falcon-512), and its `RULES.md` gives its rules
+([`challenges/plutus-falcon-512/RULES.md`](challenges/plutus-falcon-512/RULES.md)); a coding
 agent also follows [`AGENT.md`](AGENT.md). This file gives the rules that
 apply to all of them.
 
@@ -30,12 +30,12 @@ apply to all of them.
   used once: an id that has landed on `main`, or has a promotion entry in
   `results.jsonl`, cannot be submitted again, even after its patch was
   removed.
-- **Check it first** with `cb score plutus-ml-dsa-44`: it scores your
-  `work/plutus-ml-dsa-44/` with the same verify and score as the judging
+- **Check it first** with `cb score plutus-falcon-512`: it scores your
+  `work/plutus-falcon-512/` with the same verify and score as the judging
   workflows, and writes `score.json`. `cb submit` scores it again and stops
   unless it is valid, but it does not compare with the record, which often
   changes while you work. Run `git pull --ff-only upstream main`, then
-  `cb score plutus-ml-dsa-44 --against-record`: `paired.ratio` in `score.json`
+  `cb score plutus-falcon-512 --against-record`: `paired.ratio` in `score.json`
   must clear the challenge's bar, which is relative (1% means at least
   1.01, 2.5% at least 1.025). A valid patch below it lands as
   `valid_not_promoted` and still counts toward the daily limit.
@@ -51,12 +51,12 @@ apply to all of them.
   `results.jsonl` and on the site.
 - **After it lands** the pull request is closed, not merged: the patch is on
   `main`, and it cannot be changed. To improve on it, start from it with
-  `cb work plutus-ml-dsa-44 --from` followed by its id, and submit under a new id.
+  `cb work plutus-falcon-512 --from` followed by its id, and submit under a new id.
   If Accept later rejects it, its file is deleted from `main` and the id
   still cannot be used again.
 - **Limits.** Only an account's first 10 Submission runs in any 24 hours
   are judged; later ones are refused and still count. See
-  [`challenges/plutus-ml-dsa-44/SCORING.md`](challenges/plutus-ml-dsa-44/SCORING.md) for
+  [`challenges/plutus-falcon-512/SCORING.md`](challenges/plutus-falcon-512/SCORING.md) for
   how a submission goes from pull request to record.
 
 ## Other changes

@@ -1,5 +1,9 @@
 # plutus-ml-dsa-44: a cheaper ML-DSA-44 verifier in Plutus V3 (raw UPLC, on-chain)
 
+> **Closed.** This challenge stopped taking submissions on 30 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/plutus-ml-dsa-44/>.
+
 **Goal:** a Plutus V3 program that verifies one ML-DSA-44 signature (FIPS
 204) as cheaply as mainnet would charge for it, while staying correct on
 every case the judge checks. The score is `fee_ratio`: the starting
