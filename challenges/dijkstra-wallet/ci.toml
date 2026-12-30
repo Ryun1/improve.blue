@@ -1,0 +1,3 @@
+# Where CI runs this challenge's `cb preflight` (scripts/ci/check-challenges.sh has the format).
+# In every CI run, in this challenge's leg of the challenges job (README.md, "What CI does").
+preflight = "ci"

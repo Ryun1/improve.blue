@@ -1,0 +1,15 @@
+[package]
+name = "strategies"
+version = "1.0.0"
+edition.workspace = true
+publish = false
+
+# Strategies that the judge plays itself: one big UTxO, which every score is
+# measured against, and simple rules for tests and reference lines. Nothing here
+# comes from baseline/, which contestants' patches are applied to.
+[dependencies]
+wallet = { path = "../wallet" }
+
+[dev-dependencies]
+sha2 = "0.10.9"
+wallet-core = { path = "../core" }

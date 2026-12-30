@@ -1,0 +1,59 @@
+Challenge: dijkstra-wallet
+Builds-on: baseline
+Summary: broken: spends every UTxO each time, however many there are
+
+diff --git a/src/broken.rs b/src/broken.rs
+new file mode 100644
+index 0000000..a9c58db
+--- /dev/null
++++ b/src/broken.rs
+@@ -0,0 +1,33 @@
++//! Broken: spends every UTxO each time, and does not look at how long that makes the transaction.
++
++use crate::one_big::{ada_only, coins, outputs, Inputs, OneBig, FEE_GUESS};
++use wallet::{ledger, Output, Settings, Strategy, Tx, View};
++
++pub struct Entry(OneBig);
++
++impl Strategy for Entry {
++    fn new(settings: &Settings) -> Entry {
++        Entry(OneBig::new(settings))
++    }
++
++    fn pay(&mut self, view: &View, payment: &[Output]) -> Option<Tx> {
++        let mut inputs = Inputs::new(view, payment);
++        view.utxos.iter().for_each(|u| inputs.add(u));
++        // The highest fee that any transaction can need.
++        let fee = ledger::min_fee(ledger::MAX_TX_SIZE);
++        let mut change = outputs(&inputs.token_change(), usize::MAX);
++        change.push(ada_only(0));
++        let rest = inputs.over() + FEE_GUESS - coins(&change) - fee as i64;
++        if inputs.needed.iter().any(|(id, n)| inputs.held(id) < *n) || rest < 1_000_000 {
++            return self.0.pay(view, payment);
++        }
++        change.last_mut()?.coin = rest as u64;
++        Some(Tx {
++            inputs: view.utxos.iter().map(|u| u.id).collect(),
++            change,
++            fee,
++            withdraw: 0,
++            deposit: 0,
++        })
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 0006da6..3dcb18d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,9 +17,10 @@
+ 
+ #![forbid(unsafe_code)]
+ 
++mod broken;
+ mod math;
+ pub mod one_big;
+ pub mod planner;
+ mod traffic;
+ 
+-pub use planner::Planner as Entry;
++pub use broken::Entry;

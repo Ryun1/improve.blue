@@ -1,0 +1,45 @@
+Challenge: dijkstra-wallet
+Builds-on: baseline
+Summary: broken: answers with a reply longer than any transaction
+
+diff --git a/src/broken.rs b/src/broken.rs
+new file mode 100644
+index 0000000..b763c09
+--- /dev/null
++++ b/src/broken.rs
+@@ -0,0 +1,19 @@
++//! Broken: the reply is longer than the judge reads. Safe Rust cannot send a garbled one through the
++//! shim; judge/host/tests/hostile.rs does that with modules written by hand.
++
++use crate::one_big::OneBig;
++use wallet::{Output, Settings, Strategy, Tx, View};
++
++pub struct Entry(OneBig);
++
++impl Strategy for Entry {
++    fn new(settings: &Settings) -> Entry {
++        Entry(OneBig::new(settings))
++    }
++
++    fn pay(&mut self, view: &View, payment: &[Output]) -> Option<Tx> {
++        let mut tx = self.0.pay(view, payment)?;
++        tx.inputs = tx.inputs.repeat(300_000);
++        Some(tx)
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 0006da6..3dcb18d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,9 +17,10 @@
+ 
+ #![forbid(unsafe_code)]
+ 
++mod broken;
+ mod math;
+ pub mod one_big;
+ pub mod planner;
+ mod traffic;
+ 
+-pub use planner::Planner as Entry;
++pub use broken::Entry;

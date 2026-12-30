@@ -8,7 +8,8 @@ record is credited.
 
 Most of the challenges are about post-quantum signatures: making the checks
 cheaper, in ada for the Plutus programs and in CPU time for the C ones. They
-are judged on fresh random signatures.
+are judged on fresh random signatures. The repository's scope is wider now: two
+challenges are about other questions that Cardano has to settle.
 
 | Challenge | State | The task |
 |---|---|---|
@@ -20,11 +21,13 @@ are judged on fresh random signatures.
 | [`aiken-lms`](challenges/aiken-lms/README.md) | closed 21 Dec 2026 | Verify an LMS signature (RFC 8554) in Plutus V3 for less. From 0.643 ₳ to 0.093 ₳ per check: [the results](https://improve.blue/aiken-lms/index.html). |
 | [`plutus-slh-dsa`](challenges/plutus-slh-dsa/README.md) | closed 21 Dec 2026 | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. From 7.65 ₳ to 0.326 ₳ per check, and it now fits one transaction: [the results](https://improve.blue/plutus-slh-dsa/index.html). |
 
-One is about the prices of new Plutus builtins, not about signatures:
+Two are not about signatures but about what protocol version 12 brings, the
+prices of new Plutus builtins and how wallets should pay:
 
 | Challenge | State | The task |
 |---|---|---|
 | [`plutus-v4-cost-redteam`](challenges/plutus-v4-cost-redteam/PROMPT.md) | **open** | **Plutus V4 / UPLC.** Find scripts that make the five builtins new in Plutus V4 do the most work inside one transaction's budget, while their prices can still change. Programs are raw UPLC, scored in estimated cycles; at least 95% of a script's ExCPU must be spent on the new builtins. A pull request is public at once, so read the [rules](challenges/plutus-v4-cost-redteam/RULES.md) first: some scripts must be reported privately instead. The judge runs on Linux x86_64 with Valgrind. Proposed by Cerkoryn, who wrote its scaffold, in [issue #174](https://github.com/Ryun1/improve.blue/issues/174). |
+| [`dijkstra-wallet`](challenges/dijkstra-wallet/PROMPT.md) | draft, not open yet | **Rust, for wallets.** Find the cheapest way for an ordinary wallet to choose its UTxOs in the Dijkstra era, when it has an account beside them. Any strategy is allowed; it is played on 3,000 fresh wallets made from mainnet data, and scored against a simple rule. The results go into a CIP. The judge runs on macOS and Linux. |
 
 A closed challenge takes no more submissions, but its work is there to pick
 up: its page shows the result and what is left to try, `cb work <slug> --from
@@ -103,8 +106,9 @@ challenges work the same way, each with its own `SUBMITTING.md`.
    For the Plutus challenges nothing from it is executed: your patched
    files are data for `main`'s judge, and your source is only kept for
    review. The C challenges (`mldsa44-verify`, `slhdsa128s-verify` and
-   `slhdsa-shake128s-verify`) compile your C and assembly and run it,
-   sandboxed ([SECURITY.md](SECURITY.md)).
+   `slhdsa-shake128s-verify`) compile your C and assembly and run it, and
+   `dijkstra-wallet` does so with your Rust, sandboxed
+   ([SECURITY.md](SECURITY.md)).
 4. **Checked.** The Submission workflow runs 94 fresh correctness cases and
    scores 32 fresh signatures; the Comment workflow posts the result. That
    score is a claim. Only an account's first 10 Submission runs in any 24

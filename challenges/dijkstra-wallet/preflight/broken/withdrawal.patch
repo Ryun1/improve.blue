@@ -1,0 +1,52 @@
+Challenge: dijkstra-wallet
+Builds-on: baseline
+Summary: broken: withdraws what the same transaction deposits
+
+diff --git a/src/broken.rs b/src/broken.rs
+new file mode 100644
+index 0000000..55c031d
+--- /dev/null
++++ b/src/broken.rs
+@@ -0,0 +1,26 @@
++//! Broken: withdraws what the same transaction deposits, which the account does not hold yet.
++
++use crate::one_big::OneBig;
++use wallet::{Change, Output, Settings, Strategy, Tx, View};
++
++pub struct Entry(OneBig);
++
++impl Strategy for Entry {
++    fn new(settings: &Settings) -> Entry {
++        Entry(OneBig::new(settings))
++    }
++
++    fn pay(&mut self, view: &View, payment: &[Output]) -> Option<Tx> {
++        let mut tx = self.0.pay(view, payment)?;
++        if tx.deposit > view.account {
++            tx.fee += 10_000;
++            tx.change.push(Change {
++                key: 0,
++                coin: tx.deposit - 10_000,
++                assets: vec![],
++            });
++            tx.withdraw = tx.deposit;
++        }
++        Some(tx)
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 0006da6..3dcb18d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,9 +17,10 @@
+ 
+ #![forbid(unsafe_code)]
+ 
++mod broken;
+ mod math;
+ pub mod one_big;
+ pub mod planner;
+ mod traffic;
+ 
+-pub use planner::Planner as Entry;
++pub use broken::Entry;

@@ -1,0 +1,23 @@
+[workspace]
+members = ["core", "host", "strategies", "wallet"]
+# Built by the judge for each entry, for WebAssembly, against candidate/; and
+# tests of baseline/, which the judge itself must not depend on.
+exclude = ["shim", "baseline-tests"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+
+# Panics unwind so the judge can catch and report them; never "abort".
+[profile.release]
+panic = "unwind"
+
+# The trusted part would rather stop than go on with a number that wrapped.
+[profile.release.package.wallet-core]
+overflow-checks = true
+
+[profile.dev]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 3

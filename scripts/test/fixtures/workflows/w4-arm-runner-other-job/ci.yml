@@ -60,15 +60,16 @@ jobs:
       - run: scripts/test/docs.test.sh
         env:
           CB_REQUIRE_ZSH: "1"
-  # Eight legs side by side: leg I checks the challenges at positions I-1, I+7, ... of
+  # Nine legs side by side: leg I checks the challenges at positions I-1, I+8, ... of
   # challenges/*/ (check-challenges.sh --shard), so a new challenge is never left out. With
-  # up to eight challenges each leg has at most one, and CI takes as long as the slowest judge,
-  # not all of them. There are eight now: add a ninth leg with the next one.
+  # up to nine challenges each leg has at most one, and CI takes as long as the slowest judge,
+  # not all of them. There are nine now: with a tenth, one leg has two (the script takes at
+  # most nine legs).
   challenges:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
@@ -77,7 +78,7 @@ jobs:
           persist-credentials: false
       - run: scripts/get-cb.sh --github-path
       # A challenge's ci.toml says when its cb preflight runs elsewhere, and why.
-      - run: scripts/ci/check-challenges.sh --shard "$SHARD/8"
+      - run: scripts/ci/check-challenges.sh --shard "$SHARD/9"
         env:
           SHARD: ${{ matrix.shard }}
   # mldsa44-verify on aarch64 (its src/aarch64/ backend and the portable path), checked and

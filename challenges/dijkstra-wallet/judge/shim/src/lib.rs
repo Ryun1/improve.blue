@@ -1,0 +1,1 @@
+wallet::entry!(entry::Entry);

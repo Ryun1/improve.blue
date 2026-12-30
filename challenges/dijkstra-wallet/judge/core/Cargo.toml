@@ -1,0 +1,14 @@
+[package]
+name = "wallet-core"
+version = "1.0.0"
+edition.workspace = true
+publish = false
+
+# The trusted part of the judge: the byte model, the rules of the game, its
+# score and the scenarios. No I/O, and nothing an entry can reach but the reply
+# that `Game::reply` checks. `wallet` is here for its types only.
+[dependencies]
+# Without its default "arch" the maths is the same code on every machine.
+libm = { version = "0.2.16", default-features = false }
+sha2 = "0.10.9"
+wallet = { path = "../wallet" }

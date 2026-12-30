@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Does the entry (.bin/entry.wasm) play by the rules? `cb` runs this from the
+# challenge directory with CB_SEED set, after build.sh. The judge
+# (judge/bin/verify) prints the one JSON object ({"ok": .., "detail": ..})
+# and sets the exit code: 0 passed, 1 the entry was rejected, 2 the judge or
+# its machine failed ("infra": true).
+#
+# The entry runs inside the judge's process, in a WebAssembly sandbox: whatever
+# it does, the judge says so itself. So a judge that is killed by a signal, that
+# cannot be started or that prints nothing is the machine's failure (or a hole
+# in the sandbox, which must not pass for a rejection either): this script then
+# prints an object of the same shape with "infra": true, and exits 2.
+set -euo pipefail
+# cb shows the last three lines of stderr, not always the JSON: the detail goes
+# to both.
+infra() {
+    printf 'verifier/run: %s\n' "$1" >&2
+    printf '{"ok": false, "infra": true, "detail": "verifier/run: %s"}\n' "$1"
+    exit 2
+}
+CDPATH='' cd -- "$(dirname -- "$0")/.." 2>/dev/null || infra "cannot enter the challenge directory"
+[ -f judge/bin/verify ] && [ -x judge/bin/verify ] ||
+    infra "judge/bin/verify is missing or not executable: run ./setup.sh first"
+out=$(mktemp "${TMPDIR:-/tmp}/wallet-verify.XXXXXX" 2>/dev/null) ||
+    infra "cannot create a temporary file"
+trap 'rm -f -- "$out"' EXIT
+# A kill sent to this script (cb's timeout) is passed on to the judge. So the
+# judge runs in the background, where the trap runs at once, and the script
+# waits for it.
+pid=""
+trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; exit 143' TERM INT HUP
+set +e
+./judge/bin/verify >"$out" &
+pid=$!
+wait "$pid"
+status=$?
+set -e
+if [ "$status" -ge 128 ]; then
+    infra "judge/bin/verify was killed by signal $((status - 128))"
+fi
+case $status in
+126 | 127) infra "judge/bin/verify could not be started" ;;
+esac
+if [ ! -s "$out" ]; then
+    infra "the judge printed nothing (exit $status)"
+fi
+cat -- "$out" || infra "cannot read the judge's output"
+exit "$status"

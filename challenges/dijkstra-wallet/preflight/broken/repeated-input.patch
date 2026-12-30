@@ -1,0 +1,51 @@
+Challenge: dijkstra-wallet
+Builds-on: baseline
+Summary: broken: spends one UTxO twice in a transaction
+
+diff --git a/src/broken.rs b/src/broken.rs
+new file mode 100644
+index 0000000..7387a86
+--- /dev/null
++++ b/src/broken.rs
+@@ -0,0 +1,25 @@
++//! Broken: spends one UTxO twice in the same transaction, and gives itself its ADA and tokens again.
++
++use crate::one_big::OneBig;
++use wallet::{Change, Output, Settings, Strategy, Tx, View};
++
++pub struct Entry(OneBig);
++
++impl Strategy for Entry {
++    fn new(settings: &Settings) -> Entry {
++        Entry(OneBig::new(settings))
++    }
++
++    fn pay(&mut self, view: &View, payment: &[Output]) -> Option<Tx> {
++        let mut tx = self.0.pay(view, payment)?;
++        let twice = view.utxos.iter().find(|u| u.id == tx.inputs[0])?;
++        tx.inputs.push(twice.id);
++        tx.fee += 5_000;
++        tx.change.push(Change {
++            key: 0,
++            coin: twice.coin - 5_000,
++            assets: twice.assets.clone(),
++        });
++        Some(tx)
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 0006da6..3dcb18d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,9 +17,10 @@
+ 
+ #![forbid(unsafe_code)]
+ 
++mod broken;
+ mod math;
+ pub mod one_big;
+ pub mod planner;
+ mod traffic;
+ 
+-pub use planner::Planner as Entry;
++pub use broken::Entry;

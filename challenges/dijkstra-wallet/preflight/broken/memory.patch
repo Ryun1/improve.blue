@@ -1,0 +1,43 @@
+Challenge: dijkstra-wallet
+Builds-on: baseline
+Summary: broken: remembers more than it has memory for
+
+diff --git a/src/broken.rs b/src/broken.rs
+new file mode 100644
+index 0000000..4f804d2
+--- /dev/null
++++ b/src/broken.rs
+@@ -0,0 +1,17 @@
++//! Broken: keeps 80 MiB more for each payment, and runs out of memory.
++
++use crate::one_big::OneBig;
++use wallet::{Output, Settings, Strategy, Tx, View};
++
++pub struct Entry(OneBig, Vec<Vec<u8>>);
++
++impl Strategy for Entry {
++    fn new(settings: &Settings) -> Entry {
++        Entry(OneBig::new(settings), vec![])
++    }
++
++    fn pay(&mut self, view: &View, payment: &[Output]) -> Option<Tx> {
++        self.1.push(vec![view.keys; 80 << 20]);
++        self.0.pay(view, payment)
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 0006da6..3dcb18d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,9 +17,10 @@
+ 
+ #![forbid(unsafe_code)]
+ 
++mod broken;
+ mod math;
+ pub mod one_big;
+ pub mod planner;
+ mod traffic;
+ 
+-pub use planner::Planner as Entry;
++pub use broken::Entry;

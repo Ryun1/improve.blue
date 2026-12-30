@@ -1,0 +1,10 @@
+[package]
+name = "wallet"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+# What a strategy sees and returns, the ledger's sizes, and the messages between
+# the judge and an entry. Frozen, and the only crate that an entry may use. No
+# dependencies.
+[dependencies]

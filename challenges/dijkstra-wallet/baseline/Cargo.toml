@@ -1,0 +1,10 @@
+# The entry: a library whose `Entry` is the strategy that plays. Only src/ may
+# be changed.
+[package]
+name = "entry"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+wallet = { path = "../judge/wallet" }

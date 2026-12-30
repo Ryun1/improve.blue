@@ -1,0 +1,20 @@
+# Tests of baseline/, beside the judge and not part of it: contestants' patches
+# are applied to baseline/, so nothing in the judge's workspace may need it.
+[package]
+name = "baseline-tests"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+entry = { path = "../../baseline" }
+host = { path = "../host" }
+sha2 = "0.10.9"
+strategies = { path = "../strategies" }
+wallet = { path = "../wallet" }
+wallet-core = { path = "../core" }
+
+[workspace]
+
+[profile.dev]
+opt-level = 2

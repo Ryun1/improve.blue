@@ -1,0 +1,51 @@
+Challenge: dijkstra-wallet
+Builds-on: baseline
+Summary: broken: pays the same fee whatever the size
+
+diff --git a/src/broken.rs b/src/broken.rs
+new file mode 100644
+index 0000000..2224815
+--- /dev/null
++++ b/src/broken.rs
+@@ -0,0 +1,25 @@
++//! Broken: every transaction pays the same fee, which is too low for the long ones.
++
++use crate::one_big::OneBig;
++use wallet::{Output, Settings, Strategy, Tx, View};
++
++pub struct Entry(OneBig);
++
++impl Strategy for Entry {
++    fn new(settings: &Settings) -> Entry {
++        Entry(OneBig::new(settings))
++    }
++
++    fn pay(&mut self, view: &View, payment: &[Output]) -> Option<Tx> {
++        const FEE: u64 = 190_000;
++        let mut tx = self.0.pay(view, payment)?;
++        // What the fee was above this, or below it, goes to or comes from the change.
++        match tx.change.last_mut() {
++            Some(change) if change.coin > 3_000_000 => change.coin = change.coin + tx.fee - FEE,
++            _ if tx.deposit > 1_000_000 => tx.deposit = tx.deposit + tx.fee - FEE,
++            _ => return Some(tx),
++        }
++        tx.fee = FEE;
++        Some(tx)
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 0006da6..3dcb18d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,9 +17,10 @@
+ 
+ #![forbid(unsafe_code)]
+ 
++mod broken;
+ mod math;
+ pub mod one_big;
+ pub mod planner;
+ mod traffic;
+ 
+-pub use planner::Planner as Entry;
++pub use broken::Entry;

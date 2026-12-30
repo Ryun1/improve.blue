@@ -24,7 +24,8 @@ Report privately anything that could:
 - let a program escape an evaluator, in particular in Accept's
   differential job (below), or let a C challenge's submitted C or
   assembly get past the build's checks or out of a sandbox, while it is
-  compiled or while it runs;
+  compiled or while it runs; the same for dijkstra-wallet's submitted Rust
+  and the WebAssembly made from it;
 - make `scripts/get-cb.sh` run a `cb` other than the pinned one.
 
 Report privately, too, **a script that is cheap on today's mainnet and slow
@@ -60,7 +61,8 @@ submission.
   builds to the submitted program. Aiken has no build scripts or macros; it
   evaluates module constants, pure code with no I/O, under a time and memory
   limit; dependencies are refused.) On Linux the evaluator and that compiler
-  run as `nobody` with no network. The C challenges are the exception:
+  run as `nobody` with no network. The C challenges and dijkstra-wallet are
+  the exceptions:
 - **The C challenges compile and run what is submitted.** They are
   mldsa44-verify, slhdsa128s-verify and slhdsa-shake128s-verify; a
   submission to one is C and assembly. The `score` job of Submission, and
@@ -101,6 +103,15 @@ submission.
   [mldsa44-verify's threat model](challenges/mldsa44-verify/THREAT_MODEL.md)
   and [`SAFETY.md`](challenges/mldsa44-verify/SAFETY.md); the other two's
   threat models (below) add what is their own.
+- **dijkstra-wallet compiles and runs what is submitted, too**, in the same
+  jobs: Rust, compiled to WebAssembly by the pinned rustc in `cb`'s build
+  sandbox, without cargo, build scripts or procedural macros. Verify and
+  score run the module inside the judge's process, in wasmtime, with no
+  imports and with limits of instructions and memory, and that process runs
+  as `nobody` with no network. There is no sandbox of the judge's own
+  outside wasmtime: an escape from it could forge the job's `score.json`, as
+  above. On your own machine `cb score` runs rustc and the judge as you
+  ([its threat model](challenges/dijkstra-wallet/THREAT_MODEL.md)).
 - **Only two jobs push to `main`:** the Comment workflow's `comment` job,
   which logs each scored attempt and lands a valid patch, and the Accept
   workflow's `record` job, which logs verdicts and deletes rejected
@@ -135,7 +146,8 @@ submission.
   are not Plutus challenges and have no Haskell differential: Accept records
   it as not applicable, and their judges compare the submission's own paths
   with each other inside verify. plutus-v4-cost-redteam has none either: its
-  judge evaluates with the Haskell `uplc` itself.
+  judge evaluates with the Haskell `uplc` itself. Nor has dijkstra-wallet,
+  which runs no Plutus: a second program checks its judge's rules in CI.
 - **The differential job is not sandboxed.** Accept's `differential` job
   evaluates the landed program with both evaluators (the judge's and
   Haskell `uplc`) as the runner's own user (which has passwordless sudo on
@@ -165,6 +177,7 @@ Each challenge's threat model says what its judge defends against and
 what it does not:
 
 - aiken-lms: [`challenges/aiken-lms/THREAT_MODEL.md`](challenges/aiken-lms/THREAT_MODEL.md)
+- dijkstra-wallet: [`challenges/dijkstra-wallet/THREAT_MODEL.md`](challenges/dijkstra-wallet/THREAT_MODEL.md)
 - mldsa44-verify: [`challenges/mldsa44-verify/THREAT_MODEL.md`](challenges/mldsa44-verify/THREAT_MODEL.md)
 - plutus-falcon-512: [`challenges/plutus-falcon-512/THREAT_MODEL.md`](challenges/plutus-falcon-512/THREAT_MODEL.md)
 - plutus-ml-dsa-44: [`challenges/plutus-ml-dsa-44/THREAT_MODEL.md`](challenges/plutus-ml-dsa-44/THREAT_MODEL.md)

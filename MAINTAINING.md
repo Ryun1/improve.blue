@@ -126,13 +126,13 @@ reference it runs) decides scores. A change:
   run (dispatch it) judges it with the new judge.
 
 Run `scripts/ci/check-challenges.sh` before the pull request (CI's
-challenges job runs it in eight legs, `--shard 1/8` to `--shard 8/8`), and
+challenges job runs it in nine legs, `--shard 1/9` to `--shard 9/9`), and
 dispatch Preflight after the merge. A challenge's `ci.toml` says when its
 `cb preflight` runs elsewhere, and why: `preflight = "rehearsal"`
 (aiken-lms: the rehearsal's R01 runs it in the same CI run) or `"manual"`
 (plutus-ml-dsa-44 and plutus-falcon-512: only the Preflight workflow does);
-without the file, or with `"ci"` (plutus-v4-cost-redteam), the script runs
-it. For the `"manual"` ones, dispatch
+without the file, or with `"ci"` (plutus-v4-cost-redteam and dijkstra-wallet),
+the script runs it. For the `"manual"` ones, dispatch
 Preflight (`gh workflow run preflight.yml -f slug=<slug>`) after any change
 to the judge, before relying on it: no pull request runs their
 `cb preflight`.
@@ -346,6 +346,35 @@ and slow to evaluate to private vulnerability reporting
 ([SECURITY.md](SECURITY.md)). If one arrives in a public pull request or issue
 all the same, do not discuss there what makes it slow.
 
+## dijkstra-wallet
+
+Its entries are Rust, compiled to WebAssembly and played on simulated wallets.
+Its judge is Rust, like the Plutus ones: `CB_UPLC_CACHE` holds it, and
+`judges.pin` can name a prebuilt one.
+
+**The compiler.** `setup.sh` installs Rust 1.97.1 with its WebAssembly target in
+every scoring job, with a prebuilt judge too, because `cbuild` compiles the entry
+with it. A new version changes what an entry compiles to: change
+`judge/rust-toolchain.toml` and `RUSTC` in `judge/host/src/compile.rs` together,
+as a change to the judge ("Changing a judge file after results exist", above).
+
+**wasmtime.** It is the sandbox that the score relies on. When version 48 gets a
+security fix, take it (`judge/host/Cargo.toml` and `judge/Cargo.lock`). If a fix
+changes how instructions are counted, scores stay comparable only if no entry
+comes near the limit.
+
+**After a record.** Play the what-if table, which no workflow does, from the
+record's own tree (`cb export` writes one, and `cbuild` compiles it):
+`judge/bin/whatif --entry FILE --wallets 200` in the challenge's directory, on a
+seed that was not used before. A record that is ahead only in the row `scored` is
+tuned to the simulator. Then read what the entry says of itself at the top of its
+`src/lib.rs`: the CIP is written from that.
+
+**An infrastructure failure that says "not finished after 900 s"** can be an entry's
+doing. The message has the instructions a second on each thread: some hundred
+million or more is a slow machine, a few tens is an entry that waits for memory on
+purpose. Accept runs it again by itself before anybody can look.
+
 ## The site
 
 The pages of improve.blue are built by `web/`, not by cb. `scripts/ci/site.sh`
@@ -398,8 +427,8 @@ against cb; nothing runs it. Every page of `web/` differs from cb's since it loa
 
 ## More than one challenge
 
-The repository has eight challenges: aiken-lms and plutus-slh-dsa, closed
-on 2026-12-21; and the open plutus-v4-cost-redteam, plutus-falcon-512, plutus-ml-dsa-44,
+The repository has nine challenges: aiken-lms and plutus-slh-dsa, closed
+on 2026-12-21; dijkstra-wallet, a draft; and the open plutus-v4-cost-redteam, plutus-falcon-512, plutus-ml-dsa-44,
 slhdsa128s-verify, slhdsa-shake128s-verify and mldsa44-verify (C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit; its judge
@@ -436,12 +465,12 @@ is shared, or still written for one challenge:
   touches only its own `results.jsonl` and is rebuilt on the `main` it
   fetched, so neither is lost. A baseline record (`-f baseline=<slug>`)
   shares that challenge's group.
-- CI's challenges job checks every challenge's judge in eight legs side by
-  side (`scripts/ci/check-challenges.sh --shard I/8`, I = 1 to 8). Leg I
+- CI's challenges job checks every challenge's judge in nine legs side by
+  side (`scripts/ci/check-challenges.sh --shard I/9`, I = 1 to 9). Leg I
   takes the challenges at positions
-  I-1, I+7, ... of `challenges/*/`, so a new challenge always lands in some
-  leg; with eight challenges each leg has one, so the next challenge needs a
-  ninth, and the job takes as long as
+  I-1, I+8, ... of `challenges/*/`, so a new challenge always lands in some
+  leg; with nine challenges each leg has one, a tenth would share a leg (the
+  script takes at most nine), and the job takes as long as
   the slowest judge (about 17 minutes on 2026-12-11; plutus-falcon-512's leg
   is estimated at about 20; plutus-v4-cost-redteam's builds its judge in about
   21 when none is pinned), not all of them in a

@@ -1,0 +1,19 @@
+dijkstra-wallet
+Licensed under the Apache License, Version 2.0 (the repository's LICENSE).
+All of it was written for this challenge.
+
+lab/traffic.json, lab/shapes.json, judge/core/traffic.json
+  Rounded counts and shares taken from Cardano's public chain data, read
+  through Koios's public API (https://koios.rest) on 2026-12-28 and
+  2026-12-29. They hold no addresses, transaction ids or token names.
+
+judge/strategies/src/cip2.rs, lab/rules.py
+  Two algorithms described in CIP-2 (https://cips.cardano.org/cip/CIP-0002,
+  CC-BY-4.0), written anew and extended to tokens and accounts. No code or
+  text of the CIP is copied.
+
+judge/
+  The Rust crates it uses are not in this repository; cargo fetches them
+  under their own licences (judge/Cargo.lock). wasmtime, Cranelift and
+  wasmparser: Apache-2.0 WITH LLVM-exception. serde_json, sha2 and libc: MIT
+  OR Apache-2.0. libm: MIT.

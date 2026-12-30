@@ -1,0 +1,34 @@
+[challenge]
+slug      = "dijkstra-wallet"
+family    = "resource"
+direction = "maximise"
+status    = "draft"          # draft | open | closed
+runner    = "ubuntu-24.04"   # pinned image; the score is the same on every machine (SCORING.md)
+
+[submissions]
+mode            = "patch"
+base            = "baseline"
+editable        = ["src/"]   # .rs files only; Cargo.toml and Cargo.lock are frozen
+# judge/host/src/source.rs also limits src/ to 200 files.
+max_patch_bytes = 2097152
+max_tree_bytes  = 2097152
+
+[commands]
+setup  = "./setup.sh"        # the judge's programs, and rustc with the WebAssembly target
+build  = "./build.sh"        # the only step that compiles an entry: candidate/ -> .bin/entry.wasm
+verify = "./verifier/run"    # exit 0 + JSON {ok, detail}
+score  = "./bench/run"       # JSON {metrics: {...}}
+
+[objective]
+# What one big UTxO, a simple rule, costs the wallets of a run over what the entry costs them.
+expr                 = "cost_ratio"
+min_improvement_bips = 100
+
+# The build in CI: home, /opt, /usr/local and the workspace read-only, no network. rustc works in
+# /tmp, which stays writable; cbuild writes the module over this one file, which cb makes first.
+[build_sandbox]
+writable = []
+outputs  = [".bin/entry.wasm"]
+
+[inputs]
+salted = true

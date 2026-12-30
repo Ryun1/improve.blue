@@ -1,0 +1,161 @@
+# Why this challenge matters, shown on the public site. The site is
+# public: write to be published.
+
+one_line = "Find the cheapest way for an ordinary wallet to choose its UTxOs in the Dijkstra era. The results go into a CIP."
+
+stakes = "Wallets still choose UTxOs with ideas from CIP-2, of 2020, which knows nothing of native tokens, the ADA that must lie beside them, or accounts. The Dijkstra era lets a wallet pay from its account and put change into it. CPS-9 asks for a successor to CIP-2. In our simulator CIP-2's largest-first costs a wallet 3.7 times as much as the best simple rule."
+
+why_this_instance = "Any strategy may enter, because first we want to know what is possible. It is played on 3,000 fresh wallets a run, made from what 649 real wallets looked like and did in December 2026, under the ledger's sizes, fees and limits at protocol version 12. Nested transactions are left out."
+
+cautions = [
+  "The wallets are made up from real ones. How much will arrive in accounts (15%) and what a failed payment is worth (1 ADA) are guesses, since the Dijkstra era is not on mainnet yet.",
+  "The data leans towards active wallets, covers 11 days over Christmas 2026, and counts exchange orders as payments. Wallets with under 5 ADA to spare are left out.",
+  "Scores are measured against one big UTxO, a simple rule that scores 1.00. The record that opens the challenge is a planner at about 1.06.",
+  "CIP-2 was not made for tokens or accounts. Its two algorithms were extended for the comparison, so their numbers are ours.",
+  "Privacy and locked ADA are not scored.",
+  "A record is a research result, not reviewed wallet software.",
+]
+
+sources = [
+  "https://cips.cardano.org/cip/CIP-0002",
+  "https://cips.cardano.org/cps/CPS-0009",
+  "https://cips.cardano.org/cip/CIP-0159",
+  "https://koios.rest",
+]
+
+# Display fields for the site (docs/site.md, "Display fields in context.toml"). Published:
+# write to be read by anyone.
+
+name = "Dijkstra wallet"
+title = "Choosing a wallet's UTxOs in the Dijkstra era"
+headline = "Make a wallet's payments for the least ADA."
+params = "Dijkstra era · protocol version 12 · Rust to WebAssembly"
+plain = [
+  "A Cardano wallet holds its money in pieces, called UTxOs. For each payment it picks which pieces to spend, and gets change back in new ones. Picking badly costs fees now, and more fees later.",
+  "The coming Dijkstra era gives each wallet an account as well, which it can pay from and put change into. Nobody knows yet what the best way to use both is.",
+  "Your job: write a strategy that makes thousands of wallets' payments as cheaply as possible. The best ideas go into a proposal for all wallets.",
+]
+diagram = """
+ wallet + payment
+        ▼
+ your strategy ──▶ a transaction
+        ▲                │
+        │                ▼
+        └──── checked, applied
+            60 to 240 times
+                         │
+                         ▼
+     fees above the least possible
+   + sweeping up what is left
+   + 1 ADA per payment not made"""
+diagram_title = "one-wallet.txt"
+diagram_caption = "One of the 3,000 wallets of a run. A simple rule plays the same wallets, and the score is its cost over yours."
+rules = [
+  "Any strategy, any length, in Rust without dependencies. Change only src/.",
+  "Not being able to pay costs 1 ADA. An invalid transaction rejects the entry, or costs it the whole wallet.",
+  "The strategy sees the wallet and the payment, never what comes next.",
+  "Beat the record by 1%. One entry per pull request, up to 10 a day.",
+  "Say what your idea is in a comment at the top of src/lib.rs.",
+  "Be honest about which AI model helped, or leave it out.",
+]
+links = [
+  { label = "CIP-2: Coin Selection Algorithms", url = "https://cips.cardano.org/cip/CIP-0002", note = "What wallets go by today: largest-first and random-improve." },
+  { label = "CPS-9: Coin Selection Including Native Tokens", url = "https://cips.cardano.org/cps/CPS-0009", note = "The problem that the CIP will answer." },
+  { label = "CIP-159: accounts", url = "https://cips.cardano.org/cip/CIP-0159", note = "Paying into accounts, and taking out a part." },
+  { label = "What is known so far", url = "https://github.com/Ryun1/improve.blue/blob/main/challenges/dijkstra-wallet/README.md", note = "Which ideas are worth how much, and where the data comes from." },
+]
+judge_note = "Partly. Sizes, fees and limits are the ledger's, checked against cardano-node 12.0.1. The wallets are simulated from mainnet data, and how people will use accounts is a guess."
+
+[scoring]
+formula = "cost_ratio = cost of one big UTxO / cost of the entry"
+explain = [
+  "The cost is in lovelace per payment: fees above the cheapest possible, the price of sweeping up what is left at the end, and 1 ADA for each payment not made.",
+  "Wallets that start with 1 to 5, 6 to 30, and 31 or more UTxOs count a third each.",
+  "Every run draws 3,000 fresh wallets, and one big UTxO, a simple rule, plays the same ones.",
+]
+
+# What bench measures, named for the site; at most twelve. cost_ratio is the score. The others are
+# in SCORING.md.
+[[metrics]]
+key = "cost_ratio"
+label = "Cost ratio"
+unit = "×"
+better = "higher"
+note = "What one big UTxO costs the wallets of the run, over what the entry costs them."
+
+[[metrics]]
+key = "cost"
+label = "Cost"
+unit = "lovelace"
+better = "lower"
+note = "Per payment; the mean of the three classes of wallet. It moves with the wallets of a run."
+
+[[metrics]]
+key = "cost_reference"
+label = "Cost of one big UTxO"
+unit = "lovelace"
+better = ""
+note = "The simple rule on the same wallets."
+
+[[metrics]]
+key = "cost_small"
+label = "Cost, small wallets"
+unit = "lovelace"
+better = "lower"
+note = "1 to 5 UTxOs at the start."
+
+[[metrics]]
+key = "cost_medium"
+label = "Cost, medium wallets"
+unit = "lovelace"
+better = "lower"
+note = "6 to 30 UTxOs at the start."
+
+[[metrics]]
+key = "cost_large"
+label = "Cost, large wallets"
+unit = "lovelace"
+better = "lower"
+note = "31 UTxOs or more at the start."
+
+[[metrics]]
+key = "cost_fees"
+label = "Part: fees"
+unit = "lovelace"
+better = ""
+note = "Fees above the cheapest possible. The rest of the cost is the sweep and the payments not made."
+
+[[metrics]]
+key = "cost_sweep"
+label = "Part: sweep"
+unit = "lovelace"
+better = ""
+note = "The price of gathering what is left at the end."
+
+[[metrics]]
+key = "failed"
+label = "Payments not made"
+unit = ""
+better = ""
+note = "Of all the run's payments."
+
+[[metrics]]
+key = "locked_ada"
+label = "Locked ADA"
+unit = "₳"
+better = ""
+note = "ADA that the wallet's UTxOs must hold by the ledger's minimums, on average; never ranked."
+
+[[metrics]]
+key = "utxos"
+label = "UTxOs"
+unit = ""
+better = ""
+note = "How many the wallet has, on average; never ranked."
+
+[[metrics]]
+key = "instructions_max"
+label = "Instructions, largest wallet"
+unit = "instructions"
+better = ""
+note = "Of 1,000,000,000 WebAssembly instructions for a wallet; never ranked."
