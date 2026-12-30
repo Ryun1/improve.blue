@@ -166,7 +166,7 @@ test("a bench page takes its numbers from the evidence, in the order of closing.
   const h = benchPage("al-one");
   assert.equal(droppedAttrs(), 0);
   const results = h.slice(h.indexOf('<section id="results">'), h.indexOf('<section id="next">'));
-  for (const s of ["On chain today", "With the builtin (projected)", "12,345 bytes", "64 bytes", "9,876,543 units", "1400 units",
+  for (const s of ["On chain today", "With the builtin (projected)", "12,345 bytes", "64 bytes", "9,876,543 units", "1,400 units",
     "8,765,432,100 steps", "250,000,000 steps", "1.235 ₳", "0.006 ₳", "400", "34", "https://example.org/run/1", "cdcdcdcd"]) {
     assert.ok(results.includes(s), s);
   }
@@ -184,6 +184,18 @@ test("the note is always shown, right after the table", () => {
   assert.ok(h.includes('</table><p class="note">The builtin price is a &lt;u&gt;projection&lt;/u&gt;.</p>'), h);
   assert.ok(!h.includes("<details"));
   assert.throws(() => parse(BENCH_TOML.replace(/^note = .*$/m, ""), bench()), /`note` is missing/);
+});
+
+test("the page itself says no network has the builtin, whatever the note says", () => {
+  const h = benchPage("al-one");
+  assert.ok(!BENCH_TOML.includes("No Cardano network"));
+  assert.ok(h.includes("<caption>The same check, both ways. No Cardano network has this builtin.</caption>"), h);
+});
+
+test("the bench table separates thousands from 1,000 up", () => {
+  const rows = ROWS.map((r) => (r.label === "Memory" ? { ...r, onchain: 2500, builtin: 999 } : r.label === "Script <size>" ? { ...r, onchain: 2048, builtin: 1000 } : r));
+  const h = benchPage("al-one", bench({ rows }));
+  for (const s of [">2,500 units<", ">999 units<", ">2,048 bytes (2 KiB)<", ">1,000 bytes<"]) assert.ok(h.includes(s), s);
 });
 
 test("a bench page escapes every field", () => {

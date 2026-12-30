@@ -40,7 +40,8 @@ export type NextStep = { title: string; text: string; link: { url: string; label
 export type BenchUnit = "bytes" | "mem" | "steps" | "lovelace";
 export type BenchRow = { label: string; onchain: number; builtin: number; unit: BenchUnit };
 export type Bench = {
-  /** The submission whose program was compared. */
+  /** This challenge's own submission, the one compared with this challenge's final record (the
+   * comparison may use another challenge's program too). */
   ran: string;
   summary: string;
   /** What the reader must know to read the numbers (that a price is a projection). */

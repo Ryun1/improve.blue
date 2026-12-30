@@ -754,7 +754,8 @@ function resultsSection(c: Json, cl: Closing, repo: Repo | null): Html {
   return section("results", "Results", concat(body));
 }
 
-/** A note that the evidence ran `ran`, when that is not the final record. */
+/** A note when `ran`, this challenge's own submission that the evidence ran, is not this
+ * challenge's final record. */
 function earlierRecord(c: Json, ran: string, what: string, notYet: string): Html[] {
   if (get(c, "record", "submission") === ran) return [];
   return [el("p", [["class", "note"]], concat([
@@ -794,15 +795,18 @@ function demoResults(c: Json, d: Demo): Html[] {
 
 const BENCH_COLS = ["Measure", "On chain today", "With the builtin (projected)"];
 
-/** A measured number in its row's unit. */
+/** A measured number in its row's unit. The site groups digits from five on; in this table, where
+ * two columns are read against each other, four are grouped too. */
 function measured(v: number, unit: BenchRow["unit"]): string {
   if (unit === "lovelace") return ada(v);
-  if (unit === "bytes") return num.bytesText(v);
-  return `${num.groupDigits(String(v))} ${unit === "mem" ? "units" : "steps"}`;
+  const s = unit === "bytes" ? num.bytesText(v) : `${num.groupDigits(String(v))} ${unit === "mem" ? "units" : "steps"}`;
+  return s.replace(/^(\d)(\d{3}) /, "$1,$2 ");
 }
 
-/** The comparison of the record with a builtin that no Cardano network has, the note right
- * under the table. */
+/** The comparison of a program on chain today with a builtin that no Cardano network has: the
+ * table's caption always says so, and the note is right under it. `ran` is this challenge's own
+ * submission, the one compared with this challenge's final record; the comparison may use another
+ * challenge's program too. */
 function benchResults(c: Json, b: Bench): Html[] {
   const body: Html[] = [el("h3", [], text("What a builtin would change")), el("p", [], untrustedPlain(b.summary))];
   body.push(...earlierRecord(c, b.ran, "The comparison used", "isn't in these numbers"));
@@ -813,7 +817,7 @@ function benchResults(c: Json, b: Bench): Html[] {
       stackCell(BENCH_COLS[2]!, "", text(measured(r.builtin, r.unit))),
     ])),
   );
-  body.push(stackTable("records", caption(text("The same check, both ways"), false), concat(BENCH_COLS.map((h) => stackCol(text(h)))), concat(rows)));
+  body.push(stackTable("records", caption(text("The same check, both ways. No Cardano network has this builtin."), true), concat(BENCH_COLS.map((h) => stackCol(text(h)))), concat(rows)));
   body.push(el("p", [["class", "note"]], untrustedPlain(b.note)));
   body.push(el("p", [], text(`Both versions accepted the same ${b.accept} saved cases and refused the same ${b.refuse}.`)));
   body.push(el("p", [], concat([

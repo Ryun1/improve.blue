@@ -333,10 +333,14 @@ downloads stay. In one pull request:
      `preview.json`. `challenges/aiken-lms/closing.toml` is an example.
    - A comparison: `[bench]` (`ran`, `summary`, `note`) and up to 8 `[[row]]`
      (`label`). Each `label` names a row of `bench.json`, and `ran` must be
-     the one in `bench.json`. The `note` is always shown under the table: say
-     there what is a projection.
+     the one in `bench.json`. The page itself adds "No Cardano network has
+     this builtin." to the table. The `note` is always shown under the table:
+     say there what is a projection.
 
-   When `ran` is not the final record, the page says an earlier one was used.
+   `ran` is this challenge's own submission, the one compared with this
+   challenge's final record, even when a comparison also uses another
+   challenge's program. When the two differ, the page says an earlier record
+   was used.
 4. Say so in the challenge's `README.md`, `PROMPT.md`, `SUBMITTING.md` and
    `context.toml` (`plain`), and in the root README's table. If the README's
    entry steps are for it, move them to an open challenge, with
