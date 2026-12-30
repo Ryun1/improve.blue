@@ -9,9 +9,9 @@ import { fromHex, toHex } from '../../lib/src/hex.ts';
 import { KoiosError, useFetch, type Evaluated, type OnChain, type Utxo } from '../../lib/src/koios.ts';
 import { blake2b256 } from '../../lib/src/hash.ts';
 import { keygen } from '../src/mldsa.ts';
-import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord } from '../../lib/src/results.ts';
+import { explorerLink, load, recordPending, recordRefusal, confirm, setHeader, type StepRecord } from '../../lib/src/results.ts';
 import { built } from '../../lib/src/script.ts';
-import { localUnits, settle, type Draft, type LocalRun, type Settled } from '../../lib/src/settle.ts';
+import { TX_LIMITS, localUnits, settle, type Draft, type LocalRun, type Settled } from '../../lib/src/settle.ts';
 import { buildUnsigned, minFee, minLovelace, type Plan } from '../../lib/src/tx.ts';
 import { contextsFile } from '../../lib/src/contexts.ts';
 import { Stop } from '../../lib/src/steps/common.ts';
@@ -227,6 +227,27 @@ test("a results file of a run with the built scripts is taken up by the demo's s
   assert.equal(spies.settle, 1);
 });
 
+test("the demo's steps stop before anything is built or signed when the contexts of a recorded step or refusal are missing", async () => {
+  const run = { name: 'vault', purpose: 'spend#0', declared: { mem: 2, cpu: 2 }, local: { mem: 1, cpu: 1 }, ogmios: { mem: 1, cpu: 1 } };
+  const cases: [string, () => void][] = [
+    ['vault:spend-1/spend#0', () => recordPending(ENTRY, record('vault:spend-1', TX(0x17), { scripts: [run] }))],
+    ['refusal/vault/flipped-bit', () => recordRefusal(ENTRY, { contract: 'vault', case: 'flipped-bit', local: 'error', ogmios: 'Ogmios 3010' })],
+  ];
+  for (const [i, [missing, make]] of cases.entries()) {
+    process.env.PQ_DEMO_RESULTS = join(scratch, `no-contexts-${i}`, 'preview.json');
+    setHeader(ENTRY, header());
+    make();
+    const before = readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8');
+    for (const submit of [true, false]) {
+      const { env, spies } = fakeEnv({ submit, utxos: operatorUtxos, registered: true, onChain: { [TX(0x17)]: ON_CHAIN } });
+      const said = (e: Error): boolean => e instanceof Stop && e.exitCode === 1 && e.message.includes(`missing: ${missing}`) && /contexts\.json .*cannot be made again/.test(e.message);
+      for (const step of [(e: Env) => setup(e, 'smoke'), smoke, publish, vault, account, mint]) await assert.rejects(step(demoEnv(env, KEY)), said, `${missing}, submit ${submit}`);
+      assert.deepEqual([spies.settle, spies.sign, spies.submit.length, spies.evaluate], [0, 0, 0, 0]);
+    }
+    assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8'), before);
+  }
+});
+
 test('a results file recording the same operator and key is used as before', async () => {
   setHeader(ENTRY, { operator: OPERATOR, key: { pk: toHex(KEY.pk), keyHash: toHex(KEY.keyHash) }, scripts: [] });
   recordPending(ENTRY, record('smoke:withdraw', TX(0x15)));
@@ -267,14 +288,19 @@ test('a submission the node refuses (4xx) clears its pending record; one that ma
   };
   await assert.rejects(smoke(env), /refused on submission and its pending record cleared.*FeeTooSmallUTxO/);
   assert.deepEqual(load(ENTRY).steps, []);
-  env.chain.submit = async () => {
-    throw new KoiosError('/submittx', 503, 'gateway');
-  };
-  await assert.rejects(smoke(env), /answered 503/);
-  assert.deepEqual(
-    load(ENTRY).steps.map((s) => s.status),
-    ['pending'],
-  );
+  // A timeout or a proxy's rate limit does not say that the node never had it.
+  for (const status of [408, 429, 503]) {
+    process.env.PQ_DEMO_RESULTS = join(scratch, `kept-${status}`, 'preview.json');
+    env.chain.submit = async () => {
+      throw new KoiosError('/submittx', status, 'gateway');
+    };
+    await assert.rejects(smoke(env), new RegExp(`answered ${status}`));
+    assert.deepEqual(
+      load(ENTRY).steps.map((s) => s.status),
+      ['pending'],
+      String(status),
+    );
+  }
 });
 
 test('the smoke withdrawal pays with the largest pure-ada output, never the collateral, and returns the change to the operator', async () => {
@@ -326,6 +352,28 @@ test('a refusal that the local evaluation accepts stops the step before asking O
   const { env, spies } = fakeEnv({ submit: true, utxos: afterLock(), local: accepts });
   await assert.rejects(vault(env), /refusal vault\/flipped-bit: the local evaluation accepts it/);
   assert.equal(spies.evaluate, 0);
+});
+
+test('a refusal that is the transaction limit\'s and not the contract\'s stops the step, and nothing is recorded', async () => {
+  const over = { mem: TX_LIMITS.mem + 1, cpu: 1 };
+  const runs: [string, LocalRun[]][] = [
+    // localUnits gives 'error' for any script over the limits, also one that succeeds.
+    ['the contract itself', [{ name: 'vault', purpose: 'spend#0', outcome: 'error', units: over }]],
+    ['the steps', [{ name: 'vault', purpose: 'spend#0', outcome: 'error', units: { mem: 1, cpu: TX_LIMITS.cpu + 1 } }]],
+    ['a script beside it', [...vaultRefuses(), { name: 'account-verify', purpose: 'withdraw#0', outcome: 'error', units: over }]],
+  ];
+  for (const [what, local] of runs) {
+    process.env.PQ_DEMO_RESULTS = join(scratch, `over-${what}`, 'preview.json');
+    const { env, spies } = fakeEnv({ submit: true, utxos: afterLock(), local: () => local });
+    await assert.rejects(vault(env), /refusal vault\/flipped-bit: .* over the transaction limits.*not a refusal by the contract/, what);
+    assert.deepEqual([spies.evaluate, load(ENTRY).refusals, existsSync(contextsFile(ENTRY))], [0, [], false], what);
+  }
+  // Within the limits here, but Ogmios says that the budget ran out.
+  process.env.PQ_DEMO_RESULTS = join(scratch, 'over-ogmios', 'preview.json');
+  const { env } = fakeEnv({ submit: true, utxos: afterLock(), local: vaultRefuses });
+  env.chain.evaluate = async () => ({ ok: false, error: 'Ogmios 3010: Some scripts … "The machine terminated part way through evaluation due to overspending the budget."' });
+  await assert.rejects(vault(env), /refusal vault\/flipped-bit: Ogmios .*budget.*not a refusal by the contract/);
+  assert.deepEqual([load(ENTRY).refusals, existsSync(contextsFile(ENTRY))], [[], false]);
 });
 
 test('the vault refusals are recorded when both refuse, and the spend comes next', async () => {

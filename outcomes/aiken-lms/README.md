@@ -477,7 +477,7 @@ You need:
 Then, from this directory, each step first as a dry run and then for real:
 
 ```sh
-export PQ_DEMO_RESULTS=$HOME/preview-demo-lms-results.json
+export PQ_DEMO_RESULTS=$HOME/preview-demo/aiken-lms/preview.json
 node demo.ts status
 node demo.ts setup --submit
 node demo.ts publish && node demo.ts publish --submit

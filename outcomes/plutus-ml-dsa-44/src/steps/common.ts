@@ -30,8 +30,8 @@ export function entryScripts(): Env['scripts'] {
   return { ...rest, alwaysTrue };
 }
 
-/** The Env demo.ts runs the steps in: the library's, with this entry's key, scheme and scripts. A results file of a run with other scripts is refused. */
+/** The Env demo.ts runs the steps in: the library's, with this entry's key, scheme and scripts. A results file of a run with other scripts, or without its contexts, is refused. */
 export function demoEnv(base: BaseEnv, pq: KeyPair): Env {
   const own = { pq, scheme: SCHEME, scripts: entryScripts(), mintFor: (keyHash: Uint8Array) => buildMint(keyHash, ENTRY), judgeVault: () => judgeVault(ENTRY) };
-  return { ...base, ...own, runScripts: () => headerScripts(own) };
+  return { ...base, ...own, runScripts: () => headerScripts(own), requireContexts: true };
 }

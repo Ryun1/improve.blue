@@ -96,6 +96,8 @@ export function withUnits(plan: Plan, units: Units[]): Plan {
   };
 }
 
+/** Whether one script's units are within what a whole transaction may use. localUnits gives a script over them the outcome 'error', also one that succeeds. */
+export const withinTxLimits = (u: Units): boolean => within(u, TX_LIMITS);
 const within = (u: Units, limit: Units): boolean => u.mem <= limit.mem && u.cpu <= limit.cpu;
 const fmt = (u: Units): string => `mem ${u.mem.toLocaleString('en')}, cpu ${u.cpu.toLocaleString('en')}`;
 
@@ -130,7 +132,7 @@ export function localUnits(entry: Entry, plan: Plan, txId?: Uint8Array): LocalRu
       const results = evalCases(entry, file, at.map((i) => ({ id: `s${i}`, args: [contexts[i].context] })));
       results.forEach((r, j) => {
         const s = scripts[at[j]];
-        runs[at[j]] = { name: s.script.name, purpose: s.label, outcome: within(r.units, TX_LIMITS) ? r.outcome : 'error', units: r.units };
+        runs[at[j]] = { name: s.script.name, purpose: s.label, outcome: withinTxLimits(r.units) ? r.outcome : 'error', units: r.units };
       });
     }
     return runs;

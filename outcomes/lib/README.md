@@ -68,6 +68,18 @@ The refusal `pq-mint/other-key-hash` runs a `pq-mint` built for another key,
 so its script is not the one in the results file's header: `buildMint` makes
 it from that key's hash (`Scheme.otherKey`).
 
+`checkContexts` sets a contexts file beside its results file. It names each
+script of a recorded step and each recorded refusal without a row
+(`missing`), each row of nothing recorded (`extra`), each id used twice
+(`duplicate`), and each row that is not what is recorded, such as one of
+another run (`wrong`). The results file does not name a refused transaction,
+so a refusal is tied to its run by its reference scripts only. An entry whose
+`Env` sets `requireContexts` stops at the start of a step if a recorded step
+or refusal lacks its contexts, and its `status` shows the whole check.
+
+A script over the transaction limits stops a refusal with an error, and
+nothing is recorded: it would not be the contract that refuses.
+
 ## Modules (`src/`)
 
 | Module | Exports |
@@ -77,24 +89,24 @@ it from that key's hash (`Scheme.otherKey`).
 | `hash.ts` | `blake2b256`, `blake2b224` |
 | `data.ts` | Plutus `Data` and its builders `C`, `B`, `I`, `L`, `M`; `serialiseData`, `decodeData`, `dataEquals` |
 | `ctx.ts` | the transaction model (`TxModel`, `TxIn`, `TxOut`, `Address`, `Credential`, `Value`, `Asset`, `OutRef`, `Purpose`, `Cert`), the V3 `scriptContext` and `txInfoFields`, `outRefData`, `txOutData`, `rewardingPurposeData`, and the bool-verifier messages `vaultMessage`, `accountMessage`, `accountRedeemer` |
-| `contexts.ts` | `ContextRecord`, `contextsFile`, `loadContexts`, `recordContexts` (replaces rows of the same id), `contextRows` (the rows of one transaction from its local runs) |
+| `contexts.ts` | `ContextRecord`, `contextsFile`, `loadContexts`, `recordContexts` (replaces rows of the same id), `contextRows` (the rows of one transaction from its local runs), `checkContexts` (a contexts file set beside a results file), `ContextCheck`, `contextFaults` |
 | `script.ts` | `Built` (name, flat hex, hash, bytes), `built`, `scriptHash`, `textEnvelope` |
 | `judge.ts` | `judgeBin`, `check`, `importUplc`, `evalCases` (an integer result is in `CaseResult.int`), `wrapperCases`; `Units`, `Outcome`, `CaseResult` |
 | `compose.ts` | `applyToVerifier`, `withConstants`, `importText`, `buildContracts` (vault, account-verify, account-spend, and always-true if asked), `builtScript`, `builtScripts`, `buildMint`, `buildDir`, `wrapperUplc`, `contract`, `CONTRACTS_DIR`, `readBuilt`, `writeScriptsJson`, `hexDigits`, `writeText`, `inTempDir` |
 | `cli.ts` | `cli` (runs `cardano-cli`), `requireTools` |
 | `koios.ts` | `KoiosError`, `tip`, `utxosAt`, `isRegistered`, `paramsFile`, `evaluate` (Ogmios), `submit`, `txOnChain`, `awaitTx`, `awaitUtxo`, `useFetch` (a fake fetch for tests); `Utxo`, `Evaluated`, `OnChain`, `PREVIEW_SYSTEM_START` |
 | `tx.ts` | `Plan`, `PlanOutput`, `ScriptUse`; `toModel`, `buildUnsigned`, `minFee`, `minLovelace`, `signWithOperator`, `slotToMs`, `PREVIEW_MAGIC`, `STAKE_DEPOSIT` |
-| `settle.ts` | `settle` (fee, units, re-signs, local units against Ogmios), `planScripts`, `scriptContexts` (what each script run is given), `withUnits`, `localUnits`; `Draft`, `Settled`, `ScriptRun`, `LocalRun`, `Deps`, `PlanScript`, `TX_LIMITS`, `MAX_TX_BYTES`, `KEY_WITNESS_BYTES` |
+| `settle.ts` | `settle` (fee, units, re-signs, local units against Ogmios), `planScripts`, `scriptContexts` (what each script run is given), `withUnits`, `localUnits`, `withinTxLimits`; `Draft`, `Settled`, `ScriptRun`, `LocalRun`, `Deps`, `PlanScript`, `TX_LIMITS`, `MAX_TX_BYTES`, `KEY_WITNESS_BYTES` |
 | `wallet.ts` | `keysDir`, `operator`, `pqSeed`, `addressToBech32`, `addressFromBech32`, `scriptAddress`, `rewardAddress` |
 | `results.ts` | `load`, `resultsFile`, `parseResults`, `renderResultsFile`, `checkHeader`, `checkScripts`, `setHeader`, `recordPending`, `confirm`, `clearPending`, `recordRefusal`, `explorerLink`; `Results`, `PqKey`, `StepRecord`, `Refusal`, `ScriptEntry`, `JudgeVault` |
-| `steps/common.ts` | `Env` (with `runScripts`, if the entry gives it, `begin` refuses a results file of a run with other scripts), `Chain`, `Stop`, `begin`, `runTx`, `submitAndConfirm` (sign, record, submit, await, confirm: `runTx` ends with it), `Submission`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
+| `steps/common.ts` | `Env` (with `runScripts`, if the entry gives it, `begin` refuses a results file of a run with other scripts; with `requireContexts`, one whose contexts are missing), `Chain`, `Stop`, `begin`, `runTx`, `submitAndConfirm` (sign, record, submit, await, confirm: `runTx` ends with it), `Submission`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
 | `steps/bool.ts` | what the steps below share, for an entry whose verifier is `λpk. λmsg. λsig. bool`: `BoolEnv` (with the entry's `Scheme`: `sign`, `otherKey`, `tokenName`), `KeyPair`, `headerScripts`, `refreshHeader`, `pkDatum`, `keyHashDatum` |
 | `steps/setup.ts` | `setup`: the operator's collateral |
 | `steps/publish.ts` | `publish`: the stake credential of account-verify and the reference scripts |
 | `steps/vault.ts` | `vault`, and `vaultSpendPlan`, `vaultSig`, `VaultSetting`, `LOCK_LOVELACE` |
 | `steps/account.ts` | `account`, and `accountSpendPlan`, `signAccount`, `AccountSetting`, `ACCOUNT_LOVELACE` |
 | `steps/mint.ts` | `mint`, and `mintDraft`, `MintSetting` |
-| `steps/status.ts` | `status`: the results file set beside the chain |
+| `steps/status.ts` | `status`: the results file set beside the chain, and with `requireContexts` the contexts file beside the results file |
 | `demo.ts` | `runDemo` (the command line of `demo.ts`), `baseEnv`, `koiosChain`, `judgeVault`, `dryRunRefusal` |
 | `compare.ts` | the section of [`outcomes/README.md`](../README.md) that sets the entries' first vault spends side by side (`node lib/src/compare.ts [--check]`): `COMPARED`, `CompareRow`, `loadRow`, `loadRows` `sigDataBytes`, `renderCompare`, `replaceCompare`, `compareMain`, `COMPARE_BEGIN`, `COMPARE_END` |
 | `report.ts` | `sizeFee`, `feeParts`, `execFee`, `FEE_PER_BYTE`, `FEE_FIXED`; `int`, `tada`, `tadaOf`, `pct`, `short`, `txLink`, `addressLink`, `table`, `ogmiosBrief`; `BEGIN`, `END`, `replaceBlock`, `writeOrCheck`, `reencodedNote` |

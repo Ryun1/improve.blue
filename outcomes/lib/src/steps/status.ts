@@ -1,6 +1,7 @@
 // status: the results file set beside the chain. It only reads, but demo.ts
 // makes the entry's key before any step, this one too, if there is none.
 
+import { checkContexts, contextFaults, contextsFile, loadContexts } from '../contexts.ts';
 import { load, resultsFile } from '../results.ts';
 import { rewardAddress } from '../wallet.ts';
 import { type BoolEnv } from './bool.ts';
@@ -33,4 +34,10 @@ export async function status(env: BoolEnv): Promise<void> {
     env.log(`${s.step}: ${where}; fee ${s.fee}; ${s.bytes} bytes; ${s.explorer}`);
   }
   for (const f of r.refusals) env.log(`refused ${f.contract}/${f.case}: local ${f.local}; ${f.ogmios.slice(0, 100)}`);
+  if (env.requireContexts) {
+    const file = contextsFile(env.entry);
+    const faults = contextFaults(checkContexts(resultsFile(env.entry), file));
+    env.log(`contexts: ${file}: ${loadContexts(env.entry).length} rows, ${faults.length === 0 ? 'complete for what is recorded' : 'NOT right for what is recorded:'}`);
+    for (const f of faults) env.log(`contexts:   ${f}`);
+  }
 }

@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Headroom, Shape } from '../src/headroom.ts';
+import { checkContexts } from '../../lib/src/contexts.ts';
 import { LIB_ROOT, REPO_ROOT } from '../../lib/src/entry.ts';
 import { BEGIN, END, FEE_FIXED, FEE_PER_BYTE, execFee, feeParts, replaceBlock, tada } from '../../lib/src/report.ts';
 import { parseResults, renderResultsFile, type Results } from '../../lib/src/results.ts';
@@ -137,6 +138,12 @@ test('the committed results file keeps its key under "mldsa", and reads and writ
   const r = parseResults(text, file, ENTRY.keyField);
   assert.equal(r.key?.pk, JSON.parse(text).mldsa.pk);
   assert.equal(renderResultsFile(r, ENTRY.keyField), text);
+});
+
+test('the contexts file holds every script run of the committed results file, and nothing else', () => {
+  const file = join(O_ROOT, 'results/contexts.json');
+  assert.ok(existsSync(file), 'results/contexts.json is not there: commit it with the results/preview.json of the same run');
+  assert.deepEqual(checkContexts(join(O_ROOT, 'results/preview.json'), file), { missing: [], extra: [], duplicate: [], wrong: [] });
 });
 
 // --- The prose: each headline number it quotes is checked against the evidence. ---
