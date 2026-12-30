@@ -57,7 +57,7 @@ rules = [
   "A pull request is public at once: check every script with cb score first.",
   "Report a script that is cheap on today's mainnet and slow to evaluate privately, never in a pull request.",
   "Change only the program (program.flat.hex) and its source.",
-  "Beat the record by 2%. One entry per pull request, up to 10 a day.",
+  "Beat the record by 1%. The starting program is already strong, so a small gain is hard and a large one is a finding. One entry per pull request, up to 10 a day.",
   "Be honest about which AI model helped, or leave it out.",
 ]
 links = [

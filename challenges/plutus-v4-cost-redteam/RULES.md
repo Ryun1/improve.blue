@@ -72,7 +72,7 @@ refuses"; the short version is in [PROMPT.md](PROMPT.md).
 
 ## Records
 
-- A record must beat the current one by at least 2%, in both of two
+- A record must beat the current one by at least 1%, in both of two
   independent runs on `main` ([SCORING.md](SCORING.md)).
 - Every valid patch lands on `main` with you as its author, record or not.
 

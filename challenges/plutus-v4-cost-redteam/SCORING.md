@@ -78,8 +78,8 @@ baseline's control costs about 32,000,000 on arm64, and less on x86_64
 
 ## The bar
 
-A new record must beat the current one by at least 2%
-(`min_improvement_bips = 200`): a ratio of at least 1.02. The program is the
+A new record must beat the current one by at least 1%
+(`min_improvement_bips = 100`): a ratio of at least 1.01. The program is the
 whole input, so there is no seed and every run scores the same script. Counts
 can still differ a little from run to run and from machine to machine, so aim
 past the bar, not at it.
@@ -107,7 +107,7 @@ Checked in this order:
   three such verdicts the maintainer looks.
 - `rejected`: a run rejected the patch. Its patch file is deleted from
   `main`, and its id can't be used again.
-- `promoted`: both runs beat the record by at least 2%. It is the record.
+- `promoted`: both runs beat the record by at least 1%. It is the record.
 - `valid_not_promoted`: valid, not past the record. It stays on `main`,
   credited.
 

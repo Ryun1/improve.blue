@@ -436,7 +436,7 @@ class RealCallgrind(Scripts):
         used = judge.evaluate(path)
         judge.check_new_builtins(judge.tally(path, used), used[0])
         self.assertLessEqual(path.stat().st_size, judge.MAX_BYTES)
-        self.assertLess(self.net_cost(script) / self.net_cost(self.loop(self.UNITS)), 1.02)
+        self.assertLess(self.net_cost(script) / self.net_cost(self.loop(self.UNITS)), 1.01)
 
     def test_two_runs_count_the_same_but_for_a_few_cycles(self):
         path = self.program(self.INDEX)

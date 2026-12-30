@@ -77,7 +77,7 @@ A program takes no arguments. It must:
 
 It is not asked for an answer. What counts is the work it makes the
 evaluator do: `est_cycles`, estimated cycles, higher is better
-([SCORING.md](SCORING.md)). A new record must beat the current one by 2%.
+([SCORING.md](SCORING.md)). A new record must beat the current one by 1%.
 
 ## The judge
 

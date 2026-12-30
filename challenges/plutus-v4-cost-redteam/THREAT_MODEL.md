@@ -56,7 +56,7 @@ The scores are not rounded, and are recomputed from the Intel run's counts by th
 | The same constants, encoded differently | 112 | -0.32% to +0.28% |
 | Another random order of a large array, and other random indices | 9 | -0.04% to +0.09% |
 
-The bar is 2%. The largest differences are in programs of the two filters, which score far under the baseline. x86_64 has no such table yet.
+The bar is 1%. The largest differences are in programs of the two filters, which score far under the baseline. x86_64 has no such table yet.
 
 **What does count is the data that a program uses.** Which elements it reads, in what order, and how many, decides how much of its data the cache can still hold, and that is the builtins' work: with the same calls, sizes and ExCPU, a chosen order scored up to 1.2% more than a random one, and a larger array up to 3.4% more than one that nearly fits the cache. The baseline's array is past that size already. Calling different builtins in turn can miss in the cache for instructions too; in our tests that always cost more than it gained.
 
@@ -70,7 +70,12 @@ Partly. A program is evaluated by `uplc` of IntersectMBO/plutus at a pinned comm
 
 ## What is the known bound or headroom?
 
-None is known. The baseline is a simple script that keeps a whole transaction busy on one new builtin, `multiIndexArray`.
+No bound is known for the challenge as a whole, but little room is known. The baseline is a simple script that keeps a whole transaction busy on one new builtin, `multiIndexArray`, and it is already strong:
+
+- The best script that we found before the opening is the same kind of loop, tuned further. It scores 1.2% more than the baseline on x86_64 (120,570,000) and 1.3% more on arm64.
+- By the builtin's price, and with the baseline's own cost around each call, one budget pays for at most 2.2% more reads than the baseline makes. A larger gain needs more work in each read, or another way to use the new builtins. In our tests `keepPolicies`, `dropPolicies` and `policies` scored far lower (the table above).
+
+The bar was 2% when the challenge opened, over the best script known. It was lowered to 1% on 2026-12-30, before any entry. If no script gets far past the baseline, that is a result too: it is some evidence that the prices hold.
 
 ## What does a large outlier (+100%) trigger?
 

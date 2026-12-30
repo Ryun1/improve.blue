@@ -19,7 +19,7 @@ score  = "./bench/run"       # JSON {metrics: {...}}
 
 [objective]
 expr                 = "est_cycles"   # estimated cycles to run the program, less those to decode it, less 1/8 of the ExCPU not spent on the new builtins
-min_improvement_bips = 200
+min_improvement_bips = 100
 
 [inputs]
 salted = false   # the program is the whole input: an attacker picks theirs too

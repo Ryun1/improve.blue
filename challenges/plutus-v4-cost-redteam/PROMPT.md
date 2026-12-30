@@ -4,7 +4,7 @@
 possible inside one transaction's budget, with at least 95% of its ExCPU
 spent on the five builtins that are new in Plutus V4. The score is
 `est_cycles`, estimated cycles, and higher wins. A new record must beat the
-current one by 2%. The rules in `AGENT.md` at the root of the repository
+current one by 1%. The rules in `AGENT.md` at the root of the repository
 apply too.
 
 ## What must stay private
@@ -69,7 +69,10 @@ https://plutus.cardano.intersectmbo.org/cost-models/: look there for what has
 been tried.
 
 The baseline is a simple script that keeps a whole transaction busy on one of
-the five builtins (`work/plutus-v4-cost-redteam/src/generate.py`).
+the five builtins (`work/plutus-v4-cost-redteam/src/generate.py`). It is already
+strong: the best tuning of such a loop found before the opening scores 1.2% more
+(`THREAT_MODEL.md`, "What is the known bound or headroom?"). A larger gain needs
+another idea.
 
 ## What you may edit
 
@@ -113,7 +116,7 @@ refuses.
 
 Before you suggest submitting, bring the record up to date and compare with it
 (`upstream` is this repository; in a clone of it, use `origin`). Tell your
-person `paired.ratio` from `score.json`, and say plainly if it is under 1.02:
+person `paired.ratio` from `score.json`, and say plainly if it is under 1.01:
 
 ```sh
 git pull --ff-only upstream main

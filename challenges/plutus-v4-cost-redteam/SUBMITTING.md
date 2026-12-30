@@ -141,7 +141,7 @@ unless it is slow for its cost ([RULES.md](RULES.md)).
 ## 4. Submit
 
 Submit when `cb score` says `valid` and the program beats the live record by
-the bar: `paired.ratio` in `score.json` must be at least 1.02 (2%). The
+the bar: `paired.ratio` in `score.json` must be at least 1.01 (1%). The
 record often changes while you work, so update the clone, then compare:
 
 ```sh
