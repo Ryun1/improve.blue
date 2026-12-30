@@ -33,6 +33,15 @@ and the changed lines)
   Written for this repository. Apache-2.0 OR ISC OR MIT, like the files it
   changes.
 
+plutus/verifyMlDsaSignature.patch
+  A change to Plutus, https://github.com/IntersectMBO/plutus, commit
+  3aa9fa516d6a741bd9cf4eb286120101e9780160, whose lines it quotes. Plutus is
+  Apache-2.0, Copyright 2024 Intersect MBO; the change is Apache-2.0 too.
+
+plutus/build.sh
+  From challenges/plutus-v4-cost-redteam/judge/build.sh, whose build of
+  Plutus comes from Cerkoryn's scaffold for that challenge. Apache-2.0.
+
 vectors/cip-0206.json
   CIP-0206's test vectors, cardano-foundation/CIPs, commit
   09adeffd14c0d57c9fd6ce0944e9f24be421e634, unchanged. CC-BY-4.0. See

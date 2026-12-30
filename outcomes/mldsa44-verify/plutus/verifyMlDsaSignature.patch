@@ -1,0 +1,268 @@
+diff --git a/plutus-core/cost-model/data/builtinCostModelA.json b/plutus-core/cost-model/data/builtinCostModelA.json
+index 8789d28985fe79faa35b4f3e15bdb8c7e5749a76..275f4649a31ad3b06f99581cc7ba8e0a2621b53c 100644
+--- a/plutus-core/cost-model/data/builtinCostModelA.json
++++ b/plutus-core/cost-model/data/builtinCostModelA.json
+@@ -1396,5 +1396,18 @@
+       },
+       "type": "multiplied_sizes"
+     }
++  },
++  "verifyMlDsaSignature": {
++    "cpu": {
++      "arguments": {
++        "intercept": 9223372036854775807,
++        "slope": 9223372036854775807
++      },
++      "type": "linear_in_y"
++    },
++    "memory": {
++      "arguments": 10,
++      "type": "constant_cost"
++    }
+   }
+ }
+diff --git a/plutus-core/cost-model/data/builtinCostModelB.json b/plutus-core/cost-model/data/builtinCostModelB.json
+index 62b81aeb114b8f96b471d6f05aa126edf1c5d4cd..6b1358fb6b4b4d2808bdc9069822b34cd42753fd 100644
+--- a/plutus-core/cost-model/data/builtinCostModelB.json
++++ b/plutus-core/cost-model/data/builtinCostModelB.json
+@@ -1396,5 +1396,18 @@
+       },
+       "type": "multiplied_sizes"
+     }
++  },
++  "verifyMlDsaSignature": {
++    "cpu": {
++      "arguments": {
++        "intercept": 9223372036854775807,
++        "slope": 9223372036854775807
++      },
++      "type": "linear_in_y"
++    },
++    "memory": {
++      "arguments": 10,
++      "type": "constant_cost"
++    }
+   }
+ }
+diff --git a/plutus-core/cost-model/data/builtinCostModelC.json b/plutus-core/cost-model/data/builtinCostModelC.json
+index 53280bc590494b4ca1734dc3d319fdc9d8d965cc..8ae1c15593f26fb3007e36a25f09c3bc6bb15ac6 100644
+--- a/plutus-core/cost-model/data/builtinCostModelC.json
++++ b/plutus-core/cost-model/data/builtinCostModelC.json
+@@ -1414,5 +1414,18 @@
+       },
+       "type": "multiplied_sizes"
+     }
++  },
++  "verifyMlDsaSignature": {
++    "cpu": {
++      "arguments": {
++        "intercept": 9223372036854775807,
++        "slope": 9223372036854775807
++      },
++      "type": "linear_in_y"
++    },
++    "memory": {
++      "arguments": 10,
++      "type": "constant_cost"
++    }
+   }
+ }
+diff --git a/plutus-core/cost-model/data/builtinCostModelD.json b/plutus-core/cost-model/data/builtinCostModelD.json
+index 9c4e91cce5d4e11fc2e2da44d575dda7abca6261..744561a39d1e733642021c772e38732a44fe02d7 100644
+--- a/plutus-core/cost-model/data/builtinCostModelD.json
++++ b/plutus-core/cost-model/data/builtinCostModelD.json
+@@ -1396,5 +1396,18 @@
+       },
+       "type": "multiplied_sizes"
+     }
++  },
++  "verifyMlDsaSignature": {
++    "cpu": {
++      "arguments": {
++        "intercept": 9223372036854775807,
++        "slope": 9223372036854775807
++      },
++      "type": "linear_in_y"
++    },
++    "memory": {
++      "arguments": 10,
++      "type": "constant_cost"
++    }
+   }
+ }
+diff --git a/plutus-core/cost-model/data/builtinCostModelE.json b/plutus-core/cost-model/data/builtinCostModelE.json
+index af3bd283922919af0cb2d3df89dadb03040794a8..7cb7242bd09aeb08df6c4b55e82e2462d2c72427 100644
+--- a/plutus-core/cost-model/data/builtinCostModelE.json
++++ b/plutus-core/cost-model/data/builtinCostModelE.json
+@@ -1414,5 +1414,18 @@
+       },
+       "type": "multiplied_sizes"
+     }
++  },
++  "verifyMlDsaSignature": {
++    "cpu": {
++      "arguments": {
++        "intercept": 9223372036854775807,
++        "slope": 9223372036854775807
++      },
++      "type": "linear_in_y"
++    },
++    "memory": {
++      "arguments": 10,
++      "type": "constant_cost"
++    }
+   }
+ }
+diff --git a/plutus-core/plutus-core.cabal b/plutus-core/plutus-core.cabal
+index 3b4087e48e3adb541bc3c436c8e75c97dadcfc25..61da179a5679f4e1c5c1edddc110f524ddb2100e 100644
+--- a/plutus-core/plutus-core.cabal
++++ b/plutus-core/plutus-core.cabal
+@@ -152,6 +152,7 @@ library
+     PlutusCore.Crypto.Ed25519
+     PlutusCore.Crypto.ExpMod
+     PlutusCore.Crypto.Hash
++    PlutusCore.Crypto.MlDsa44
+     PlutusCore.Crypto.Secp256k1
+     PlutusCore.Data
+     PlutusCore.DataFilePaths
+@@ -396,6 +397,7 @@ library
+     build-depends:
+       , cardano-binary
+       , cardano-crypto-class  >=2.5.1.0
++      , mldsa44-verify
+ 
+     cpp-options:   -DWITH_CRYPTO
+ 
+diff --git a/plutus-core/plutus-core/src/PlutusCore/Crypto/MlDsa44.hs b/plutus-core/plutus-core/src/PlutusCore/Crypto/MlDsa44.hs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e18579be45aead3770b56d596cebb0fef60fad2
+--- /dev/null
++++ b/plutus-core/plutus-core/src/PlutusCore/Crypto/MlDsa44.hs
+@@ -0,0 +1,40 @@
++{-# LANGUAGE BangPatterns #-}
++{-# LANGUAGE CPP #-}
++{-# LANGUAGE OverloadedStrings #-}
++
++module PlutusCore.Crypto.MlDsa44 (verifyMlDsaSignature)
++where
++
++import PlutusCore.Builtin.KnownType (BuiltinResult)
++import PlutusCore.Crypto.Utils
++
++import Data.ByteString qualified as BS
++
++#ifdef WITH_CRYPTO
++import Data.Text qualified as Text
++import PQ.MLDSA44 qualified as MLDSA44
++#endif
++
++{-| ML-DSA-44 signature verification, with the key and the signature as the objects of CIP-0206: a
++header of four bytes, then the bytes of FIPS 204.
++This will fail if either object is malformed, or is of another parameter set than ML-DSA-44. It is
++false if both are well formed and the signature is not valid.
++A prototype: not audited, and no Cardano network has it. -}
++verifyMlDsaSignature
++  :: BS.ByteString
++  -- ^ Public Key (4 + 1312 bytes)
++  -> BS.ByteString
++  -- ^ Message    (arbitrary length)
++  -> BS.ByteString
++  -- ^ Signature  (4 + 2420 bytes)
++  -> BuiltinResult Bool
++#ifdef WITH_CRYPTO
++verifyMlDsaSignature pk msg sig =
++  case MLDSA44.verifyMlDsaSignature pk msg sig of
++    Left reason ->
++      failWithMessage "ML-DSA-44 signature verification" . Text.pack $ show reason
++    -- The bang: the work is done here, in the call that the cost model charges for.
++    Right !valid -> pure valid
++#else
++verifyMlDsaSignature _pk _msg _sig = cryptoDisabled "verifyMlDsaSignature"
++#endif
+diff --git a/plutus-core/plutus-core/src/PlutusCore/Default/Builtins.hs b/plutus-core/plutus-core/src/PlutusCore/Default/Builtins.hs
+index 076c56564c2093dc33183b69a43f4e4ce61386c8..87e4109d889d4cd02ab3eea3c0ba1e83d9cad23f 100644
+--- a/plutus-core/plutus-core/src/PlutusCore/Default/Builtins.hs
++++ b/plutus-core/plutus-core/src/PlutusCore/Default/Builtins.hs
+@@ -49,6 +49,7 @@ import PlutusCore.Crypto.BLS12_381.Pairing qualified as BLS12_381.Pairing
+ import PlutusCore.Crypto.Ed25519 (verifyEd25519Signature)
+ import PlutusCore.Crypto.ExpMod qualified as ExpMod
+ import PlutusCore.Crypto.Hash qualified as Hash
++import PlutusCore.Crypto.MlDsa44 (verifyMlDsaSignature)
+ import PlutusCore.Crypto.Secp256k1
+   ( verifyEcdsaSecp256k1Signature
+   , verifySchnorrSecp256k1Signature
+@@ -227,6 +228,8 @@ data DefaultFun
+   | AssetCount
+   | KeepPolicies
+   | DropPolicies
++  | -- CIP-0206
++    VerifyMlDsaSignature
+   deriving stock (Show, Eq, Ord, Enum, Bounded, Generic, Ix)
+   deriving anyclass (NFData, Hashable, PrettyBy PrettyConfigPlc)
+ 
+@@ -2258,6 +2261,15 @@ instance uni ~ DefaultUni => ToBuiltinMeaning uni DefaultFun where
+      in makeBuiltinMeaning
+           dropPoliciesDenotation
+           (runCostingFunTwoArguments . paramDropPolicies)
++  toBuiltinMeaning _semvar VerifyMlDsaSignature =
++    let verifyMlDsaSignatureD
++          :: BS.ByteString -> CByteString -> BS.ByteString -> BuiltinResult Bool
++        verifyMlDsaSignatureD pk (CByteString msg) =
++          verifyMlDsaSignature pk msg
++        {-# INLINE verifyMlDsaSignatureD #-}
++     in makeBuiltinMeaning
++          verifyMlDsaSignatureD
++          (runCostingFunThreeArguments . paramVerifyMlDsaSignature)
+   -- See Note [Inlining meanings of builtins].
+   {-# INLINE toBuiltinMeaning #-}
+ 
+@@ -2421,6 +2433,7 @@ instance Flat DefaultFun where
+       AssetCount -> 103
+       KeepPolicies -> 104
+       DropPolicies -> 105
++      VerifyMlDsaSignature -> 106
+ 
+   decode = go =<< decodeBuiltin
+     where
+@@ -2530,6 +2543,7 @@ instance Flat DefaultFun where
+       go 103 = pure AssetCount
+       go 104 = pure KeepPolicies
+       go 105 = pure DropPolicies
++      go 106 = pure VerifyMlDsaSignature
+       go t = fail $ "Failed to decode builtin tag, got: " ++ show t
+ 
+   size _ n = n + builtinTagWidth
+diff --git a/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/BuiltinCostModel.hs b/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/BuiltinCostModel.hs
+index ca59aafd148a4369d3c42dd511545702d79f9020..a8d09f0162ab0b638df6095bb6b07654fb4ed9c1 100644
+--- a/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/BuiltinCostModel.hs
++++ b/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/BuiltinCostModel.hs
+@@ -203,6 +203,8 @@ data BuiltinCostModelBase f
+   , paramPolicies :: f ModelOneArgument
+   , paramKeepPolicies :: f ModelTwoArguments
+   , paramDropPolicies :: f ModelTwoArguments
++  , -- CIP-0206
++    paramVerifyMlDsaSignature :: f ModelThreeArguments
+   }
+   deriving stock (Generic)
+   deriving anyclass (FunctorB, TraversableB, ConstraintsB)
+diff --git a/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/ExBudgetingDefaults.hs b/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/ExBudgetingDefaults.hs
+index 34b16619b56705dedd73e988a98a0d1e681240a7..ebbe44c23cea6886bb812f50c1d52a983b16c5dc 100644
+--- a/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/ExBudgetingDefaults.hs
++++ b/plutus-core/plutus-core/src/PlutusCore/Evaluation/Machine/ExBudgetingDefaults.hs
+@@ -453,6 +453,7 @@ unitCostBuiltinCostModel =
+     , paramPolicies = unitCostOneArgument
+     , paramKeepPolicies = unitCostTwoArguments
+     , paramDropPolicies = unitCostTwoArguments
++    , paramVerifyMlDsaSignature = unitCostThreeArguments
+     }
+ 
+ unitCekParameters
+diff --git a/plutus-core/plutus-ir/src/PlutusIR/Transform/RewriteRules/CommuteFnWithConst.hs b/plutus-core/plutus-ir/src/PlutusIR/Transform/RewriteRules/CommuteFnWithConst.hs
+index 1f11ff2aae7180fb22cffd607aac8b8978ecdf95..5a8f0b02ab51ad546855257ed2071249226cc09b 100644
+--- a/plutus-core/plutus-ir/src/PlutusIR/Transform/RewriteRules/CommuteFnWithConst.hs
++++ b/plutus-core/plutus-ir/src/PlutusIR/Transform/RewriteRules/CommuteFnWithConst.hs
+@@ -160,3 +160,4 @@ isCommutative = \case
+   AssetCount -> False
+   KeepPolicies -> False
+   DropPolicies -> False
++  VerifyMlDsaSignature -> False
