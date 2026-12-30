@@ -482,8 +482,8 @@ against cb; nothing runs it. Every page of `web/` differs from cb's since it loa
 ## More than one challenge
 
 The repository has nine challenges: aiken-lms and plutus-slh-dsa, closed
-on 2026-12-21; plutus-ml-dsa-44 and mldsa44-verify, closed on 2026-12-30; dijkstra-wallet, a
-draft; and the open plutus-v4-cost-redteam, plutus-falcon-512, slhdsa128s-verify and
+on 2026-12-21; plutus-ml-dsa-44 and mldsa44-verify, closed on 2026-12-30; and the open
+dijkstra-wallet, plutus-v4-cost-redteam, plutus-falcon-512, slhdsa128s-verify and
 slhdsa-shake128s-verify. mldsa44-verify is C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
 cb kit. Its judge
