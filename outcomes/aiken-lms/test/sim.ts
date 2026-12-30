@@ -33,7 +33,7 @@ export function simulate(keysDir: string, opts: { submit: boolean; world?: World
     signer,
     scripts: { vault: builtScript(ENTRY, 'vault') },
     declared: declaredFromHeadroom(),
-    minFee,
+    minFee: (plan) => minFee(ENTRY.network, plan),
     judgeVault: () => ({ from: 'fake', cases: [] }),
   }));
 }

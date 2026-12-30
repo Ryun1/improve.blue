@@ -126,7 +126,7 @@ const record = (step: string, txHash: string, extra: Partial<StepRecord> = {}): 
   scripts: [],
   resigns: 0,
   marginBips: MARGIN_BIPS,
-  explorer: explorerLink(txHash),
+  explorer: explorerLink(ENTRY.network, txHash),
   ...extra,
 });
 const ON_CHAIN: OnChain = { slot: TIP - 5, fee: 200_000n, bytes: 400, declared: [] };
@@ -350,16 +350,16 @@ function realEnv(utxos: Record<string, Utxo[]>): { env: Env; refusals: string[];
   let last: LocalRun[] = [];
   const recordingLocal = (plan: Plan, txId?: Uint8Array): LocalRun[] => (last = localUnits(ENTRY, plan, txId));
   const settled: Settled[] = [];
-  env.build = buildUnsigned;
+  env.build = (plan) => buildUnsigned(ENTRY.network, plan);
   env.localUnits = (plan, txId) => localUnits(ENTRY, plan, txId);
-  env.minLovelace = minLovelace;
+  env.minLovelace = (out) => minLovelace(ENTRY.network, out);
   env.mintFor = (keyHash) => buildMint(keyHash, ENTRY);
   env.settle = async (draft) => {
     const s = await settle(ENTRY, draft, {
       ...SETTLE_OPTS,
       deps: {
-        build: buildUnsigned,
-        minFee,
+        build: (plan) => buildUnsigned(ENTRY.network, plan),
+        minFee: (plan) => minFee(ENTRY.network, plan),
         localUnits: recordingLocal,
         evaluate: async () => ({
           ok: true,

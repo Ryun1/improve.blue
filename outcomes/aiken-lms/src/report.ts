@@ -13,7 +13,7 @@ import { REPO_ROOT } from '../../lib/src/entry.ts';
 import { fromHex } from '../../lib/src/hex.ts';
 import type { Units } from '../../lib/src/judge.ts';
 import { BEGIN, END, addressLink, execFee, feeParts, int, ogmiosBrief, pct, reencodedNote, short, table, tada, tadaOf, txLink, writeOrCheck } from '../../lib/src/report.ts';
-import { explorerLink, parseResults, type Results, type StepRecord } from '../../lib/src/results.ts';
+import { committedResults, emptyResults, explorerLink, parseResults, type Results, type StepRecord } from '../../lib/src/results.ts';
 import { scriptAddress } from '../../lib/src/wallet.ts';
 import { ENTRY } from './entry.ts';
 import type { Headroom, ShapeStats } from './headroom.ts';
@@ -106,7 +106,7 @@ function stepsTable(steps: Step[]): string {
         `\`${s.step}\``,
         STEP_TEXT[s.step] ?? '',
         leafText(s.leaf),
-        txLink(s.txHash),
+        txLink(ENTRY.network, s.txHash),
         int(s.bytes),
         tada(s.fee),
         s.minFee === undefined ? '–' : tada(s.minFee),
@@ -190,7 +190,7 @@ function scriptsTable(r: Results): string {
     ['Script', 'Hash', 'Size (bytes)', 'Reference-script output'],
     ['l', 'l', 'r', 'l'],
     r.scripts.map((s) => {
-      const ref = s.refUtxo === null ? 'carried in the transaction' : `[\`${short(s.refUtxo.split('#')[0])}#${s.refUtxo.split('#')[1]}\`](${explorerLink(s.refUtxo.split('#')[0])})`;
+      const ref = s.refUtxo === null ? 'carried in the transaction' : `[\`${short(s.refUtxo.split('#')[0])}#${s.refUtxo.split('#')[1]}\`](${explorerLink(ENTRY.network, s.refUtxo.split('#')[0])})`;
       return [s.name, `\`${s.hash}\``, int(s.bytes), ref];
     }),
   );
@@ -198,10 +198,10 @@ function scriptsTable(r: Results): string {
 
 function addressesTable(r: Results): string {
   const rows: string[][] = [];
-  if (r.operator) rows.push(['Operator (Ed25519 key: collateral, funding, the payments)', addressLink(r.operator)]);
+  if (r.operator) rows.push(['Operator (Ed25519 key: collateral, funding, the payments)', addressLink(ENTRY.network, r.operator)]);
   if (r.key) rows.push(['LMS public key', `${int(r.key.pk.length / 2)} bytes, \`${r.key.pk}\``]);
   const vault = r.scripts.find((s) => s.name === 'vault')?.hash;
-  if (vault) rows.push(['Vault address (locks A and B)', addressLink(scriptAddress(fromHex(vault)))]);
+  if (vault) rows.push(['Vault address (locks A and B)', addressLink(ENTRY.network, scriptAddress(fromHex(vault)))]);
   return table(['', ''], ['l', 'l'], rows);
 }
 
@@ -282,11 +282,9 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord): st
   return parts.join('\n');
 }
 
-const EMPTY = '{"network":"preview","magic":2}';
-
 export function loadInputs(): { r: Results; h: Headroom; rec: ChallengeRecord } {
-  const file = join(ENTRY.root, 'results/preview.json');
-  const r = parseResults(existsSync(file) ? readFileSync(file, 'utf8') : EMPTY, file, ENTRY.keyField);
+  const file = committedResults(ENTRY);
+  const r = existsSync(file) ? parseResults(readFileSync(file, 'utf8'), file, ENTRY) : emptyResults(ENTRY.network);
   const h = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
   return { r, h, rec: readChallengeRecord() };
 }

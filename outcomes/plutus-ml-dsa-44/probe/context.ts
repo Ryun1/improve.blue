@@ -42,10 +42,12 @@ function expected(model: TxModel, purpose: Purpose): Uint8Array {
 
 const op = operator().address;
 const { alwaysTrue } = entryScripts();
-const utxos = await utxosAt(op);
+const { network } = ENTRY;
+const { slot } = await tip(network);
+const utxos = await utxosAt(network, op);
 const collateral = requireCollateral(utxos);
 const funding = fundingInput(utxos);
-const validToSlot = (await tip()).slot + VALIDITY_SLOTS;
+const validToSlot = slot + VALIDITY_SLOTS;
 const assets = [new TextEncoder().encode('b'), new TextEncoder().encode('aa')].map((name) => ({ name, qty: 1n }));
 const bare: PlanOutput = {
   address: { payment: addressFromBech32(op).payment, stake: { kind: 'script', hash: alwaysTrue.hash } },
@@ -53,7 +55,7 @@ const bare: PlanOutput = {
   datum: I(42),
   refScriptFlatHex: alwaysTrue.flatHex,
 };
-const tokenOut: PlanOutput = { ...bare, value: { ...bare.value, lovelace: await minLovelace(bare) } };
+const tokenOut: PlanOutput = { ...bare, value: { ...bare.value, lovelace: await minLovelace(network, bare) } };
 
 const s = await settle(ENTRY, async (fee, units) => {
   const placeholder = B(new Uint8Array(32));
@@ -70,7 +72,7 @@ const s = await settle(ENTRY, async (fee, units) => {
     },
     units,
   );
-  const model = toModel(plan);
+  const model = toModel(network, plan);
   return {
     ...plan,
     mint: { ...plan.mint!, redeemer: B(expected(model, { kind: 'mint', policy: probe.hash })) },

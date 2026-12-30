@@ -3,12 +3,14 @@
 
 import { join, resolve } from 'node:path';
 import type { Entry } from '../../lib/src/entry.ts';
+import { PREPROD } from '../../lib/src/network.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
 export const ENTRY: Entry = {
   slug: 'plutus-ml-dsa-44',
   root,
+  network: PREPROD,
   challenge: 'challenges/plutus-ml-dsa-44',
   verifierHex: join(root, 'verifier/program.flat.hex'),
   // sha256 of the record's hex digits (verifier/PROVENANCE.md).

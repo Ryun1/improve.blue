@@ -1,4 +1,4 @@
-// Keys and addresses on preview. The operator's key files are only ever
+// Keys and addresses on the test networks, where they are the same. The operator's key files are only ever
 // named here, never read: cardano-cli reads the signing key when it signs.
 // The entry's post-quantum key comes from a seed kept next to them, in the
 // file the entry names (Entry.keyFile).
@@ -12,10 +12,10 @@ import type { Address, Credential } from './ctx.ts';
 import type { Entry } from './entry.ts';
 import { fromHex, toHex } from './hex.ts';
 
-/** Testnets share network id 0 in an address; the magic (2 for preview) is not in it. */
+/** Testnets share network id 0 in an address; the magic (Network.magic) is not in it. */
 const TESTNET_ID = 0;
 
-/** The keys directory: `PQ_DEMO_KEYS` if set, else ~/.config/improve-blue/preview-demo. Tests and trial runs point it at a throwaway directory. */
+/** The keys directory: `PQ_DEMO_KEYS` if set, else ~/.config/improve-blue/preview-demo (the name is older than the runs on preprod; the keys serve both networks). Tests and trial runs point it at a throwaway directory. */
 export function keysDir(): string {
   return process.env.PQ_DEMO_KEYS ?? join(homedir(), '.config/improve-blue/preview-demo');
 }
@@ -23,7 +23,7 @@ export function keysDir(): string {
 export function operator(): { address: string; keyHash: Uint8Array; skeyFile: string; vkeyFile: string } {
   const dir = keysDir();
   const address = readFileSync(join(dir, 'operator.addr'), 'utf8').trim();
-  if (!address.startsWith('addr_test')) throw new Error(`operator.addr in ${dir} is not a preview address (addr_test…)`);
+  if (!address.startsWith('addr_test')) throw new Error(`operator.addr in ${dir} is not a testnet address (addr_test…)`);
   const vkeyFile = join(dir, 'operator.vkey');
   const keyHash = fromHex(cli(['conway', 'address', 'key-hash', '--payment-verification-key-file', vkeyFile]).trim());
   const payment = addressFromBech32(address).payment;
@@ -45,12 +45,12 @@ export function pqSeed(entry: Entry, opts: { file?: string; bytes?: number } = {
   return seed;
 }
 
-/** A preview address with a script payment credential and, optionally, a script stake credential. */
+/** A testnet address with a script payment credential and, optionally, a script stake credential. */
 export function scriptAddress(payment: Uint8Array, stake?: Uint8Array): string {
   return addressToBech32({ payment: { kind: 'script', hash: payment }, stake: stake && { kind: 'script', hash: stake } });
 }
 
-/** The preview reward address (stake_test…) of a script's stake credential. */
+/** The testnet reward address (stake_test…) of a script's stake credential. */
 export function rewardAddress(scriptHash: Uint8Array): string {
   return bech32Encode('stake_test', Uint8Array.of(0xf0 | TESTNET_ID, ...hash28(scriptHash)));
 }
@@ -64,10 +64,10 @@ export function addressToBech32(a: Address): string {
   return bech32Encode('addr_test', Uint8Array.of((type << 4) | TESTNET_ID, ...hash28(a.payment.hash), ...stake));
 }
 
-/** Decodes a preview base or enterprise address; anything else (mainnet, pointer, Byron) throws. */
+/** Decodes a testnet base or enterprise address; anything else (mainnet, pointer, Byron) throws. */
 export function addressFromBech32(s: string): Address {
   const { hrp, bytes } = bech32Decode(s);
-  if (hrp !== 'addr_test' || (bytes[0] & 0x0f) !== TESTNET_ID) throw new Error(`${s} is not a preview address`);
+  if (hrp !== 'addr_test' || (bytes[0] & 0x0f) !== TESTNET_ID) throw new Error(`${s} is not a testnet address`);
   const type = bytes[0] >> 4;
   const cred = (script: boolean, at: number): Credential => ({ kind: script ? 'script' : 'key', hash: bytes.slice(at, at + 28) });
   if ((type === 6 || type === 7) && bytes.length === 29) return { payment: cred(type === 7, 1) };

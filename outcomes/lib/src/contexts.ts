@@ -16,6 +16,7 @@ import { dataEquals, decodeData, serialiseData, type Data } from './data.ts';
 import type { Entry } from './entry.ts';
 import { fromHex, toHex } from './hex.ts';
 import type { Outcome } from './judge.ts';
+import type { Network } from './network.ts';
 import { parseResults, resultsFile } from './results.ts';
 import { scriptContexts, type LocalRun } from './settle.ts';
 import type { Plan } from './tx.ts';
@@ -78,8 +79,8 @@ export function recordContexts(entry: Entry, rows: ContextRecord[]): void {
 const outcomeOf = (o: Outcome): ContextRecord['outcome'] => (o === 'unit' || o === 'error' ? o : 'other');
 
 /** The rows of one transaction: for each of its local runs, the context that run was given. `txId` is the transaction's, as it was for the runs. */
-export function contextRows(prefix: string, kind: ContextRecord['kind'], plan: Plan, txId: Uint8Array, runs: LocalRun[]): ContextRecord[] {
-  const given = scriptContexts(plan, txId);
+export function contextRows(network: Network, prefix: string, kind: ContextRecord['kind'], plan: Plan, txId: Uint8Array, runs: LocalRun[]): ContextRecord[] {
+  const given = scriptContexts(network, plan, txId);
   return runs.map((run) => {
     const found = given.find((c) => c.name === run.name && c.purpose === run.purpose);
     if (found === undefined) throw new Error(`${prefix}: the transaction does not run ${run.name} (${run.purpose})`);
@@ -134,7 +135,8 @@ function transactionOf(context: string): { txId: string; refInputs: string[]; pu
 }
 
 /**
- * Sets a contexts file beside the results file of its run. Every script of
+ * Sets a contexts file beside the results file of its run, one of the
+ * entry's network. Every script of
  * every recorded step must have its row, of that very transaction and with
  * those units; and every recorded refusal a row for each script its
  * transaction runs. The results file does not name a refused transaction, so
@@ -143,8 +145,8 @@ function transactionOf(context: string): { txId: string; refInputs: string[]; pu
  * rest, as the header can be at fault (see ContextCheck.headerRefs). A file
  * that is not there counts as empty.
  */
-export function checkContexts(resultsPath: string, contextsPath: string): ContextCheck {
-  const { steps, refusals, scripts } = existsSync(resultsPath) ? parseResults(readFileSync(resultsPath, 'utf8'), resultsPath, '') : { steps: [], refusals: [], scripts: [] };
+export function checkContexts(entry: Entry, resultsPath: string, contextsPath: string): ContextCheck {
+  const { steps, refusals, scripts } = existsSync(resultsPath) ? parseResults(readFileSync(resultsPath, 'utf8'), resultsPath, entry) : { steps: [], refusals: [], scripts: [] };
   const rows = readRows(contextsPath);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const known = new Set<string>();

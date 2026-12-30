@@ -32,7 +32,7 @@ after(() => {
 });
 let n = 0;
 beforeEach(() => {
-  process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preview.json');
+  process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preprod.json');
 });
 
 const OPERATOR = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
@@ -127,7 +127,7 @@ const record = (step: string, txHash: string, extra: Partial<StepRecord> = {}): 
   scripts: [],
   resigns: 0,
   marginBips: 50,
-  explorer: explorerLink(txHash),
+  explorer: explorerLink(ENTRY.network, txHash),
   ...extra,
 });
 const ON_CHAIN: OnChain = { slot: TIP - 5, fee: 200_000n, bytes: 400, declared: [] };
@@ -178,7 +178,7 @@ test('a results file recording another operator or another ML-DSA key stops the 
     { operator: OPERATOR, pk: other },
   ];
   for (const [i, h] of headers.entries()) {
-    process.env.PQ_DEMO_RESULTS = join(scratch, `other-${i}`, 'preview.json');
+    process.env.PQ_DEMO_RESULTS = join(scratch, `other-${i}`, 'preprod.json');
     setHeader(ENTRY, { operator: h.operator, key: { pk: toHex(h.pk), keyHash: toHex(blake2b256(h.pk)) }, scripts: [] });
     recordPending(ENTRY, record('smoke:withdraw', TX(0x14)));
     confirm(ENTRY, TX(0x14), 5, [], 200_000n);
@@ -201,7 +201,7 @@ function header(other?: string): Parameters<typeof setHeader>[1] {
 
 test("a results file of a run with other scripts, the same operator and key, stops the demo's steps before anything is built or signed, and is left unchanged", async () => {
   for (const name of ['vault', 'account-verify', 'account-spend', 'pq-mint', 'a-script-of-before']) {
-    process.env.PQ_DEMO_RESULTS = join(scratch, `scripts-${name}`, 'preview.json');
+    process.env.PQ_DEMO_RESULTS = join(scratch, `scripts-${name}`, 'preprod.json');
     const h = header(name);
     if (name === 'a-script-of-before') h.scripts.push({ name, hash: 'ab'.repeat(28), bytes: 1, refUtxo: null });
     setHeader(ENTRY, h);
@@ -234,7 +234,7 @@ test("the demo's steps stop before anything is built or signed when the contexts
     ['refusal/vault/flipped-bit', () => recordRefusal(ENTRY, { contract: 'vault', case: 'flipped-bit', local: 'error', ogmios: 'Ogmios 3010' })],
   ];
   for (const [i, [missing, make]] of cases.entries()) {
-    process.env.PQ_DEMO_RESULTS = join(scratch, `no-contexts-${i}`, 'preview.json');
+    process.env.PQ_DEMO_RESULTS = join(scratch, `no-contexts-${i}`, 'preprod.json');
     setHeader(ENTRY, header());
     make();
     const before = readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8');
@@ -275,7 +275,7 @@ test('submitting records the transaction as pending before it is submitted, then
   const r = load(ENTRY);
   assert.deepEqual(
     r.steps.map((s) => [s.step, s.status, s.bytes, s.explorer]),
-    [['smoke:withdraw', 'confirmed', SIGNED.length / 2 - 1, `https://preview.cardanoscan.io/transaction/${SETTLED_HASH}`]],
+    [['smoke:withdraw', 'confirmed', SIGNED.length / 2 - 1, `https://preprod.cardanoscan.io/transaction/${SETTLED_HASH}`]],
   );
   assert.equal(r.key?.pk, toHex(KEY.pk));
   assert.equal(r.operator, OPERATOR);
@@ -290,7 +290,7 @@ test('a submission the node refuses (4xx) clears its pending record; one that ma
   assert.deepEqual(load(ENTRY).steps, []);
   // A timeout or a proxy's rate limit does not say that the node never had it.
   for (const status of [408, 429, 503]) {
-    process.env.PQ_DEMO_RESULTS = join(scratch, `kept-${status}`, 'preview.json');
+    process.env.PQ_DEMO_RESULTS = join(scratch, `kept-${status}`, 'preprod.json');
     env.chain.submit = async () => {
       throw new KoiosError('/submittx', status, 'gateway');
     };
@@ -363,13 +363,13 @@ test('a refusal that is the transaction limit\'s and not the contract\'s stops t
     ['a script beside it', [...vaultRefuses(), { name: 'account-verify', purpose: 'withdraw#0', outcome: 'error', units: over }]],
   ];
   for (const [what, local] of runs) {
-    process.env.PQ_DEMO_RESULTS = join(scratch, `over-${what}`, 'preview.json');
+    process.env.PQ_DEMO_RESULTS = join(scratch, `over-${what}`, 'preprod.json');
     const { env, spies } = fakeEnv({ submit: true, utxos: afterLock(), local: () => local });
     await assert.rejects(vault(env), /refusal vault\/flipped-bit: .* over the transaction limits.*not a refusal by the contract/, what);
     assert.deepEqual([spies.evaluate, load(ENTRY).refusals, existsSync(contextsFile(ENTRY))], [0, [], false], what);
   }
   // Within the limits here, but Ogmios says that the budget ran out.
-  process.env.PQ_DEMO_RESULTS = join(scratch, 'over-ogmios', 'preview.json');
+  process.env.PQ_DEMO_RESULTS = join(scratch, 'over-ogmios', 'preprod.json');
   const { env } = fakeEnv({ submit: true, utxos: afterLock(), local: vaultRefuses });
   env.chain.evaluate = async () => ({ ok: false, error: 'Ogmios 3010: Some scripts … "The machine terminated part way through evaluation due to overspending the budget."' });
   await assert.rejects(vault(env), /refusal vault\/flipped-bit: Ogmios .*budget.*not a refusal by the contract/);
@@ -400,7 +400,7 @@ test('the vault refusals are recorded when both refuse, and the spend comes next
 // each step's transactions succeed locally within their declared units and
 // that each refusal fails locally, before any of it can be tried on chain.
 
-const PARAMS = readFileSync(join(import.meta.dirname, '../../lib/test/fixtures/preview-protocol-params.json'), 'utf8');
+const PARAMS = readFileSync(join(import.meta.dirname, '../../lib/test/fixtures/preprod-protocol-params.json'), 'utf8');
 
 function realEnv(utxos: Record<string, Utxo[]>): { env: Env; refusals: string[]; settled: Settled[] } {
   useFetch(async (input) => {
@@ -411,15 +411,15 @@ function realEnv(utxos: Record<string, Utxo[]>): { env: Env; refusals: string[];
   let last: LocalRun[] = [];
   const recordingLocal = (plan: Plan, txId?: Uint8Array): LocalRun[] => (last = localUnits(ENTRY, plan, txId));
   const settled: Settled[] = [];
-  env.build = buildUnsigned;
+  env.build = (plan) => buildUnsigned(ENTRY.network, plan);
   env.localUnits = (plan, txId) => localUnits(ENTRY, plan, txId);
-  env.minLovelace = minLovelace;
+  env.minLovelace = (out) => minLovelace(ENTRY.network, out);
   env.mintFor = (keyHash) => buildMint(keyHash, ENTRY);
   env.settle = async (draft) => {
     const s = await settle(ENTRY, draft, {
       deps: {
-        build: buildUnsigned,
-        minFee,
+        build: (plan) => buildUnsigned(ENTRY.network, plan),
+        minFee: (plan) => minFee(ENTRY.network, plan),
         localUnits: recordingLocal,
         evaluate: async () => ({
           ok: true,

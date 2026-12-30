@@ -9,6 +9,7 @@ import { requireTools } from './cli.ts';
 import { challengePath, type Entry } from './entry.ts';
 import { evalCases, wrapperCases } from './judge.ts';
 import * as koios from './koios.ts';
+import type { Network } from './network.ts';
 import type { JudgeVault } from './results.ts';
 import { localUnits, settle } from './settle.ts';
 import { Stop, type Chain, type Env } from './steps/common.ts';
@@ -19,19 +20,19 @@ export function dryRunRefusal(what: string): never {
   throw new Error(`dry run: refusing to ${what}; pass --submit to do it`);
 }
 
-/** Koios as the steps' Chain; submit refuses unless submitting. */
-export function koiosChain(submitting: boolean): Chain {
+/** The network's Koios as the steps' Chain; submit refuses unless submitting. */
+export function koiosChain(network: Network, submitting: boolean): Chain {
   return {
-    tip: koios.tip,
-    utxosAt: koios.utxosAt,
-    isRegistered: koios.isRegistered,
-    txOnChain: koios.txOnChain,
-    awaitTx: (hash) => koios.awaitTx(hash),
-    evaluate: koios.evaluate,
-    submit: submitting ? koios.submit : () => dryRunRefusal('submit'),
+    tip: () => koios.tip(network),
+    utxosAt: (address, txHash) => koios.utxosAt(network, address, txHash),
+    isRegistered: (stake) => koios.isRegistered(network, stake),
+    txOnChain: (hash) => koios.txOnChain(network, hash),
+    awaitTx: (hash) => koios.awaitTx(network, hash),
+    evaluate: (cborHex) => koios.evaluate(network, cborHex),
+    submit: submitting ? (cborHex) => koios.submit(network, cborHex) : () => dryRunRefusal('submit'),
     awaitSpent: async (address, refs) => {
       for (let i = 0; i < 60; i++) {
-        const listed = new Set((await koios.utxosAt(address)).map((u) => `${Buffer.from(u.ref.txId).toString('hex')}#${u.ref.index}`));
+        const listed = new Set((await koios.utxosAt(network, address)).map((u) => `${Buffer.from(u.ref.txId).toString('hex')}#${u.ref.index}`));
         if (!refs.some((r) => listed.has(r))) return;
         await new Promise((r) => setTimeout(r, 5000));
       }
@@ -42,15 +43,16 @@ export function koiosChain(submitting: boolean): Chain {
 
 /** The library's part of a real Env: Koios, cardano-cli, the judge, the operator from the keys directory, log to stdout. `settleOpts` are the entry's, if settle's defaults do not suit its scheme. */
 export function baseEnv(entry: Entry, submitting: boolean, pq: Env['pq'], settleOpts: { marginBips?: number; maxResigns?: number } = {}): Env {
+  const { network } = entry;
   return {
     entry,
     submit: submitting,
-    chain: koiosChain(submitting),
-    signWithOperator: submitting ? signWithOperator : () => dryRunRefusal('sign with the operator key'),
+    chain: koiosChain(network, submitting),
+    signWithOperator: submitting ? (cborHex) => signWithOperator(network, cborHex) : () => dryRunRefusal('sign with the operator key'),
     settle: (draft) => settle(entry, draft, settleOpts),
-    build: buildUnsigned,
+    build: (plan) => buildUnsigned(network, plan),
     localUnits: (plan, txId) => localUnits(entry, plan, txId),
-    minLovelace,
+    minLovelace: (out) => minLovelace(network, out),
     operator: operator().address,
     pq,
     log: (line) => console.log(line),

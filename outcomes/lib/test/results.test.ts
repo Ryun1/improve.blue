@@ -13,7 +13,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'results-test-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let n = 0;
 beforeEach(() => {
-  process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preview.json');
+  process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preprod.json');
 });
 
 const HASH = 'ab'.repeat(32);
@@ -27,14 +27,14 @@ const record = (extra: Partial<StepRecord> = {}): StepRecord => ({
   scripts: [{ name: 'vault', purpose: 'spend#0', declared: { mem: 15_979_500, cpu: 9_055_050_000 }, local: { mem: 15_900_000, cpu: 9_010_000_000 }, ogmios: { mem: 15_900_000, cpu: 9_010_000_000 } }],
   resigns: 1,
   marginBips: 50,
-  explorer: explorerLink(HASH),
+  explorer: explorerLink(ENTRY.network, HASH),
   ...extra,
 });
 
-test('a missing file loads as an empty preview record', () => {
+test("a missing file loads as an empty record of the entry's network", () => {
   const r = load(ENTRY);
-  assert.equal(r.network, 'preview');
-  assert.equal(r.magic, 2);
+  assert.equal(r.network, 'preprod');
+  assert.equal(r.magic, 1);
   assert.deepEqual(r.steps, []);
   assert.equal(existsSync(process.env.PQ_DEMO_RESULTS!), false);
 });
@@ -47,7 +47,7 @@ test('recordPending then confirm round-trips, with the fee as a string', () => {
   assert.equal(s.status, 'confirmed');
   assert.equal(s.slot, 4242);
   assert.equal(s.fee, '2100000');
-  assert.equal(s.explorer, `https://preview.cardanoscan.io/transaction/${HASH}`);
+  assert.equal(s.explorer, `https://preprod.cardanoscan.io/transaction/${HASH}`);
   assert.match(readFileSync(process.env.PQ_DEMO_RESULTS!, 'utf8'), /"fee": "2100000"/);
 });
 
@@ -152,5 +152,5 @@ test('two entries in one process keep their own results files and key fields', (
   setHeader(b, header('0b'));
   recordPending(b, record());
   assert.deepEqual([load(a).key?.pk, load(a).steps.length, load(b).key?.pk, load(b).steps.length], ['0a', 0, '0b', 1]);
-  assert.equal(JSON.parse(readFileSync(join(scratch, 'two/results/preview.json'), 'utf8')).two.pk, '0b');
+  assert.equal(JSON.parse(readFileSync(join(scratch, 'two/results/preprod.json'), 'utf8')).two.pk, '0b');
 });

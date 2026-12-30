@@ -28,10 +28,10 @@ set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
 . "$here/lib.sh"
-MAY_SKIP='live: the preview tip and protocol parameters'
+MAY_SKIP='^live: the (preview|preprod) tip and protocol parameters$'
 
 # skips_allowed <tap file>: prints every skipped test of a complete `node --test` TAP report;
-# fails if one is not MAY_SKIP, or if the report is not complete.
+# fails if one's name does not match MAY_SKIP, or if the report is not complete.
 skips_allowed() {
   local line name bad=0
   grep -Eq '^# skipped [0-9]+$' "$1" || {
@@ -41,7 +41,7 @@ skips_allowed() {
   while IFS= read -r line; do
     name=${line#* - }
     name=${name%% # SKIP*}
-    if [ "$name" = "$MAY_SKIP" ]; then
+    if [[ $name =~ $MAY_SKIP ]]; then
       echo "skipped, as it should be: $name"
     else
       echo "skipped, but no test may be: $name"

@@ -203,14 +203,14 @@ test('a minimum fee that rises with every fee it is given ends settle with an er
 });
 
 test('with cardano-cli: 4305.967296 tADA of funds settle at no less than the minimum fee of the transaction built', async () => {
-  const params = readFileSync(join(import.meta.dirname, 'fixtures/preview-protocol-params.json'), 'utf8');
+  const params = readFileSync(join(import.meta.dirname, `fixtures/${ENTRY.network.name}-protocol-params.json`), 'utf8');
   after(() => useFetch(undefined));
   useFetch(async (input) => {
     if (new URL(String(input)).pathname.endsWith('/cli_protocol_params')) return new Response(params);
     throw new Error(`settle tests are offline, but asked for ${input}`);
   });
-  const s = await settle(ENTRY, payment(4_305_967_296n), { deps: { ...noScripts(minFee), build: buildUnsigned } });
-  assert.ok(s.fee >= (await minFee(s.plan)), `fee ${s.fee}, minimum ${await minFee(s.plan)}`);
+  const s = await settle(ENTRY, payment(4_305_967_296n), { deps: { ...noScripts((p) => minFee(ENTRY.network, p)), build: (p) => buildUnsigned(ENTRY.network, p) } });
+  assert.ok(s.fee >= (await minFee(ENTRY.network, s.plan)), `fee ${s.fee}, minimum ${await minFee(ENTRY.network, s.plan)}`);
   // One Ed25519 key witness with its headers is 102 bytes or so; the ledger charges 44 lovelace a byte and 155,381.
   assert.ok(s.fee >= 155_381n + 44n * BigInt(s.bytes + 100), `fee ${s.fee}, ${s.bytes} bytes unsigned`);
 });

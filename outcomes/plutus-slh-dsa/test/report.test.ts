@@ -138,7 +138,7 @@ test('the results file, once there, keeps its key under "slhdsa" and reads and w
   const file = join(O_ROOT, 'results/preview.json');
   if (!existsSync(file)) return;
   const text = readFileSync(file, 'utf8');
-  const r = parseResults(text, file, ENTRY.keyField);
+  const r = parseResults(text, file, ENTRY);
   if (r.key !== null) assert.equal(r.key.pk, JSON.parse(text).slhdsa.pk);
   assert.equal(renderResultsFile(r, ENTRY.keyField), text);
 });

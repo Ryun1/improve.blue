@@ -35,7 +35,7 @@ after(() => {
 });
 let n = 0;
 beforeEach(() => {
-  process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preview.json');
+  process.env.PQ_DEMO_RESULTS = join(scratch, `r${n++}`, 'preprod.json');
 });
 
 const hexOf = (d: Data): string => toHex(serialiseData(d));
@@ -102,7 +102,7 @@ test('a contexts file that is not a list is refused, not replaced', () => {
   assert.equal(readFileSync(contextsFile(ENTRY), 'utf8'), '{}\n');
 });
 
-// ---- the steps, on the offline preview of sim.ts ----
+// ---- the steps, on the offline network of sim.ts ----
 
 const KEY = (() => {
   const { pk, sk } = keygen(new Uint8Array(32).fill(3));
@@ -119,7 +119,7 @@ const expected = (prefix: string, kind: ContextRecord['kind'], plan: Plan, txId:
     kind,
     contract: s.script.name,
     purpose: s.label,
-    context: hexOf(scriptContext(toModel(plan, fromHex(txId)), s.purpose)),
+    context: hexOf(scriptContext(toModel(ENTRY.network, plan, fromHex(txId)), s.purpose)),
     script: s.script,
   }));
 
@@ -178,7 +178,7 @@ test('every submitted transaction and every refusal leaves a row for each script
   assert.ok(rows.filter((r) => r.kind === 'refuse' && r.id.split('/')[1] === r.contract).every((r) => r.outcome === 'error'));
 
   mkdirSync(COMPLETE);
-  copyFileSync(resultsFile(ENTRY), join(COMPLETE, 'preview.json'));
+  copyFileSync(resultsFile(ENTRY), join(COMPLETE, 'preprod.json'));
   copyFileSync(contextsFile(ENTRY), join(COMPLETE, 'contexts.json'));
   completeWorld = world!;
 });
@@ -194,14 +194,14 @@ const completeRows = (): ContextRecord[] => JSON.parse(readFileSync(join(COMPLET
 function checked(rows: ContextRecord[]): ContextCheck {
   const file = join(scratch, `contexts-${n++}.json`);
   writeFileSync(file, JSON.stringify(rows));
-  return checkContexts(join(COMPLETE, 'preview.json'), file);
+  return checkContexts(ENTRY, join(COMPLETE, 'preprod.json'), file);
 }
 
 test('checkContexts finds nothing in a complete run, and everything missing without its contexts file', () => {
-  assert.deepEqual(checkContexts(join(COMPLETE, 'preview.json'), join(COMPLETE, 'contexts.json')), NOTHING);
+  assert.deepEqual(checkContexts(ENTRY, join(COMPLETE, 'preprod.json'), join(COMPLETE, 'contexts.json')), NOTHING);
   assert.deepEqual(checked(completeRows()), NOTHING);
-  assert.deepEqual(checkContexts(join(scratch, 'no.json'), join(scratch, 'none.json')), NOTHING);
-  const none = checkContexts(join(COMPLETE, 'preview.json'), join(scratch, 'none.json'));
+  assert.deepEqual(checkContexts(ENTRY, join(scratch, 'no.json'), join(scratch, 'none.json')), NOTHING);
+  const none = checkContexts(ENTRY, join(COMPLETE, 'preprod.json'), join(scratch, 'none.json'));
   assert.equal(none.missing.filter((m) => m.startsWith('refusal/')).length, 9);
   assert.deepEqual(
     none.missing.filter((m) => !m.startsWith('refusal/')),
@@ -253,7 +253,7 @@ test('checkContexts names every row of a contexts file of another run, whose ids
   const world: World = { utxos: new Map([utxo(0, 9_000_000_000n), utxo(1, 10_000_000n)]), onChain: new Map(), byCbor: new Map(), registered: new Set() };
   for (const step of [publish, vault]) await step(simulate(true, world).env);
   const others = loadContexts(ENTRY);
-  assert.deepEqual(checkContexts(resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING);
+  assert.deepEqual(checkContexts(ENTRY, resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING);
   assert.equal(others.length, 1 + 2 + 4);
   for (const o of others) {
     const c = checked(completeRows().map((r) => (r.id === o.id ? o : r)));
@@ -268,8 +268,8 @@ test('checkContexts names every row of a contexts file of another run, whose ids
 function copyOfRun(edit: (r: any) => void = () => {}): void {
   const dir = join(scratch, `copy-${n++}`);
   mkdirSync(dir);
-  process.env.PQ_DEMO_RESULTS = join(dir, 'preview.json');
-  const r = JSON.parse(readFileSync(join(COMPLETE, 'preview.json'), 'utf8'));
+  process.env.PQ_DEMO_RESULTS = join(dir, 'preprod.json');
+  const r = JSON.parse(readFileSync(join(COMPLETE, 'preprod.json'), 'utf8'));
   edit(r);
   writeFileSync(process.env.PQ_DEMO_RESULTS, JSON.stringify(r));
   copyFileSync(join(COMPLETE, 'contexts.json'), contextsFile(ENTRY));
@@ -298,20 +298,20 @@ test('one answer of Koios without the reference outputs neither changes the head
     assert.deepEqual(load(ENTRY).scripts, scripts, 'after that answer');
     await step(strict(true).env);
     assert.deepEqual(load(ENTRY).scripts, scripts, name);
-    assert.deepEqual(checkContexts(resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING, name);
+    assert.deepEqual(checkContexts(ENTRY, resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING, name);
   }
 });
 
 test('a header without its reference outputs stops no step, and the next submitting one writes them again', async () => {
   for (const [name, step] of LATER) {
     copyOfRun(noRefs);
-    const c = checkContexts(resultsFile(ENTRY), contextsFile(ENTRY));
+    const c = checkContexts(ENTRY, resultsFile(ENTRY), contextsFile(ENTRY));
     assert.deepEqual({ ...c, headerRefs: [] }, NOTHING);
     assert.deepEqual(c.headerRefs.map((x) => x.split(': ')[0]).sort(), load(ENTRY).refusals.map((f) => `refusal/${f.contract}/${f.case}`).sort());
     await step(strict(false).env);
     await step(strict(true).env);
     assert.equal(load(ENTRY).scripts.filter((s) => s.refUtxo !== null).length, 3, name);
-    assert.deepEqual(checkContexts(resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING, name);
+    assert.deepEqual(checkContexts(ENTRY, resultsFile(ENTRY), contextsFile(ENTRY)), NOTHING, name);
   }
 });
 
@@ -337,15 +337,15 @@ test('status says how the contexts file stands, if the entry requires one, and n
     await status({ ...sim.env, requireContexts });
     return sim.logs.filter((l) => l.startsWith('contexts'));
   };
-  process.env.PQ_DEMO_RESULTS = join(COMPLETE, 'preview.json');
+  process.env.PQ_DEMO_RESULTS = join(COMPLETE, 'preprod.json');
   const count = completeRows().length;
   const file = contextsFile(ENTRY);
   assert.deepEqual(await said(), []);
   assert.deepEqual(await said(true), [`contexts: ${file}: ${count} rows, complete for what is recorded`]);
   const dir = join(scratch, 'one-gone');
   mkdirSync(dir);
-  copyFileSync(process.env.PQ_DEMO_RESULTS, join(dir, 'preview.json'));
-  process.env.PQ_DEMO_RESULTS = join(dir, 'preview.json');
+  copyFileSync(process.env.PQ_DEMO_RESULTS, join(dir, 'preprod.json'));
+  process.env.PQ_DEMO_RESULTS = join(dir, 'preprod.json');
   writeFileSync(contextsFile(ENTRY), JSON.stringify(completeRows().filter((r) => r.id !== 'mint:token/mint#0')));
   assert.deepEqual(await said(true), [`contexts: ${contextsFile(ENTRY)}: ${count - 1} rows, NOT right for what is recorded:`, 'contexts:   missing: mint:token/mint#0']);
 

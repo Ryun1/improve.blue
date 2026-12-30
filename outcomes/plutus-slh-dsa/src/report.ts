@@ -15,7 +15,7 @@ import { REPO_ROOT } from '../../lib/src/entry.ts';
 import { fromHex } from '../../lib/src/hex.ts';
 import type { Units } from '../../lib/src/judge.ts';
 import { addressLink, BEGIN, END, execFee, feeParts, int, ogmiosBrief, pct, reencodedNote, short, table, tada, tadaOf, txLink, writeOrCheck } from '../../lib/src/report.ts';
-import { explorerLink, parseResults, type Results, type ScriptEntry, type StepRecord } from '../../lib/src/results.ts';
+import { committedResults, emptyResults, explorerLink, parseResults, type Results, type ScriptEntry, type StepRecord } from '../../lib/src/results.ts';
 import { rewardAddress, scriptAddress } from '../../lib/src/wallet.ts';
 import { ENTRY } from './entry.ts';
 import type { Headroom, Shape } from './headroom.ts';
@@ -114,7 +114,7 @@ function summary(r: Results, steps: StepRecord[]): string {
     '',
     ...SIGNED_STEPS.filter((name) => steps.some((s) => s.step === name)).map((name) => {
       const s = steps.find((x) => x.step === name)!;
-      return `- [\`${name}\`](${explorerLink(s.txHash)}): ${STEP_TEXT[name]}; ${int(s.bytes)} bytes, fee ${tada(s.fee)} tADA.`;
+      return `- [\`${name}\`](${explorerLink(ENTRY.network, s.txHash)}): ${STEP_TEXT[name]}; ${int(s.bytes)} bytes, fee ${tada(s.fee)} tADA.`;
     }),
   ];
   return lines.join('\n');
@@ -126,7 +126,7 @@ function stepsTable(steps: StepRecord[]): string {
     ['l', 'l', 'l', 'r', 'r', 'r', 'r', 'r', 'r'],
     steps.map((s) => {
       const f = feeParts(s);
-      return [`\`${s.step}\``, STEP_TEXT[s.step] ?? '', txLink(s.txHash), int(s.bytes), tada(s.fee), tada(f.exec), tada(f.size), tada(f.refScripts), s.resigns];
+      return [`\`${s.step}\``, STEP_TEXT[s.step] ?? '', txLink(ENTRY.network, s.txHash), int(s.bytes), tada(s.fee), tada(f.exec), tada(f.size), tada(f.refScripts), s.resigns];
     }),
   );
 }
@@ -189,7 +189,7 @@ function scriptsTable(scripts: ScriptEntry[], onChain: boolean): string {
           ? onChain
             ? 'carried in the transaction'
             : '–'
-          : `[\`${short(s.refUtxo.split('#')[0])}#${s.refUtxo.split('#')[1]}\`](${explorerLink(s.refUtxo.split('#')[0])})`;
+          : `[\`${short(s.refUtxo.split('#')[0])}#${s.refUtxo.split('#')[1]}\`](${explorerLink(ENTRY.network, s.refUtxo.split('#')[0])})`;
       return [s.name, `\`${s.hash}\``, int(s.bytes), ref];
     }),
   );
@@ -198,18 +198,18 @@ function scriptsTable(scripts: ScriptEntry[], onChain: boolean): string {
 /** ", <what> in <link to the step's transaction>", if the step is confirmed. */
 function madeIn(r: Results, step: string, what: string): string {
   const s = r.steps.find((x) => x.step === step && x.status === 'confirmed');
-  return s ? `, ${what} in [\`${short(s.txHash)}\`](${explorerLink(s.txHash)})` : '';
+  return s ? `, ${what} in [\`${short(s.txHash)}\`](${explorerLink(ENTRY.network, s.txHash)})` : '';
 }
 
 function addressesTable(r: Results): string {
   const hash = (name: string): string | undefined => r.scripts.find((s) => s.name === name)?.hash;
   const rows: string[][] = [];
-  if (r.operator) rows.push(['Operator (Ed25519 key: collateral, funding)', addressLink(r.operator)]);
+  if (r.operator) rows.push(['Operator (Ed25519 key: collateral, funding)', addressLink(ENTRY.network, r.operator)]);
   if (r.key) rows.push(['SLH-DSA-SHA2-128s public key', `\`${r.key.pk}\` (${int(r.key.pk.length / 2)} bytes), blake2b-256 \`${r.key.keyHash}\``]);
   const vault = hash('vault');
-  if (vault) rows.push(['Vault address', addressLink(scriptAddress(fromHex(vault)))]);
+  if (vault) rows.push(['Vault address', addressLink(ENTRY.network, scriptAddress(fromHex(vault)))]);
   const spend = hash('account-spend');
-  if (spend) rows.push(['SLH-DSA address (account-spend; the datum names the key)', addressLink(scriptAddress(fromHex(spend)))]);
+  if (spend) rows.push(['SLH-DSA address (account-spend; the datum names the key)', addressLink(ENTRY.network, scriptAddress(fromHex(spend)))]);
   const verify = hash('account-verify');
   if (verify) rows.push(["account-verify's stake address", `\`${rewardAddress(fromHex(verify))}\`${madeIn(r, 'publish:register', 'registered')}`]);
   const mint = hash('pq-mint');
@@ -330,11 +330,11 @@ export function renderResults(r: Results, h: Headroom, rec: ChallengeRecord, bui
   return parts.join('\n');
 }
 
-export const EMPTY_RESULTS: Results = { network: 'preview', magic: 2, operator: null, key: null, scripts: [], judgeVault: null, steps: [], refusals: [] };
+export const EMPTY_RESULTS: Results = emptyResults(ENTRY.network);
 
 export function loadInputs(): { r: Results; h: Headroom; rec: ChallengeRecord; built: ScriptEntry[] } {
-  const file = join(ENTRY.root, 'results/preview.json');
-  const r = existsSync(file) ? parseResults(readFileSync(file, 'utf8'), file, ENTRY.keyField) : structuredClone(EMPTY_RESULTS);
+  const file = committedResults(ENTRY);
+  const r = existsSync(file) ? parseResults(readFileSync(file, 'utf8'), file, ENTRY) : structuredClone(EMPTY_RESULTS);
   const h = JSON.parse(readFileSync(join(ENTRY.root, 'results/headroom.json'), 'utf8')) as Headroom;
   const listed: { name: string; hash: string; bytes: number }[] = JSON.parse(readFileSync(join(ENTRY.root, 'contracts/build/scripts.json'), 'utf8'));
   return { r, h, rec: readChallengeRecord(), built: listed.map((s) => ({ ...s, refUtxo: null })) };

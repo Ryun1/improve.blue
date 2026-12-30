@@ -34,7 +34,7 @@ try {
   process.exitCode = await runDemo(ENTRY, process.argv.slice(2), STEPS, status, (submitting): Env => {
     const signer = openSigner({ dir: keysDir(), resultsLeaves: recordedLeaves });
     const pq = { pk: signer.pk, keyHash: signer.keyHash };
-    return { ...baseEnv(ENTRY, submitting, pq), pq, signer, scripts: { vault: builtScript(ENTRY, 'vault') }, declared: declaredFromHeadroom(), minFee, judgeVault: () => judgeVault(ENTRY) };
+    return { ...baseEnv(ENTRY, submitting, pq), pq, signer, scripts: { vault: builtScript(ENTRY, 'vault') }, declared: declaredFromHeadroom(), minFee: (plan) => minFee(ENTRY.network, plan), judgeVault: () => judgeVault(ENTRY) };
   });
 } catch (e) {
   // A refusal of the signer (a missing state, a state behind the results) or any other error: its message, no stack.

@@ -4,6 +4,7 @@
 // path or a name of the entry takes that description.
 
 import { join, resolve } from 'node:path';
+import type { Network } from './network.ts';
 
 /** The repository's root directory. */
 export const REPO_ROOT: string = resolve(import.meta.dirname, '../../..');
@@ -15,6 +16,8 @@ export type Entry = {
   slug: string;
   /** The entry's directory, absolute. Its results/, contracts/build/ and README.md are found from here. */
   root: string;
+  /** The test network the entry runs on (PREVIEW or PREPROD of network.ts): its magic, slot times, Koios, explorer, and results/<name>.json. */
+  network: Network;
   /** The challenge's directory relative to the repository root, e.g. "challenges/plutus-ml-dsa-44": its judge binaries and wrapper are used. */
   challenge: string;
   /** The record verifier's flat hex file, absolute (normally <root>/verifier/program.flat.hex). */

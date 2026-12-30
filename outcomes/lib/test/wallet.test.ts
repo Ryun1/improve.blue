@@ -68,7 +68,7 @@ test('operator reads the address and the key hash from a throwaway key', () => {
   assert.equal(op.vkeyFile, join(dir, 'operator.vkey'));
 });
 
-test('operator refuses an address that is not a preview address', () => {
+test('operator refuses an address that is not a testnet address', () => {
   const dir = throwawayKeys(freshDir());
   writeFileSync(join(dir, 'operator.addr'), 'addr1vyaxvaz5g79dmshaz8wrycr5jcl42aw8jxxlns9u90s9laqxkpq2z');
   process.env.PQ_DEMO_KEYS = dir;
@@ -82,7 +82,7 @@ test('addresses round-trip through bech32', () => {
 });
 
 test('addressFromBech32 refuses mainnet and corrupted addresses', () => {
-  assert.throws(() => addressFromBech32('addr1vyaxvaz5g79dmshaz8wrycr5jcl42aw8jxxlns9u90s9laqxkpq2z'), /preview/);
+  assert.throws(() => addressFromBech32('addr1vyaxvaz5g79dmshaz8wrycr5jcl42aw8jxxlns9u90s9laqxkpq2z'), /testnet/);
   assert.throws(() => addressFromBech32(OPERATOR.slice(0, -1) + 'q'), /checksum/);
 });
 

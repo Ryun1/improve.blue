@@ -7,7 +7,7 @@ import type { Headroom, Shape } from '../src/headroom.ts';
 import { checkContexts } from '../../lib/src/contexts.ts';
 import { LIB_ROOT, REPO_ROOT } from '../../lib/src/entry.ts';
 import { BEGIN, END, FEE_FIXED, FEE_PER_BYTE, execFee, feeParts, replaceBlock, tada } from '../../lib/src/report.ts';
-import { parseResults, renderResultsFile, type Results } from '../../lib/src/results.ts';
+import { committedResults, parseResults, renderResultsFile, type Results } from '../../lib/src/results.ts';
 import { ENTRY } from '../src/entry.ts';
 import { RAN, loadInputs, readChallengeRecord, renderResults, type ChallengeRecord } from '../src/report.ts';
 
@@ -18,8 +18,8 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const HASH = 'ab'.repeat(32);
 const fixture: Results = {
-  network: 'preview',
-  magic: 2,
+  network: 'preprod',
+  magic: 1,
   operator: null,
   key: null,
   scripts: [{ name: 'vault', hash: 'cd'.repeat(28), bytes: 9057, refUtxo: `${'ef'.repeat(32)}#0` }],
@@ -38,7 +38,7 @@ const fixture: Results = {
       ],
       resigns: 0,
       marginBips: 50,
-      explorer: `https://preview.cardanoscan.io/transaction/${HASH}`,
+      explorer: `https://preprod.cardanoscan.io/transaction/${HASH}`,
     },
   ],
   refusals: [{ contract: 'vault', case: 'flipped-bit', local: 'error', ogmios: 'Ogmios 3010: Some scripts … [{"validator":{"index":0,"purpose":"spend"},"error":{}}]' }],
@@ -55,7 +55,7 @@ const record: ChallengeRecord = { submission: 'sub', by: 'someone', pr: 1, build
 
 /** The fixture as a results file, read back as the report reads one. */
 function fixtureFile(r: Results): Results {
-  const file = join(scratch, `preview-${Math.random().toString(36).slice(2)}.json`);
+  const file = join(scratch, `preprod-${Math.random().toString(36).slice(2)}.json`);
   writeFileSync(file, JSON.stringify(r, null, 2));
   return JSON.parse(readFileSync(file, 'utf8'));
 }
@@ -66,7 +66,7 @@ test('a fixture results file renders the expected tables', () => {
   const expectedSteps = [
     '| Step | What it did | Transaction | Size (bytes) | Fee (tADA) | Execution | Size | Reference scripts | Re-signs |',
     '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |',
-    `| \`vault:spend-1\` | spent the first locked output: one ML-DSA-44 verification | [\`abababab…abab\`](https://preview.cardanoscan.io/transaction/${HASH}) | 2,838 | 1.990972 | 1.574819 | 0.280253 | 0.135900 | 0 |`,
+    `| \`vault:spend-1\` | spent the first locked output: one ML-DSA-44 verification | [\`abababab…abab\`](https://preprod.cardanoscan.io/transaction/${HASH}) | 2,838 | 1.990972 | 1.574819 | 0.280253 | 0.135900 | 0 |`,
   ].join('\n');
   assert.ok(out.includes(expectedSteps), out);
   assert.ok(out.includes('| `vault:spend-1` | vault (spend#0) | equal | 15,916,585 | 9,029,189,895 | 15,971,253 | 9,060,713,997 | +0.34% / +0.35% |'));
@@ -112,7 +112,7 @@ test('a pending step fails the render, and so do missing or doubled markers', ()
 });
 
 test('the fee of every recorded transaction is exactly execution, size and its reference scripts', () => {
-  const params = JSON.parse(readFileSync(join(LIB_ROOT, 'test/fixtures/preview-protocol-params.json'), 'utf8'));
+  const params = JSON.parse(readFileSync(join(LIB_ROOT, 'test/fixtures/preprod-protocol-params.json'), 'utf8'));
   assert.equal(BigInt(params.txFeePerByte), FEE_PER_BYTE);
   assert.equal(BigInt(params.txFeeFixed), FEE_FIXED);
   assert.deepEqual(params.executionUnitPrices, { priceMemory: 0.0577, priceSteps: 0.0000721 });
@@ -133,17 +133,17 @@ test('the fee of every recorded transaction is exactly execution, size and its r
 });
 
 test('the committed results file keeps its key under "mldsa", and reads and writes back byte for byte', () => {
-  const file = join(O_ROOT, 'results/preview.json');
+  const file = committedResults(ENTRY);
   const text = readFileSync(file, 'utf8');
-  const r = parseResults(text, file, ENTRY.keyField);
+  const r = parseResults(text, file, ENTRY);
   assert.equal(r.key?.pk, JSON.parse(text).mldsa.pk);
   assert.equal(renderResultsFile(r, ENTRY.keyField), text);
 });
 
 test('the contexts file holds every script run of the committed results file, and nothing else', () => {
   const file = join(O_ROOT, 'results/contexts.json');
-  assert.ok(existsSync(file), 'results/contexts.json is not there: commit it with the results/preview.json of the same run');
-  assert.deepEqual(checkContexts(join(O_ROOT, 'results/preview.json'), file), { missing: [], extra: [], duplicate: [], wrong: [], headerRefs: [] });
+  assert.ok(existsSync(file), 'results/contexts.json is not there: commit it with the results/preprod.json of the same run');
+  assert.deepEqual(checkContexts(ENTRY, committedResults(ENTRY), file), { missing: [], extra: [], duplicate: [], wrong: [], headerRefs: [] });
 });
 
 // --- The prose: each headline number it quotes is checked against the evidence. ---
@@ -159,7 +159,7 @@ test('the headline numbers in the prose match the results files and the challeng
   const step = (name: string) => r.steps.find((s) => s.step === name)!;
   const tadaRound = (fee: string, places: number): string => (Number(fee) / 1e6).toFixed(places);
   const claims: [string, boolean][] = [
-    [`the demo made ${WORDS[r.steps.length]} transactions on preview, every one confirmed`, r.steps.every((s) => s.status === 'confirmed')],
+    [`the demo made ${WORDS[r.steps.length]} transactions on preprod, every one confirmed`, r.steps.every((s) => s.status === 'confirmed')],
     [`${WORDS[r.refusals.length][0].toUpperCase()}${WORDS[r.refusals.length].slice(1)} tampered transactions`, true],
     [`All ${WORDS[r.refusals.length]} were refused by both`, r.refusals.every((f) => f.local === 'error' && f.ogmios.startsWith('Ogmios 3010'))],
     ['each cost about 1.99 tADA in fees', tadaRound(step('vault:spend-1').fee, 2) === '1.99' && tadaRound(step('vault:spend-2').fee, 2) === '1.99'],
@@ -231,14 +231,16 @@ test('every transaction linked in the prose is a confirmed step or one of the th
     'f1aa4eb4d9d61112c1b1a60645df6ff19447c6782081c8ed1f1de5a5101e8d97',
     '7e2e410272fded00866d1ee19e459f6d87ee9cb9acd250c7680f12bc51eec5ee',
   ]);
-  const linked = [...prose.matchAll(/https:\/\/preview\.cardanoscan\.io\/transaction\/([0-9a-f]{64})/g)].map((m) => m[1]);
+  const linked = [...prose.matchAll(/https:\/\/preprod\.cardanoscan\.io\/transaction\/([0-9a-f]{64})/g)].map((m) => m[1]);
   assert.ok(linked.length > 0);
+  // The run is on the entry's network, and the text says so.
+  assert.doesNotMatch(prose, /preview\.cardanoscan|\bon preview\b|preview testnet|public\s+preview API/);
   for (const h of linked) assert.ok(confirmed.has(h) || prep.has(h), `README.md links ${h}, which is neither recorded nor a preparation transaction`);
   for (const h of prep) assert.ok(!confirmed.has(h));
   // The named links point at the right steps.
   for (const name of ['account:spend', 'vault:spend-1', 'vault:spend-2', 'mint:token'])
-    assert.ok(prose.includes(`[\`${name}\`](https://preview.cardanoscan.io/transaction/${r.steps.find((s) => s.step === name)!.txHash})`), name);
-  assert.ok(prose.includes(`On 14 December 2026, [this transaction](https://preview.cardanoscan.io/transaction/${r.steps.find((s) => s.step === 'account:spend')!.txHash})`));
+    assert.ok(prose.includes(`[\`${name}\`](https://preprod.cardanoscan.io/transaction/${r.steps.find((s) => s.step === name)!.txHash})`), name);
+  assert.ok(prose.includes(`On 14 December 2026, [this transaction](https://preprod.cardanoscan.io/transaction/${r.steps.find((s) => s.step === 'account:spend')!.txHash})`));
 });
 
 test('the relative links of both READMEs resolve, and neither names a local path', () => {
@@ -254,5 +256,7 @@ test('the relative links of both READMEs resolve, and neither names a local path
   }
   const { r } = loadInputs();
   const outcomes = readFileSync(resolve(O_ROOT, '../README.md'), 'utf8').replace(/\s+/g, ' ');
+  const own = outcomes.slice(outcomes.indexOf('| [`plutus-ml-dsa-44/`]'), outcomes.indexOf('| [`aiken-lms/`]'));
+  assert.ok(own.includes("Cardano's preprod testnet") && !own.includes('preview'), own);
   assert.ok(outcomes.includes(`and ${WORDS[r.refusals.length]} tampered transactions refused`));
 });

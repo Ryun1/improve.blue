@@ -1,4 +1,4 @@
-// The preview demo: `node demo.ts <step> [--submit]`.
+// The demo, on Cardano's preprod test network (src/entry.ts): `node demo.ts <step> [--submit]`.
 //
 // Steps: status, setup, smoke, publish, vault, account, mint, and all (the
 // six in that order). Without --submit a step is a dry run: it builds each
@@ -8,7 +8,7 @@
 // or recorded; the only file it writes is the ML-DSA seed, on first use (by any
 // step, status included).
 // With --submit, each transaction is signed with the operator's key,
-// recorded as pending in results/preview.json, submitted and awaited. The
+// recorded as pending in results/preprod.json, submitted and awaited. The
 // script contexts of every transaction and refusal go to contexts.json
 // beside it (lib/src/contexts.ts).
 

@@ -37,7 +37,7 @@ import { ENTRY } from './entry.ts';
 import { SEED_BYTES, keygen, sign } from './slhdsa.ts';
 import { MARGIN_BIPS, SCHEME, SETTLE_OPTS, entryScripts } from './steps/common.ts';
 
-/** Per-transaction limits on preview and mainnet. */
+/** Per-transaction limits on the test networks and mainnet. */
 export const LIMITS: Units = TX_LIMITS;
 
 export type Stats = { min: number; median: number; p99: number; max: number };
@@ -88,8 +88,8 @@ async function settleOne(draft: Draft, verifier: string): Promise<Sample> {
   const s = await settle(ENTRY, draft, {
     ...SETTLE_OPTS,
     deps: {
-      build: buildUnsigned,
-      minFee,
+      build: (plan) => buildUnsigned(ENTRY.network, plan),
+      minFee: (plan) => minFee(ENTRY.network, plan),
       localUnits: recording,
       evaluate: async () => ({
         ok: true,
@@ -134,9 +134,9 @@ export async function measure(start: number, count: number): Promise<Measured> {
     const accountAddress = scriptAddress(scripts.accountSpend.hash);
     const funded = [0, 1, 2].map((k) => utxo(0x30, k, 5_000_000n, { datum: B(keyHash) }, accountAddress));
     const as = { operator: OPERATOR, accountVerify: scripts.accountVerify, accountSpend: scripts.accountSpend, verifyRef, spendRef, collateral, validToSlot: VALID_TO };
-    out.account.push(await settleOne(async (fee, units) => signAccount(accountSpendPlan(as, funded, fee, units), sign, { pk, sk }), 'account-verify'));
+    out.account.push(await settleOne(async (fee, units) => signAccount(ENTRY.network, accountSpendPlan(as, funded, fee, units), sign, { pk, sk }), 'account-verify'));
     const ms = { tokenName: SCHEME.tokenName, operator: OPERATOR, accountVerify: scripts.accountVerify, verifyRef, collateral, funding, validToSlot: VALID_TO };
-    const draft = await mintDraft(ms, buildMint(keyHash, ENTRY), sign, { pk, sk }, minLovelace);
+    const draft = await mintDraft(ENTRY.network, ms, buildMint(keyHash, ENTRY), sign, { pk, sk }, (out) => minLovelace(ENTRY.network, out));
     out.mint.push(await settleOne(async (fee, units) => draft(fee, units), 'account-verify'));
   }
   return out;

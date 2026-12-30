@@ -1,6 +1,8 @@
-// Koios's public preview API: reading the chain, evaluating through its
-// Ogmios proxy, and submitting. Base https://preview.koios.rest/api/v1, or
-// PQ_DEMO_KOIOS. `useFetch` swaps in a fake fetch for tests.
+// Koios's public API of a test network: reading the chain, evaluating
+// through its Ogmios proxy, and submitting. Every call names the network;
+// its Koios is asked, or PQ_DEMO_KOIOS. `tip` refuses an answer of another
+// network, and every step begins with it. `useFetch` swaps in a fake fetch
+// for tests.
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,14 +11,14 @@ import type { OutRef, TxOut } from './ctx.ts';
 import { decodeData } from './data.ts';
 import { fromHex, toHex } from './hex.ts';
 import type { Units } from './judge.ts';
+import type { Network } from './network.ts';
 import { addressFromBech32 } from './wallet.ts';
 
 export type Utxo = { ref: OutRef; out: TxOut; address: string /* bech32 */ };
 export type Evaluated = { purpose: 'spend' | 'mint' | 'withdraw' | 'publish'; index: number; units: Units };
+/** What Ogmios says of a transaction's scripts: the units of each, or its error. */
+export type Evaluation = { ok: true; scripts: Evaluated[] } | { ok: false; error: string };
 export type OnChain = { slot: number; fee: bigint; bytes: number; declared: Evaluated[] };
-
-/** Preview's slot 0 in POSIX seconds; a tip whose block time is not this far ahead of its slot is not preview. */
-export const PREVIEW_SYSTEM_START = 1666656000;
 
 /** An answer of Koios that is not 2xx: which call, its HTTP status and the start of its body. */
 export class KoiosError extends Error {
@@ -33,21 +35,21 @@ let fetcher: typeof fetch = (input, init) => fetch(input, init);
 let pollMs = 5000;
 /** The pause between tries of a call whose connection failed (at most the polling interval). */
 const RETRY_MS = 1000;
-let params: Promise<string> | undefined;
+let params = new Map<Network['name'], Promise<string>>();
 
 /** Replaces fetch (undefined restores the real one) and the polling interval; clears the cached parameters. */
 export function useFetch(f: typeof fetch | undefined, opts: { pollMs?: number } = {}): void {
   fetcher = f ?? ((input, init) => fetch(input, init));
   pollMs = opts.pollMs ?? 5000;
-  params = undefined;
+  params = new Map();
 }
 
-function base(): string {
-  return process.env.PQ_DEMO_KOIOS ?? 'https://preview.koios.rest/api/v1';
+function base(network: Network): string {
+  return process.env.PQ_DEMO_KOIOS ?? network.koios;
 }
 
 /** A Koios call's JSON. A status other than 2xx throws a KoiosError, unless `rpc` and the body is a JSON-RPC error (Koios gives Ogmios errors status 400). */
-async function request(path: string, init: { body?: unknown; raw?: Uint8Array; rpc?: boolean } = {}): Promise<any> {
+async function request(network: Network, path: string, init: { body?: unknown; raw?: Uint8Array; rpc?: boolean } = {}): Promise<any> {
   let req: RequestInit = { headers: { accept: 'application/json' } };
   if (init.raw !== undefined) req = { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/cbor' }, body: init.raw };
   else if (init.body !== undefined)
@@ -62,7 +64,7 @@ async function request(path: string, init: { body?: unknown; raw?: Uint8Array; r
   let text = '';
   for (let attempt = 1; res === undefined; attempt++) {
     try {
-      const r = await fetcher(`${base()}${path}`, req);
+      const r = await fetcher(`${base(network)}${path}`, req);
       text = await r.text();
       res = r;
     } catch (e) {
@@ -81,21 +83,22 @@ async function request(path: string, init: { body?: unknown; raw?: Uint8Array; r
   return json;
 }
 
-export async function tip(): Promise<{ slot: number; epoch: number; height: number }> {
-  const [t] = await request('/tip');
-  if (t.block_time - t.abs_slot !== PREVIEW_SYSTEM_START) throw new Error(`Koios at ${base()} is not preview: its tip is slot ${t.abs_slot} at ${t.block_time}`);
+/** The network's tip. A tip whose block time is not Network.slotZero ahead of its slot is of another network, and an error. */
+export async function tip(network: Network): Promise<{ slot: number; epoch: number; height: number }> {
+  const [t] = await request(network, '/tip');
+  if (t.block_time - t.abs_slot !== network.slotZero) throw new Error(`Koios at ${base(network)} is not ${network.name}: its tip is slot ${t.abs_slot} at ${t.block_time}`);
   return { slot: t.abs_slot, epoch: t.epoch_no, height: t.block_height };
 }
 
 /**
- * The unspent outputs at a preview address, or with `txHash` only those of
+ * The unspent outputs at a testnet address, or with `txHash` only those of
  * that transaction. Outputs whose datum is given only by its hash, or does
  * not decode, are left out: the transaction model cannot describe them, and
  * anyone can put one at a script's address.
  */
-export async function utxosAt(address: string, txHash?: string): Promise<Utxo[]> {
+export async function utxosAt(network: Network, address: string, txHash?: string): Promise<Utxo[]> {
   addressFromBech32(address);
-  const rows: any[] = await request('/address_utxos', { body: { _addresses: [address], _extended: true } });
+  const rows: any[] = await request(network, '/address_utxos', { body: { _addresses: [address], _extended: true } });
   return rows
     .filter((r) => !r.is_spent && (r.datum_hash === null || r.inline_datum !== null) && (txHash === undefined || r.tx_hash === txHash))
     .map(toUtxo)
@@ -121,16 +124,18 @@ function toUtxo(r: any): Utxo | undefined {
   return { ref: { txId: fromHex(r.tx_hash), index: r.tx_index }, out, address: r.address };
 }
 
-/** Whether a preview stake address is registered (POST /account_info; Koios gives no row for one never registered). */
-export async function isRegistered(stakeAddress: string): Promise<boolean> {
-  if (!/^stake_test1[02-9ac-hj-np-z]+$/.test(stakeAddress)) throw new Error(`${stakeAddress} is not a preview stake address (stake_test1…)`);
-  const rows: any[] = await request('/account_info', { body: { _stake_addresses: [stakeAddress] } });
+/** Whether a testnet stake address is registered (POST /account_info; Koios gives no row for one never registered). */
+export async function isRegistered(network: Network, stakeAddress: string): Promise<boolean> {
+  if (!/^stake_test1[02-9ac-hj-np-z]+$/.test(stakeAddress)) throw new Error(`${stakeAddress} is not a testnet stake address (stake_test1…)`);
+  const rows: any[] = await request(network, '/account_info', { body: { _stake_addresses: [stakeAddress] } });
   return rows.some((r) => r.stake_address === stakeAddress && r.status === 'registered');
 }
 
-/** /cli_protocol_params saved to a temporary file, fetched once per run. */
-export function paramsFile(): Promise<string> {
-  params ??= request('/cli_protocol_params').then((p) => {
+/** The network's /cli_protocol_params saved to a temporary file, fetched once per run. */
+export function paramsFile(network: Network): Promise<string> {
+  const known = params.get(network.name);
+  if (known !== undefined) return known;
+  const file = request(network, '/cli_protocol_params').then((p) => {
     if (typeof p?.protocolVersion?.major !== 'number') throw new Error('Koios /cli_protocol_params has no protocolVersion');
     const dir = mkdtempSync(join(tmpdir(), 'pq-params-'));
     process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
@@ -138,7 +143,8 @@ export function paramsFile(): Promise<string> {
     writeFileSync(file, JSON.stringify(p));
     return file;
   });
-  return params;
+  params.set(network.name, file);
+  return file;
 }
 
 const PURPOSES = ['spend', 'mint', 'withdraw', 'publish'] as const;
@@ -150,8 +156,8 @@ function purposeOf(p: string): Evaluated['purpose'] {
 }
 
 /** Ogmios's evaluateTransaction on a transaction (signed or not), through Koios. */
-export async function evaluate(txCborHex: string): Promise<{ ok: true; scripts: Evaluated[] } | { ok: false; error: string }> {
-  const r = await request('/ogmios', { rpc: true, body: { jsonrpc: '2.0', method: 'evaluateTransaction', params: { transaction: { cbor: txCborHex } } } });
+export async function evaluate(network: Network, txCborHex: string): Promise<Evaluation> {
+  const r = await request(network, '/ogmios', { rpc: true, body: { jsonrpc: '2.0', method: 'evaluateTransaction', params: { transaction: { cbor: txCborHex } } } });
   if (r.error !== undefined) return { ok: false, error: `Ogmios ${r.error.code}: ${r.error.message} ${JSON.stringify(r.error.data ?? null)}` };
   return {
     ok: true,
@@ -160,8 +166,8 @@ export async function evaluate(txCborHex: string): Promise<{ ok: true; scripts: 
 }
 
 /** Submits a signed transaction; returns its hash. */
-export async function submit(txCborHex: string): Promise<string> {
-  const hash = await request('/submittx', { raw: fromHex(txCborHex) });
+export async function submit(network: Network, txCborHex: string): Promise<string> {
+  const hash = await request(network, '/submittx', { raw: fromHex(txCborHex) });
   if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) throw new Error(`Koios /submittx answered ${JSON.stringify(hash)}, not a transaction hash`);
   return hash;
 }
@@ -173,8 +179,8 @@ export async function submit(txCborHex: string): Promise<string> {
  * execution units. A transaction whose scripts failed (collateral taken) is
  * an error.
  */
-export async function txOnChain(hash: string): Promise<OnChain | null> {
-  const rows: any[] = await request('/tx_cbor', { body: { _tx_hashes: [hash] } });
+export async function txOnChain(network: Network, hash: string): Promise<OnChain | null> {
+  const rows: any[] = await request(network, '/tx_cbor', { body: { _tx_hashes: [hash] } });
   const row = rows.find((r) => r.tx_hash === hash);
   if (row === undefined) return null;
   const cbor = fromHex(row.cbor);
@@ -216,14 +222,14 @@ async function poll<T>(what: string, timeoutMs: number, attempt: () => Promise<T
   }
 }
 
-export function awaitTx(hash: string, timeoutMs = 300_000): Promise<OnChain> {
-  return poll(`transaction ${hash}`, timeoutMs, () => txOnChain(hash));
+export function awaitTx(network: Network, hash: string, timeoutMs = 300_000): Promise<OnChain> {
+  return poll(`transaction ${hash}`, timeoutMs, () => txOnChain(network, hash));
 }
 
-export function awaitUtxo(address: string, ref: OutRef, timeoutMs = 300_000): Promise<Utxo> {
+export function awaitUtxo(network: Network, address: string, ref: OutRef, timeoutMs = 300_000): Promise<Utxo> {
   const id = toHex(ref.txId);
   return poll(`output ${id}#${ref.index} at ${address}`, timeoutMs, async () =>
-    (await utxosAt(address, id)).find((u) => toHex(u.ref.txId) === id && u.ref.index === ref.index),
+    (await utxosAt(network, address, id)).find((u) => toHex(u.ref.txId) === id && u.ref.index === ref.index),
   );
 }
 

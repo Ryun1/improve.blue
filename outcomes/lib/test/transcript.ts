@@ -1,4 +1,4 @@
-// What an entry's demo builds and prints, on the offline preview of sim.ts:
+// What an entry's demo builds and prints, on the offline network of sim.ts:
 // every step in order, first as a dry run and then submitted, with a
 // submission the node refuses and one whose answer is lost on the way, and
 // `status` at the end. A test compares it with the one committed in the
@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as koios from '../src/koios.ts';
+import { PREVIEW } from '../src/network.ts';
 import { Stop, type Env } from '../src/steps/common.ts';
 import type { Sim, World } from './sim.ts';
 
@@ -36,7 +37,7 @@ const ofHex = (hex: string): string => sha256(Buffer.from(hex, 'hex'));
 async function refusedSubmission(): Promise<Error> {
   koios.useFetch(async () => new Response('{"error":"FeeTooSmallUTxO"}', { status: 400 }));
   try {
-    await koios.submit('84a0');
+    await koios.submit(PREVIEW, '84a0');
   } catch (e) {
     return e as Error;
   }

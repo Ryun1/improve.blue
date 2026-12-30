@@ -32,7 +32,7 @@ import { ENTRY } from './entry.ts';
 import { LEAVES, keygen, signAt, type LmsKey } from './lms.ts';
 import { chainShape, finalShape, lockDatum, spendMessage, spendPlan, type Shape } from './vault.ts';
 
-/** Per-transaction limits on preview and mainnet. */
+/** Per-transaction limits on the test networks and mainnet. */
 export const LIMITS: Units = { mem: 16_500_000, cpu: 10_000_000_000 };
 /** The margin the demo declares over the study's maximum, in basis points of each of mem and steps. */
 export const MARGIN_BIPS = 500;
@@ -87,7 +87,7 @@ function spendContext(key: LmsKey, q: number, lockId: Uint8Array, shape: (lock: 
   const outputs = shape(lock)(q, fee);
   const sig = signAt(key, q, spendMessage(lock, outputs));
   const plan = spendPlan({ lock, vault, ref, collateral, outputs, sig, fee, units: { mem: 0, cpu: 0 }, validToSlot: 90_000_000 });
-  return scriptContext(toModel(plan, sha256(lockId)), { kind: 'spend', ref: lock.ref });
+  return scriptContext(toModel(ENTRY.network, plan, sha256(lockId)), { kind: 'spend', ref: lock.ref });
 }
 
 type Measured = { chain: [number, number][]; final: [number, number][] };

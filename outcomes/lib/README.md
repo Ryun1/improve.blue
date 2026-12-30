@@ -19,14 +19,16 @@ contracts) as their fixture: see [`test/entry.ts`](test/entry.ts).
 Every path that differs between entries comes from one `Entry` (its type is
 in [`src/entry.ts`](src/entry.ts)), which the entry's own `src/entry.ts`
 exports as `ENTRY`. A function that needs it takes it as its first argument;
-the steps find it in their environment, as `env.entry`. `parseResults` and
-`renderResultsFile` take only the `keyField`, and `buildMint` takes the entry
-last.
+the steps find it in their environment, as `env.entry`. `parseResults`
+takes it last, and so does `buildMint`; `renderResultsFile` takes only the
+`keyField`. A function that needs only the network takes `entry.network` as
+its first argument.
 
 | Field | For plutus-ml-dsa-44 | Used for |
 | --- | --- | --- |
 | `slug` | `plutus-ml-dsa-44` | messages |
-| `root` | the entry's directory | `results/preview.json`, `contracts/build/` |
+| `root` | the entry's directory | `results/`, `contracts/build/` |
+| `network` | `PREPROD` | the test network it runs on (see "The network") |
 | `challenge` | `challenges/plutus-ml-dsa-44` | `judge/bin/` (the judge binaries), `judge/wrapper/` (the vault) |
 | `verifierHex` | `<root>/verifier/program.flat.hex` | the record, applied to each wrapper |
 | `verifierSha256` | sha256 of its hex digits | a different verifier is refused when contracts are built |
@@ -34,15 +36,30 @@ last.
 | `keyField` | `mldsa` | the field of the results file that holds the key's public half (in memory: `Results.key`) |
 | `scheme` | `ML-DSA` | messages, such as the refusal of another run's results file |
 
+## The network
+
+An entry runs on one test network, named in its code: `PREVIEW` or
+`PREPROD` of [`src/network.ts`](src/network.ts). `plutus-ml-dsa-44` is on
+preprod, `aiken-lms` and `plutus-slh-dsa` are on preview. The network gives
+the magic of a signature, the time of a slot (which a script context holds,
+and an account's signature covers), the Koios that is asked, the explorer in
+the links, and the name of the results file, `results/<name>.json`.
+
+A run cannot go to the other network by mistake. Every step first asks Koios
+for its tip and stops if the tip's time and slot are not those of the entry's
+network, whatever `PQ_DEMO_KOIOS` says. A results file names its network and
+magic, and one of the other network is refused. Addresses do not tell the two
+apart: the same key has the same address on both.
+
 ## Environment variables
 
 | Variable | Default | What it changes |
 | --- | --- | --- |
-| `PQ_DEMO_KEYS` | `~/.config/improve-blue/preview-demo` | the keys directory: `operator.addr`, `operator.vkey`, `operator.skey` and the entry's seed. Point it at a throwaway directory for tests and trial runs: [`test/keys.ts`](test/keys.ts) `throwawayKeys(dir)` writes a new preview operator key there with `cardano-cli`, and the entry's seed is made there on first use; the real directory is then not read at all. |
-| `PQ_DEMO_RESULTS` | `<root>/results/preview.json` | the results file, and beside it `contexts.json` (see "The contexts file"). A file that records another operator or key is refused, so a run with other keys needs its own; so does a run with other scripts, where the entry gives `runScripts`. Give each run a directory of its own: two results files in one directory would share one `contexts.json`. |
+| `PQ_DEMO_KEYS` | `~/.config/improve-blue/preview-demo` | the keys directory: `operator.addr`, `operator.vkey`, `operator.skey` and the entry's seed. Point it at a throwaway directory for tests and trial runs: [`test/keys.ts`](test/keys.ts) `throwawayKeys(dir)` writes a new operator key there with `cardano-cli`, and the entry's seed is made there on first use; the real directory is then not read at all. |
+| `PQ_DEMO_RESULTS` | `<root>/results/<network>.json` | the results file, and beside it `contexts.json` (see "The contexts file"). A file of another network is refused. A file that records another operator or key is refused, so a run with other keys needs its own; so does a run with other scripts, where the entry gives `runScripts`. Give each run a directory of its own: two results files in one directory would share one `contexts.json`. |
 | `PQ_DEMO_JUDGE_BIN` | `<challenge>/judge/bin` | where `uplc-judge` and `wrapper-cases` are |
-| `PQ_DEMO_KOIOS` | `https://preview.koios.rest/api/v1` | the Koios base URL |
-| `PQ_DEMO_OFFLINE` | unset | `1` skips the one test that calls Koios |
+| `PQ_DEMO_KOIOS` | `https://<network>.koios.rest/api/v1` | the Koios base URL |
+| `PQ_DEMO_OFFLINE` | unset | `1` skips the two tests that call Koios |
 
 ## The contexts file
 
@@ -98,11 +115,12 @@ nothing is recorded: it would not be the contract that refuses.
 | `judge.ts` | `judgeBin`, `check`, `importUplc`, `evalCases` (an integer result is in `CaseResult.int`), `wrapperCases`; `Units`, `Outcome`, `CaseResult` |
 | `compose.ts` | `applyToVerifier`, `withConstants`, `importText`, `buildContracts` (vault, account-verify, account-spend, and always-true if asked), `builtScript`, `builtScripts`, `buildMint`, `buildDir`, `wrapperUplc`, `contract`, `CONTRACTS_DIR`, `readBuilt`, `writeScriptsJson`, `hexDigits`, `writeText`, `inTempDir` |
 | `cli.ts` | `cli` (runs `cardano-cli`), `requireTools` |
-| `koios.ts` | `KoiosError`, `tip`, `utxosAt`, `isRegistered`, `paramsFile`, `evaluate` (Ogmios), `submit`, `txOnChain`, `awaitTx`, `awaitUtxo`, `useFetch` (a fake fetch for tests); `Utxo`, `Evaluated`, `OnChain`, `PREVIEW_SYSTEM_START` |
-| `tx.ts` | `Plan`, `PlanOutput`, `ScriptUse`; `toModel`, `buildUnsigned`, `minFee`, `minLovelace`, `signWithOperator`, `slotToMs`, `PREVIEW_MAGIC`, `STAKE_DEPOSIT` |
+| `network.ts` | `Network`, `PREVIEW`, `PREPROD` |
+| `koios.ts` | `KoiosError`, `tip`, `utxosAt`, `isRegistered`, `paramsFile`, `evaluate` (Ogmios), `submit`, `txOnChain`, `awaitTx`, `awaitUtxo`, `useFetch` (a fake fetch for tests); `Utxo`, `Evaluated`, `Evaluation`, `OnChain` |
+| `tx.ts` | `Plan`, `PlanOutput`, `ScriptUse`; `toModel`, `buildUnsigned`, `minFee`, `minLovelace`, `signWithOperator`, `slotToMs`, `STAKE_DEPOSIT` |
 | `settle.ts` | `settle` (fee, units, re-signs, local units against Ogmios), `planScripts`, `scriptContexts` (what each script run is given), `withUnits`, `localUnits`, `withinTxLimits`; `Draft`, `Settled`, `ScriptRun`, `LocalRun`, `Deps`, `PlanScript`, `TX_LIMITS`, `MAX_TX_BYTES`, `KEY_WITNESS_BYTES` |
 | `wallet.ts` | `keysDir`, `operator`, `pqSeed`, `addressToBech32`, `addressFromBech32`, `scriptAddress`, `rewardAddress` |
-| `results.ts` | `load`, `resultsFile`, `parseResults`, `renderResultsFile`, `checkHeader`, `checkScripts`, `setHeader`, `recordPending`, `confirm`, `clearPending`, `recordRefusal`, `explorerLink`; `Results`, `PqKey`, `StepRecord`, `Refusal`, `ScriptEntry`, `JudgeVault` |
+| `results.ts` | `load`, `resultsFile`, `committedResults` (the entry's own, whatever `PQ_DEMO_RESULTS` says), `emptyResults`, `parseResults`, `renderResultsFile`, `checkHeader`, `checkScripts`, `setHeader`, `recordPending`, `confirm`, `clearPending`, `recordRefusal`, `explorerLink`; `Results`, `PqKey`, `StepRecord`, `Refusal`, `ScriptEntry`, `JudgeVault` |
 | `steps/common.ts` | `Env` (with `runScripts`, if the entry gives it, `begin` refuses a results file of a run with other scripts; with `requireContexts`, one whose contexts are missing), `Chain`, `Stop`, `begin`, `runTx`, `submitAndConfirm` (sign, record, submit, await, confirm: `runTx` ends with it), `Submission`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
 | `steps/bool.ts` | what the steps below share, for an entry whose verifier is `λpk. λmsg. λsig. bool`: `BoolEnv` (with the entry's `Scheme`: `sign`, `otherKey`, `tokenName`), `KeyPair`, `headerScripts`, `refreshHeader`, `pkDatum`, `keyHashDatum` |
 | `steps/setup.ts` | `setup`: the operator's collateral |
@@ -124,8 +142,8 @@ the challenge's own wrapper, to the entry's record.
 
 ```text
 outcomes/<slug>/
-  src/entry.ts        ENTRY: { slug, root, challenge, verifierHex,
-                        verifierSha256, keyFile, keyField, scheme }
+  src/entry.ts        ENTRY: { slug, root, network, challenge,
+                        verifierHex, verifierSha256, keyFile, keyField, scheme }
   src/<scheme>.ts     keygen, sign, verify; the key from pqSeed(ENTRY)
   verifier/           program.flat.hex, PROVENANCE.md, check.sh
   contracts/build.ts  buildContracts(ENTRY, buildDir(ENTRY)) or its own
@@ -146,7 +164,7 @@ outcomes/<slug>/
                         scripts, ... }))
   src/report.ts       its tables from results/*.json, with the helpers of
                         report.ts; writeOrCheck(readme, block, args)
-  results/            preview.json and contexts.json (written by the
+  results/            <network>.json and contexts.json (written by the
                         steps), headroom.json
   test/               its tests
   README.md           with one <!-- results:begin --> … end block

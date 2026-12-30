@@ -1,16 +1,17 @@
-// What every entry's report shares: preview's fee arithmetic (to take a
+// What every entry's report shares: the ledger's fee arithmetic (to take a
 // recorded fee apart), amounts and links as the write-ups print them,
 // Markdown tables, and the generated block of a README between the results
 // markers. An entry's own src/report.ts renders its tables with these.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Units } from './judge.ts';
+import type { Network } from './network.ts';
 import { explorerLink, type StepRecord } from './results.ts';
 
 export const BEGIN = '<!-- results:begin -->';
 export const END = '<!-- results:end -->';
 
-// Preview's protocol parameters (as in lib/test/fixtures/preview-protocol-params.json):
+// The protocol parameters of both networks (as in lib/test/fixtures/*-protocol-params.json):
 // 0.0577 lovelace a memory unit, 0.0000721 a step, 44 a byte plus 155,381.
 const PRICE_MEM_PER_1E7 = 577_000n;
 const PRICE_CPU_PER_1E7 = 721n;
@@ -50,10 +51,10 @@ export const tadaOf = (lovelace: number): string => tada(BigInt(Math.round(lovel
 export const pct = (x: number): string => `${(x * 100).toFixed(2)}%`;
 /** A hash shortened to its first 8 and last 4 digits. */
 export const short = (hash: string): string => `${hash.slice(0, 8)}…${hash.slice(-4)}`;
-/** A Markdown link to a transaction on the preview explorer. */
-export const txLink = (hash: string): string => `[\`${short(hash)}\`](${explorerLink(hash)})`;
-/** A Markdown link to an address on the preview explorer. */
-export const addressLink = (addr: string): string => `[\`${addr.slice(0, 16)}…${addr.slice(-6)}\`](https://preview.cardanoscan.io/address/${addr})`;
+/** A Markdown link to a transaction on the network's explorer. */
+export const txLink = (network: Network, hash: string): string => `[\`${short(hash)}\`](${explorerLink(network, hash)})`;
+/** A Markdown link to an address on the network's explorer. */
+export const addressLink = (network: Network, addr: string): string => `[\`${addr.slice(0, 16)}…${addr.slice(-6)}\`](${network.explorer}/address/${addr})`;
 const row = (cells: (string | number)[]): string => `| ${cells.join(' | ')} |`;
 /** A Markdown table; align gives each column's alignment, left or right. */
 export const table = (head: string[], align: ('l' | 'r')[], rows: (string | number)[][]): string =>

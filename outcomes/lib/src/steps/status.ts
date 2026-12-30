@@ -11,7 +11,7 @@ export async function status(env: BoolEnv): Promise<void> {
   const { slot } = await env.chain.tip();
   const r = load(env.entry);
   env.log(`results: ${resultsFile(env.entry)}`);
-  env.log(`preview tip slot ${slot}; operator ${env.operator}`);
+  env.log(`${env.entry.network.name} tip slot ${slot}; operator ${env.operator}`);
   const utxos = await env.chain.utxosAt(env.operator);
   const total = utxos.reduce((a, u) => a + u.out.value.lovelace, 0n);
   const collateral = findCollateral(utxos);
@@ -36,7 +36,7 @@ export async function status(env: BoolEnv): Promise<void> {
   for (const f of r.refusals) env.log(`refused ${f.contract}/${f.case}: local ${f.local}; ${f.ogmios.slice(0, 100)}`);
   if (env.requireContexts) {
     const file = contextsFile(env.entry);
-    const check = checkContexts(resultsFile(env.entry), file);
+    const check = checkContexts(env.entry, resultsFile(env.entry), file);
     const faults = contextFaults(check);
     const header = check.headerRefs.length > 0 ? ", but for the header's reference outputs:" : '';
     env.log(`contexts: ${file}: ${loadContexts(env.entry).length} rows, ${faults.length === 0 ? `complete for what is recorded${header}` : 'NOT right for what is recorded:'}`);

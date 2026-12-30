@@ -13,7 +13,7 @@ import { ENTRY } from './entry.ts';
 const VERIFIER_HEX = ENTRY.verifierHex;
 import { useFetch, type Utxo } from '../src/koios.ts';
 import { built } from '../src/script.ts';
-import { PREVIEW_MAGIC, buildUnsigned, minFee, minLovelace, signWithOperator, slotToMs, toModel, type Plan } from '../src/tx.ts';
+import { buildUnsigned, minFee, minLovelace, signWithOperator, slotToMs, toModel, type Plan } from '../src/tx.ts';
 import { addressFromBech32, operator } from '../src/wallet.ts';
 import { throwawayKeys } from './keys.ts';
 
@@ -28,7 +28,8 @@ const freshDir = (): string => {
   return dir;
 };
 
-const PARAMS = readFileSync(join(import.meta.dirname, 'fixtures/preview-protocol-params.json'), 'utf8');
+const NETWORK = ENTRY.network;
+const PARAMS = readFileSync(join(import.meta.dirname, `fixtures/${NETWORK.name}-protocol-params.json`), 'utf8');
 before(() => {
   useFetch(async (input) => {
     if (new URL(String(input)).pathname.endsWith('/cli_protocol_params')) return new Response(PARAMS);
@@ -72,7 +73,7 @@ const payment = (): Plan => ({
 
 test('a plain payment builds with the inputs, outputs and fee of its plan', async () => {
   const plan = payment();
-  const built = await buildUnsigned(plan);
+  const built = await buildUnsigned(NETWORK, plan);
   const v = view(built.cborHex);
   assert.deepEqual(v.inputs, plan.inputs.map((i) => ref(i.utxo)).sort());
   assert.deepEqual(v.outputs.map((o: any) => [o.address, o.amount.lovelace]), [[OPERATOR, 5_000_000], [OPERATOR, 97_800_000]]);
@@ -108,7 +109,7 @@ function scripted(): Plan {
 
 test('a reference-script spend, a zero withdrawal and a mint build with the reference inputs, the collateral and three redeemers', async () => {
   const plan = scripted();
-  const v = view((await buildUnsigned(plan)).cborHex);
+  const v = view((await buildUnsigned(NETWORK, plan)).cborHex);
   assert.deepEqual(v['reference inputs'], [ref(refUtxo(0x22)), ref(refUtxo(0x33))]);
   assert.deepEqual(v['collateral inputs'], [ref(plan.collateral!)]);
   assert.deepEqual(v.inputs, [ref(plan.inputs[0].utxo), ref(plan.inputs[1].utxo)]);
@@ -135,12 +136,12 @@ test('a registration certificate carries the deposit and its redeemer', async ()
     collateral: operatorUtxo(0x55, 0, 10_000_000n),
     certs: [{ kind: 'regStake', use: { script: ALWAYS_TRUE }, redeemer: I(0), units: UNITS }],
   };
-  const v = view((await buildUnsigned(plan)).cborHex);
+  const v = view((await buildUnsigned(NETWORK, plan)).cborHex);
   assert.equal(v.certificates.length, 1);
   assert.match(JSON.stringify(v.certificates[0]), /2000000/);
   assert.match(JSON.stringify(v.certificates[0]), new RegExp(toHex(ALWAYS_TRUE.hash)));
   assert.deepEqual(v.redeemers.map((r: any) => r.redeemer['execution units']), [{ memory: 500, steps: 64100 }]);
-  const model = toModel(plan);
+  const model = toModel(NETWORK, plan);
   assert.deepEqual(model.certs, [{ kind: 'regStake', cred: { kind: 'script', hash: ALWAYS_TRUE.hash }, deposit: 2_000_000n }]);
   assert.deepEqual(model.redeemers, [{ purpose: { kind: 'cert', index: 0 }, data: I(0) }]);
 });
@@ -151,11 +152,11 @@ test('an output can publish a reference script with an inline datum', async () =
     outputs: [{ ...operatorOut(40_000_000n), datum: I(7), refScriptFlatHex: VERIFIER.flatHex }, operatorOut(59_600_000n)],
     fee: 400_000n,
   };
-  const v = view((await buildUnsigned(plan)).cborHex);
+  const v = view((await buildUnsigned(NETWORK, plan)).cborHex);
   // The script is carried in its serialised form: the flat bytes in a CBOR byte string (11,015 = 0x2b07).
   assert.equal(v.outputs[0]['reference script'].referenceScript.script.cborHex, `592b07${VERIFIER.flatHex}`);
   assert.deepEqual(v.outputs[0].datum, { int: 7 });
-  const model = toModel(plan);
+  const model = toModel(NETWORK, plan);
   assert.deepEqual(model.outputs[0], { ...operatorOut(40_000_000n), datum: I(7), refScript: VERIFIER.hash });
   assert.ok(!('refScriptFlatHex' in model.outputs[0]));
 });
@@ -163,7 +164,7 @@ test('an output can publish a reference script with an inline datum', async () =
 test('toModel sorts the inputs, takes the reference inputs from the ScriptUses, and describes the rest as built', () => {
   const plan = scripted();
   const id = txId(0x99);
-  const m = toModel(plan, id);
+  const m = toModel(NETWORK, plan, id);
   assert.deepEqual(m.inputs.map((i) => toHex(i.ref.txId)), [toHex(txId(0x11)), toHex(txId(0x44))]);
   assert.deepEqual(m.inputs[1].resolved, plan.inputs[1].utxo.out);
   assert.deepEqual(m.refInputs, [refUtxo(0x22), refUtxo(0x33)].map((u) => ({ ref: u.ref, resolved: u.out })));
@@ -173,7 +174,7 @@ test('toModel sorts the inputs, takes the reference inputs from the ScriptUses, 
   assert.deepEqual(m.withdrawals, [{ cred: { kind: 'script', hash: ALWAYS_TRUE.hash }, amount: 0n }]);
   assert.deepEqual(m.certs, []);
   assert.equal(m.validFromMs, undefined);
-  assert.equal(m.validToMs, slotToMs(130_600_000));
+  assert.equal(m.validToMs, slotToMs(NETWORK, 130_600_000));
   assert.deepEqual(m.signatories, []);
   assert.deepEqual(m.redeemers, [
     { purpose: { kind: 'spend', ref: plan.inputs[1].utxo.ref }, data: I(1) },
@@ -181,23 +182,17 @@ test('toModel sorts the inputs, takes the reference inputs from the ScriptUses, 
     { purpose: { kind: 'reward', cred: { kind: 'script', hash: ALWAYS_TRUE.hash } }, data: I(3) },
   ]);
   assert.deepEqual(m.txId, id);
-  assert.deepEqual(toModel(payment()).txId, new Uint8Array(32));
+  assert.deepEqual(toModel(NETWORK, payment()).txId, new Uint8Array(32));
   // The model is one the context code accepts for each purpose.
   scriptContext(m, { kind: 'reward', cred: { kind: 'script', hash: ALWAYS_TRUE.hash } });
 });
 
 test('the always-true script accepts the context of the built model', () => {
-  const m = toModel(scripted());
+  const m = toModel(NETWORK, scripted());
   const file = join(freshDir(), 'at.hex');
   writeFileSync(file, ALWAYS_TRUE.flatHex);
   const out = evalCases(ENTRY, file, [{ id: 'spend', args: [scriptContext(m, { kind: 'spend', ref: m.inputs[1].ref })] }]);
   assert.equal(out[0].outcome, 'unit');
-});
-
-test('slotToMs uses the preview system start', () => {
-  assert.equal(slotToMs(0), 1666656000_000);
-  assert.equal(slotToMs(130589676), 1797245676_000);
-  assert.equal(PREVIEW_MAGIC, 2);
 });
 
 test('minFee rises by 15 lovelace per byte of reference script', async () => {
@@ -208,8 +203,8 @@ test('minFee rises by 15 lovelace per byte of reference script', async () => {
     collateral: operatorUtxo(0x55, 0, 10_000_000n),
     withdrawal: { use: { script, ref: refUtxo(0x33, script) }, redeemer: I(0), units: UNITS },
   });
-  const small = await minFee(withScript(ALWAYS_TRUE));
-  const big = await minFee(withScript(VERIFIER));
+  const small = await minFee(NETWORK, withScript(ALWAYS_TRUE));
+  const big = await minFee(NETWORK, withScript(VERIFIER));
   // Charged on the serialised script: flat plus its CBOR byte-string header (1 byte for 5, 3 for 11,015).
   const charged = (VERIFIER.bytes + 3) - (ALWAYS_TRUE.bytes + 1);
   assert.equal(big - small, 15n * BigInt(charged));
@@ -217,18 +212,18 @@ test('minFee rises by 15 lovelace per byte of reference script', async () => {
 
 test('minFee is what calculate-min-fee gives, and counts the declared units', async () => {
   const plan = payment();
-  const fee = await minFee(plan);
+  const fee = await minFee(NETWORK, plan);
   assert.ok(fee > 155_381n && fee < 200_000n, `fee ${fee}`);
   const scriptedPlan = scripted();
-  const base = await minFee(scriptedPlan);
+  const base = await minFee(NETWORK, scriptedPlan);
   // 60,000 more memory units at 0.0577 lovelace each (the units' encoding keeps its size).
   scriptedPlan.withdrawal!.units = { mem: 1003 + 60_000, cpu: 200003 };
-  assert.equal(await minFee(scriptedPlan), base + 3462n);
+  assert.equal(await minFee(NETWORK, scriptedPlan), base + 3462n);
 });
 
 test('minLovelace grows with a reference script', async () => {
-  const plain = await minLovelace(operatorOut(0n));
-  const withScript = await minLovelace({ ...operatorOut(0n), refScriptFlatHex: VERIFIER.flatHex });
+  const plain = await minLovelace(NETWORK, operatorOut(0n));
+  const withScript = await minLovelace(NETWORK, { ...operatorOut(0n), refScriptFlatHex: VERIFIER.flatHex });
   assert.ok(plain > 800_000n && plain < 1_000_000n, `plain ${plain}`);
   // 4,310 lovelace per byte of output: the serialised script and a few bytes of framing.
   const extra = Number((withScript - plain) / 4310n) - (VERIFIER.bytes + 3);
@@ -238,18 +233,18 @@ test('minLovelace grows with a reference script', async () => {
 test('buildUnsigned rejects a plan with a script and no collateral', async () => {
   const plan = scripted();
   delete plan.collateral;
-  await assert.rejects(buildUnsigned(plan), /collateral/);
+  await assert.rejects(buildUnsigned(NETWORK, plan), /collateral/);
 });
 
 test('buildUnsigned rejects a reference input that does not hold the script', async () => {
   const plan = scripted();
   plan.withdrawal!.use.ref = refUtxo(0x33, VERIFIER);
-  await assert.rejects(buildUnsigned(plan), /does not hold/);
+  await assert.rejects(buildUnsigned(NETWORK, plan), /does not hold/);
 });
 
 test('signWithOperator signs with the throwaway key and leaves the body unchanged', async () => {
-  const built = await buildUnsigned(payment());
-  const signed = signWithOperator(built.cborHex);
+  const built = await buildUnsigned(NETWORK, payment());
+  const signed = signWithOperator(NETWORK, built.cborHex);
   const v = view(signed);
   assert.equal(v.witnesses.length, 1);
   assert.equal(toHex(built.txId), cli(['conway', 'transaction', 'txid', '--tx-file', writeTx(signed), '--output-text']).trim());
@@ -257,7 +252,7 @@ test('signWithOperator signs with the throwaway key and leaves the body unchange
 });
 
 test('redeemers go to cardano-cli as the CBOR serialiseData gives', async () => {
-  const v = view((await buildUnsigned(scripted())).cborHex);
+  const v = view((await buildUnsigned(NETWORK, scripted())).cborHex);
   assert.deepEqual(v.redeemers.map((r: any) => r.redeemer.data), ['I 1', 'Constr 0 [B "\\SOH"]', 'I 3']);
   assert.equal(toHex(serialiseData(C(0, B(fromHex('01'))))), 'd8799f4101ff');
 });
@@ -265,5 +260,5 @@ test('redeemers go to cardano-cli as the CBOR serialiseData gives', async () => 
 test('buildUnsigned rejects an output that names a reference script only by its hash', async () => {
   const plan = payment();
   plan.outputs[0] = { ...plan.outputs[0], refScript: VERIFIER.hash };
-  await assert.rejects(buildUnsigned(plan), /refScriptFlatHex/);
+  await assert.rejects(buildUnsigned(NETWORK, plan), /refScriptFlatHex/);
 });

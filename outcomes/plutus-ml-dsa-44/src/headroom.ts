@@ -22,7 +22,7 @@ import { evalCases, type CaseResult, type Units } from '../../lib/src/judge.ts';
 import { ENTRY } from './entry.ts';
 import { keygen, sign } from './mldsa.ts';
 
-/** Per-transaction limits on preview and mainnet. */
+/** Per-transaction limits on the test networks and mainnet. */
 export const LIMITS: Units = { mem: 16_500_000, cpu: 10_000_000_000 };
 
 export type Stats = { min: number; median: number; p99: number; max: number };

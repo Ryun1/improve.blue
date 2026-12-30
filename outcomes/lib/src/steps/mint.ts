@@ -6,6 +6,7 @@ import { I } from '../data.ts';
 import type { Units } from '../judge.ts';
 import type { Utxo } from '../koios.ts';
 import { withUnits } from '../settle.ts';
+import type { Network } from '../network.ts';
 import type { Built } from '../script.ts';
 import type { Plan, PlanOutput } from '../tx.ts';
 import { signAccount } from './account.ts';
@@ -16,12 +17,13 @@ import { Stop, ZERO_UNITS, begin, change, findRef, fundingInput, payTo, refuse, 
 export type MintSetting = { tokenName: string; operator: string; accountVerify: Built; verifyRef: Utxo; collateral: Utxo; funding: Utxo; validToSlot: number };
 
 /** The draft that mints one token under policy into its own operator output, signed with the key. */
-export async function mintDraft(s: MintSetting, policy: Built, sign: Scheme['sign'], key: Pick<KeyPair, 'pk' | 'sk'>, minLovelace: (out: PlanOutput) => Promise<bigint>): Promise<(fee: bigint, units: Units[]) => Plan> {
+export async function mintDraft(network: Network, s: MintSetting, policy: Built, sign: Scheme['sign'], key: Pick<KeyPair, 'pk' | 'sk'>, minLovelace: (out: PlanOutput) => Promise<bigint>): Promise<(fee: bigint, units: Units[]) => Plan> {
   const name = new TextEncoder().encode(s.tokenName);
   const bare: PlanOutput = payTo(s.operator, 0n, { value: { lovelace: 0n, assets: [{ policy: policy.hash, name, qty: 1n }] } });
   const tokenOut: PlanOutput = { ...bare, value: { ...bare.value, lovelace: await minLovelace(bare) } };
   return (fee, units) =>
     signAccount(
+      network,
       withUnits(
         {
           inputs: [{ utxo: s.funding }],
@@ -47,7 +49,7 @@ export async function mint(env: BoolEnv): Promise<void> {
   const verifyRef = findRef(utxos, accountVerify);
   if (verifyRef === undefined) throw new Stop('mint: the account-verify reference script is not on chain: run `node demo.ts publish --submit` first', 1);
   const setting: MintSetting = { tokenName: env.scheme.tokenName, operator: env.operator, accountVerify, verifyRef, collateral, funding: fundingInput(utxos), validToSlot };
-  const draftWith = (policy: Built) => mintDraft(setting, policy, env.scheme.sign, env.pq, env.minLovelace);
+  const draftWith = (policy: Built) => mintDraft(env.entry.network, setting, policy, env.scheme.sign, env.pq, env.minLovelace);
 
   await refuse(env, 'pq-mint', 'other-key-hash', (await draftWith(env.mintFor(env.scheme.otherKey.keyHash)))(2_500_000n, []));
   const draft = await draftWith(env.mintFor(env.pq.keyHash));

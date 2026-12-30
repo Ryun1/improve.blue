@@ -26,7 +26,7 @@ after(() => {
 });
 
 test('the demo builds the transactions and prints the lines of test/fixtures/transcript.json', async (t) => {
-  process.env.PQ_DEMO_RESULTS = join(scratch, 'preview.json');
+  process.env.PQ_DEMO_RESULTS = join(scratch, 'preprod.json');
   // Each ML-DSA signature takes 32 random bytes: here the same ones on every run.
   let drawn = 0;
   t.mock.method(globalThis.crypto, 'getRandomValues', (a: Uint8Array) => a.fill(++drawn & 0xff));

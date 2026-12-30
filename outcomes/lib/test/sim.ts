@@ -1,6 +1,6 @@
-// An offline preview for tests of the steps: the real transaction building
+// An offline test network for tests of the steps: the real transaction building
 // (cardano-cli build-raw and calculate-min-fee, with the protocol
-// parameters of fixtures/), the real local evaluation with the judge, and a
+// parameters of the entry's network in fixtures/), the real local evaluation with the judge, and a
 // fake chain in place of Koios. The fake chain keeps a UTxO set: a submitted
 // transaction spends its inputs and adds its outputs. Its Ogmios is the
 // local evaluation: it refuses (3010) a transaction a script of which
@@ -20,7 +20,6 @@ import { addressFromBech32, addressToBech32, rewardAddress } from '../src/wallet
 
 export const OPERATOR = 'addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6';
 export const TIP = 1_000_000;
-const PARAMS = readFileSync(join(import.meta.dirname, 'fixtures/preview-protocol-params.json'), 'utf8');
 
 /** The fake chain's state, shared by the Envs of successive runs. */
 export type World = { utxos: Map<string, Utxo>; onChain: Map<string, OnChain>; byCbor: Map<string, { plan: Plan; txId: string }>; registered: Set<string> };
@@ -39,13 +38,15 @@ export type Sim<E extends Env> = {
 
 const key = (u: { ref: { txId: Uint8Array; index: number } }): string => `${toHex(u.ref.txId)}#${u.ref.index}`;
 
-/** A fresh offline preview with the operator holding one 9,000 tADA output, or the given one; `own` adds an entry's part to the library's Env. */
+/** A fresh offline copy of the entry's network with the operator holding one 9,000 tADA output, or the given one; `own` adds an entry's part to the library's Env. */
 export function simulateChain<E extends Env>(
   opts: { entry: Entry; submit: boolean; world?: World; pq: Env['pq']; settleOpts?: { marginBips?: number; maxResigns?: number } },
   own: (base: Env) => E,
 ): Sim<E> {
+  const { network } = opts.entry;
+  const params = readFileSync(join(import.meta.dirname, `fixtures/${network.name}-protocol-params.json`), 'utf8');
   useFetch(async (input) => {
-    if (new URL(String(input)).pathname.endsWith('/cli_protocol_params')) return new Response(PARAMS);
+    if (new URL(String(input)).pathname.endsWith('/cli_protocol_params')) return new Response(params);
     throw new Error(`offline, but asked for ${input}`);
   });
   const world: World = opts.world ?? { utxos: new Map(), onChain: new Map(), byCbor: new Map(), registered: new Set() };
@@ -67,7 +68,7 @@ export function simulateChain<E extends Env>(
     return runs;
   };
   const build = async (plan: Plan) => {
-    const b = await buildUnsigned(plan);
+    const b = await buildUnsigned(network, plan);
     byCbor.set(b.cborHex, { plan, txId: toHex(b.txId) });
     return b;
   };
@@ -81,7 +82,7 @@ export function simulateChain<E extends Env>(
     const scripts = planScripts(found.plan);
     return { ok: true, scripts: scripts.map((s, i) => ({ ...s.ogmios, units: runs[i].units })) };
   };
-  const deps: Deps = { build, minFee, localUnits: local, evaluate };
+  const deps: Deps = { build, minFee: (plan) => minFee(network, plan), localUnits: local, evaluate };
   sim.env = own({
     entry: opts.entry,
     submit: opts.submit,
@@ -126,7 +127,7 @@ export function simulateChain<E extends Env>(
     settle: (draft) => settle(opts.entry, draft, { ...opts.settleOpts, deps }),
     build,
     localUnits: local,
-    minLovelace,
+    minLovelace: (out) => minLovelace(network, out),
     operator: OPERATOR,
     pq: opts.pq,
     log: (line) => sim.logs.push(line),

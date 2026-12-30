@@ -1,5 +1,5 @@
-// The results file of the preview run (<entry>/results/preview.json, or
-// PQ_DEMO_RESULTS): what was put on chain and what was refused, with enough
+// The results file of an entry's run (results/<network>.json in the entry's
+// directory, or PQ_DEMO_RESULTS): what was put on chain and what was refused, with enough
 // beside it (keys' public halves, scripts, the judge's own numbers) for the
 // write-up. Only public data goes in: no signing key, no seed. Amounts are
 // decimal strings; execution units are numbers. Every write replaces the
@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import type { Entry } from './entry.ts';
 import type { Outcome, Units } from './judge.ts';
 import type { Evaluated } from './koios.ts';
+import { PREPROD, PREVIEW, type Network } from './network.ts';
 import type { Settled } from './settle.ts';
 
 export type StepRecord = {
@@ -39,8 +40,8 @@ export type JudgeVault = { from: string /* the judge command, e.g. "wrapper-case
 /** A post-quantum public key in hex, and its blake2b-256 hash in hex. */
 export type PqKey = { pk: string; keyHash: string };
 export type Results = {
-  network: 'preview';
-  magic: 2;
+  network: Network['name'];
+  magic: Network['magic'];
   operator: string | null;
   key: PqKey | null; // in the file: the field Entry.keyField
   scripts: ScriptEntry[];
@@ -49,20 +50,27 @@ export type Results = {
   refusals: Refusal[];
 };
 
+/** The entry's own results file, the record of its run: what the reports read, whatever PQ_DEMO_RESULTS says. */
+export const committedResults = (entry: Entry): string => join(entry.root, `results/${entry.network.name}.json`);
+
 export function resultsFile(entry: Entry): string {
-  return process.env.PQ_DEMO_RESULTS ?? join(entry.root, 'results/preview.json');
+  return process.env.PQ_DEMO_RESULTS ?? committedResults(entry);
 }
 
-export function explorerLink(txHash: string): string {
-  return `https://preview.cardanoscan.io/transaction/${txHash}`;
+export function explorerLink(network: Network, txHash: string): string {
+  return `${network.explorer}/transaction/${txHash}`;
 }
 
-const EMPTY: Results = { network: 'preview', magic: 2, operator: null, key: null, scripts: [], judgeVault: null, steps: [], refusals: [] };
+/** The results of a run on this network that has recorded nothing. */
+export const emptyResults = (network: Network): Results => ({ network: network.name, magic: network.magic, operator: null, key: null, scripts: [], judgeVault: null, steps: [], refusals: [] });
 
-/** A results file's text as Results; the key is read from the field `keyField` (Entry.keyField). */
-export function parseResults(text: string, what: string, keyField: string): Results {
+/** The text of the entry's results file as Results; the key is read from the field Entry.keyField. A file of another network than the entry's is an error. */
+export function parseResults(text: string, what: string, { keyField, network }: Pick<Entry, 'keyField' | 'network'>): Results {
   const raw = JSON.parse(text);
-  if (raw.network !== 'preview' || raw.magic !== 2) throw new Error(`${what} is not a preview results file`);
+  if (raw.network !== network.name || raw.magic !== network.magic) {
+    const its = [PREVIEW, PREPROD].find((n) => n.name === raw.network && n.magic === raw.magic);
+    throw new Error(its ? `${what} is a results file of ${its.name}, not of ${network.name}` : `${what} is not a results file of ${network.name}`);
+  }
   return {
     network: raw.network,
     magic: raw.magic,
@@ -83,8 +91,8 @@ export function renderResultsFile(r: Results, keyField: string): string {
 
 export function load(entry: Entry): Results {
   const file = resultsFile(entry);
-  if (!existsSync(file)) return structuredClone(EMPTY);
-  return parseResults(readFileSync(file, 'utf8'), file, entry.keyField);
+  if (!existsSync(file)) return emptyResults(entry.network);
+  return parseResults(readFileSync(file, 'utf8'), file, entry);
 }
 
 function save(entry: Entry, r: Results): void {
@@ -104,7 +112,7 @@ function update(entry: Entry, fn: (r: Results) => void): void {
 /**
  * Refuses a results file whose header records another operator or another
  * post-quantum public key: it is the record of another run (a committed
- * results/preview.json is the record of an entry's run), and is never
+ * results file is the record of an entry's run), and is never
  * rewritten with these keys. A file without a header, or with these keys,
  * passes.
  */

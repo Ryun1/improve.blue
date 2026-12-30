@@ -411,18 +411,22 @@ You need:
   package for every entry and the shared library);
 - a keys directory, `~/.config/improve-blue/preview-demo/` (or set
   `PQ_DEMO_KEYS`), holding `operator.skey`, `operator.vkey` and
-  `operator.addr` for a preview (`addr_test…`) address funded from the
-  preview faucet, about 200 tADA. The ML-DSA key's seed, `mldsa.seed`, is
-  made there on first use. Keep this directory out of git.
+  `operator.addr` for a testnet (`addr_test…`) address. The directory's
+  name is older than this demo's move to preprod; the address is the same
+  on both networks. The ML-DSA key's seed, `mldsa.seed`, is made there on
+  first use. Keep this directory out of git;
+- test ada on preprod at that address, in one payment of 200 tADA; 155 is
+  enough;
 - a new results file: set `PQ_DEMO_RESULTS` to a path outside the
-  repository. The committed `results/preview.json` is the record of the run
-  above. With other keys, the demo refuses to use it and says so before
-  building anything.
+  repository. The committed `results/preprod.json` is the record of the
+  entry's own run. With other keys, the demo refuses to use it and says so
+  before building anything. It also refuses a results file of another
+  network.
 
 Then, from this directory:
 
 ```sh
-export PQ_DEMO_RESULTS=$HOME/preview-demo/plutus-ml-dsa-44/preview.json
+export PQ_DEMO_RESULTS=$HOME/pq-demo/plutus-ml-dsa-44/preprod.json
 node demo.ts status
 node demo.ts setup --submit
 node demo.ts all
@@ -435,13 +439,18 @@ none; every other step stops and says so until it exists. `all` runs
 skips what the results file lists as confirmed; a step that was interrupted
 picks up where it stopped.
 
-With another operator key, a replay differs from the run above in three
-ways. The stake credentials of `account-verify` and of the always-true
-script are already registered on preview, whoever registered them, so both
-registrations are skipped. The reference scripts are looked for only at
-the operator's own address, so `publish` puts new copies there, which
-locks about 40 tADA in each of the two large ones (they stay the
-operator's). And a new ML-DSA key gives a new `pq-mint` policy.
+From nothing, the demo makes 12 transactions. They cost about 10.6 tADA in
+fees and 4 tADA in deposits, for two stake credentials. They leave about
+99.5 tADA in the three outputs that hold the reference scripts, which stay
+the operator's, and about 1 tADA beside the token
+(`test/funding.test.ts` makes this run on a simulated chain).
+
+A stake credential is registered once on a network, whoever registers it.
+So if that of the always-true script or of `account-verify` is registered
+on preprod already, its registration is skipped, with its deposit. The
+reference scripts are looked for only at the operator's own address, so
+`publish` puts new copies there for every new operator key. And a new
+ML-DSA key gives a new `pq-mint` policy.
 
 The always-true script accepts anything, deregistration included, so
 anyone can deregister its stake credential and take the 2 tADA deposit.
@@ -458,7 +467,7 @@ again.
 | [`src/`](src/) | ML-DSA-44 signing, the entry's description for the library, headroom and this report |
 | [`../lib/`](../lib/) | shared with the other entries: the transaction model, script context, settling, chain access (Koios), results, and their tests |
 | [`probe/`](probe/) | the free check of the script-context model against the ledger |
-| [`results/preview.json`](results/preview.json) | the run on preview: transactions, units, fees, refusals, scripts, the public key, the judge's numbers |
+| [`results/preprod.json`](results/preprod.json) | the run on preprod: transactions, units, fees, refusals, scripts, the public key, the judge's numbers |
 | [`results/headroom.json`](results/headroom.json) | the headroom study |
 | [`test/`](test/) | the tests |
 

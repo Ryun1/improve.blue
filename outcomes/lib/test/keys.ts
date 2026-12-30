@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli } from '../src/cli.ts';
 
-/** Writes operator.skey, operator.vkey and operator.addr (preview) into dir and returns dir. */
+/** Writes operator.skey, operator.vkey and operator.addr (of the test networks) into dir and returns dir. */
 export function throwawayKeys(dir: string): string {
   const vkey = join(dir, 'operator.vkey');
   cli(['conway', 'address', 'key-gen', '--verification-key-file', vkey, '--signing-key-file', join(dir, 'operator.skey')]);

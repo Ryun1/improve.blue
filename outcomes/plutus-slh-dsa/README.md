@@ -424,7 +424,7 @@ You need:
 Then, from this directory:
 
 ```sh
-export PQ_DEMO_RESULTS=$HOME/preview-demo/plutus-slh-dsa/preview.json
+export PQ_DEMO_RESULTS=$HOME/pq-demo/plutus-slh-dsa/preview.json
 node demo.ts status
 node demo.ts setup --submit
 node demo.ts all

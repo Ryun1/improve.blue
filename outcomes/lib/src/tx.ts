@@ -14,7 +14,8 @@ import type { Asset, OutRef, TxIn, TxModel, TxOut } from './ctx.ts';
 import { serialiseData, type Data } from './data.ts';
 import { fromHex, toHex } from './hex.ts';
 import type { Units } from './judge.ts';
-import { PREVIEW_SYSTEM_START, paramsFile, type Utxo } from './koios.ts';
+import { paramsFile, type Utxo } from './koios.ts';
+import type { Network } from './network.ts';
 import { scriptHash, textEnvelope, type Built } from './script.ts';
 import { addressToBech32, operator, rewardAddress } from './wallet.ts';
 
@@ -31,13 +32,12 @@ export type Plan = {
   validToSlot?: number;
 };
 
-export const PREVIEW_MAGIC = 2;
-/** The deposit of a Conway stake registration on preview (stakeAddressDeposit). */
+/** The deposit of a Conway stake registration on both networks (stakeAddressDeposit). */
 export const STAKE_DEPOSIT = 2_000_000n;
 
-/** Preview's slots are one second from its system start. */
-export function slotToMs(slot: number): number {
-  return (PREVIEW_SYSTEM_START + slot) * 1000;
+/** The POSIX time of a slot in milliseconds, as a script context gives it. Not for a slot of preprod's Byron era. */
+export function slotToMs(network: Network, slot: number): number {
+  return (network.slotZero + slot) * 1000;
 }
 
 const refKey = (r: OutRef): string => `${toHex(r.txId)}#${r.index}`;
@@ -71,7 +71,7 @@ function stripRefScript(o: PlanOutput): TxOut {
 }
 
 /** The transaction as the script-context code sees it. txId defaults to 32 zero bytes. */
-export function toModel(plan: Plan, txId: Uint8Array = new Uint8Array(32)): TxModel {
+export function toModel(network: Network, plan: Plan, txId: Uint8Array = new Uint8Array(32)): TxModel {
   const inputs = plan.inputs.map((i) => asIn(i.utxo)).sort((a, b) => compareRefs(a.ref, b.ref));
   const mint: Asset[] = plan.mint ? plan.mint.assets.map((a) => ({ policy: plan.mint!.use.script.hash, name: a.name, qty: a.qty })) : [];
   const certs = (plan.certs ?? []).map((c) => ({ kind: c.kind, cred: { kind: 'script' as const, hash: c.use.script.hash }, deposit: STAKE_DEPOSIT }));
@@ -91,7 +91,7 @@ export function toModel(plan: Plan, txId: Uint8Array = new Uint8Array(32)): TxMo
     mint,
     certs,
     withdrawals: plan.withdrawal ? [{ cred: { kind: 'script', hash: plan.withdrawal.use.script.hash }, amount: 0n }] : [],
-    validToMs: plan.validToSlot === undefined ? undefined : slotToMs(plan.validToSlot),
+    validToMs: plan.validToSlot === undefined ? undefined : slotToMs(network, plan.validToSlot),
     signatories: [],
     redeemers,
     txId,
@@ -211,7 +211,7 @@ function txFile(dir: string, cborHex: string): string {
 function checkStakeDeposit(plan: Plan, params: string): void {
   if ((plan.certs ?? []).length === 0) return;
   const deposit = JSON.parse(readFileSync(params, 'utf8')).stakeAddressDeposit;
-  if (BigInt(deposit) !== STAKE_DEPOSIT) throw new Error(`preview's stake deposit is ${deposit}, not ${STAKE_DEPOSIT}`);
+  if (BigInt(deposit) !== STAKE_DEPOSIT) throw new Error(`the network's stake deposit is ${deposit}, not ${STAKE_DEPOSIT}`);
 }
 
 /**
@@ -219,8 +219,8 @@ function checkStakeDeposit(plan: Plan, params: string): void {
  * size the ledger charges for: the CBOR without its one-byte validity flag.
  * Signing adds the operator's key witness to that.
  */
-export async function buildUnsigned(plan: Plan): Promise<{ cborHex: string; txId: Uint8Array; bytes: number }> {
-  const params = await paramsFile();
+export async function buildUnsigned(network: Network, plan: Plan): Promise<{ cborHex: string; txId: Uint8Array; bytes: number }> {
+  const params = await paramsFile(network);
   checkStakeDeposit(plan, params);
   return inTempDir((dir) => {
     const out = join(dir, 'tx.json');
@@ -231,12 +231,12 @@ export async function buildUnsigned(plan: Plan): Promise<{ cborHex: string; txId
   });
 }
 
-/** Adds the operator's key witness. cardano-cli reads the signing key; this code never does. */
-export function signWithOperator(cborHex: string): string {
+/** Adds the operator's key witness, for the network's magic. cardano-cli reads the signing key; this code never does. */
+export function signWithOperator(network: Network, cborHex: string): string {
   const { skeyFile } = operator();
   return inTempDir((dir) => {
     const out = join(dir, 'signed.json');
-    cli(['conway', 'transaction', 'sign', '--tx-file', txFile(dir, cborHex), '--signing-key-file', skeyFile, '--testnet-magic', String(PREVIEW_MAGIC), '--out-file', out]);
+    cli(['conway', 'transaction', 'sign', '--tx-file', txFile(dir, cborHex), '--signing-key-file', skeyFile, '--testnet-magic', String(network.magic), '--out-file', out]);
     return JSON.parse(readFileSync(out, 'utf8')).cborHex;
   });
 }
@@ -266,8 +266,8 @@ function referenceScriptBytes(plan: Plan): number {
  * with a 5-byte fee, the size of any fee from 65,536 lovelace up), the
  * declared units, and the reference scripts' bytes.
  */
-export async function minFee(plan: Plan): Promise<bigint> {
-  const params = await paramsFile();
+export async function minFee(network: Network, plan: Plan): Promise<bigint> {
+  const params = await paramsFile(network);
   checkStakeDeposit(plan, params);
   return inTempDir((dir) => {
     const body = join(dir, 'tx.json');
@@ -287,8 +287,8 @@ export async function minFee(plan: Plan): Promise<bigint> {
 }
 
 /** `calculate-min-required-utxo` for one output, with its inline datum and reference script. */
-export async function minLovelace(out: PlanOutput): Promise<bigint> {
-  const params = await paramsFile();
+export async function minLovelace(network: Network, out: PlanOutput): Promise<bigint> {
+  const params = await paramsFile(network);
   return inTempDir((dir) => {
     const args = ['conway', 'transaction', 'calculate-min-required-utxo', '--protocol-params-file', params];
     args.push('--tx-out', `${addressToBech32(out.address)}+${valueArg(out.value.lovelace, out.value.assets)}`);

@@ -2,8 +2,9 @@
 // (from outcomes/) rewrites the part of outcomes/README.md between the
 // compare markers; with --check it only says whether that part is current
 // and exits 1 if it is not. Every number comes from an entry's files: its
-// results/preview.json (the transaction, its size, units and fee, and the
-// key's public half), contracts/build/scripts.json (the vault's size),
+// results file, results/<its network>.json (the transaction, its size,
+// units and fee, and the key's public half),
+// contracts/build/scripts.json (the vault's size),
 // verifier/program.flat.hex and verifier/PROVENANCE.md (the record), and its
 // scheme module's PK_BYTES, SIG_BYTES and LEAVES.
 
@@ -18,9 +19,10 @@ import { ENTRY as SLH_DSA } from '../../plutus-slh-dsa/src/entry.ts';
 import * as slhdsa from '../../plutus-slh-dsa/src/slhdsa.ts';
 import { B, serialiseData } from './data.ts';
 import { LIB_ROOT } from './entry.ts';
+import type { Network } from './network.ts';
 import type { Units } from './judge.ts';
 import { int, pct, table, tada, txLink } from './report.ts';
-import { parseResults, type StepRecord } from './results.ts';
+import { committedResults, parseResults, type StepRecord } from './results.ts';
 import { MAX_TX_BYTES, TX_LIMITS } from './settle.ts';
 
 export const COMPARE_BEGIN = '<!-- compare:begin -->';
@@ -41,6 +43,8 @@ export type CompareRow = {
   slug: string;
   scheme: string;
   kind: string;
+  /** The network its transactions are on. */
+  network: Network;
   pkBytes: number;
   sigBytes: number;
   /** The scheme module's LEAVES, for a stateful scheme; null otherwise. */
@@ -56,8 +60,8 @@ export type CompareRow = {
 export function loadRow(c: (typeof COMPARED)[number]): CompareRow {
   const { entry, sizes } = c;
   const root = entry.root;
-  const file = join(root, 'results/preview.json');
-  const r = parseResults(readFileSync(file, 'utf8'), file, entry.keyField);
+  const file = committedResults(entry);
+  const r = parseResults(readFileSync(file, 'utf8'), file, entry);
   if (r.key === null) throw new Error(`${file} records no ${entry.keyField} key`);
   if (r.key.pk.length !== 2 * sizes.PK_BYTES) throw new Error(`${file}: the key is ${r.key.pk.length / 2} bytes, but its scheme module says PK_BYTES = ${sizes.PK_BYTES}`);
   const spend = r.steps.find((s) => s.step === c.spend);
@@ -74,6 +78,7 @@ export function loadRow(c: (typeof COMPARED)[number]): CompareRow {
     slug: c.slug,
     scheme: c.scheme,
     kind: c.kind,
+    network: entry.network,
     pkBytes: sizes.PK_BYTES,
     sigBytes: sizes.SIG_BYTES,
     leaves: c.leaves,
@@ -91,6 +96,7 @@ export const loadRows = (): CompareRow[] => COMPARED.map(loadRow);
 /** The bytes a signature of this size takes in a redeemer: a Plutus bytestring, in 64-byte chunks with their headers past 64 bytes. */
 export const sigDataBytes = (sigBytes: number): number => serialiseData(B(new Uint8Array(sigBytes))).length;
 
+const listed = (xs: string[]): string => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const share = (n: number, limit: number): string => `${int(n)} (${pct(n / limit)})`;
 const times = (a: bigint, b: bigint): string => (Number(a) / Number(b)).toFixed(2);
 
@@ -118,6 +124,7 @@ export function renderCompare(rows: CompareRow[]): string {
     `Memory (of ${int(TX_LIMITS.mem)})`,
     `Steps (of ${int(TX_LIMITS.cpu)})`,
     'Fee (tADA)',
+    'Network',
     'Transaction',
   ];
   const body = rows.map((r) => [
@@ -131,7 +138,8 @@ export function renderCompare(rows: CompareRow[]): string {
     share(r.units.mem, TX_LIMITS.mem),
     share(r.units.cpu, TX_LIMITS.cpu),
     tada(r.spend.fee),
-    txLink(r.spend.txHash),
+    r.network.name,
+    txLink(r.network, r.spend.txHash),
   ]);
 
   // Each sentence is checked against the numbers before it is written.
@@ -150,11 +158,16 @@ export function renderCompare(rows: CompareRow[]): string {
   // Grouped by step name: "`vault:spend-1` for ML-DSA-44 and SLH-DSA-SHA2-128s, `spend:1` for LMS".
   const bySpend = new Map<string, string[]>();
   for (const c of COMPARED) bySpend.set(c.spend, [...(bySpend.get(c.spend) ?? []), c.scheme]);
-  const which = [...bySpend].map(([spend, schemes]) => `\`${spend}\` for ${schemes.length === 1 ? schemes[0] : `${schemes.slice(0, -1).join(', ')} and ${schemes.at(-1)}`}`).join(', ');
+  const which = [...bySpend].map(([spend, schemes]) => `\`${spend}\` for ${listed(schemes)}`).join(', ');
+  // By network too: "preprod for ML-DSA-44, preview for SLH-DSA-SHA2-128s and LMS".
+  const byNetwork = new Map<string, string[]>();
+  for (const r of [ml, slh, lms]) byNetwork.set(r.network.name, [...(byNetwork.get(r.network.name) ?? []), r.scheme]);
+  const names = [...byNetwork.keys()];
+  const where = `on ${names.length === 1 ? names[0] : `its test network: ${[...byNetwork].map(([name, schemes]) => `${name} for ${listed(schemes)}`).join(', ')}`}`;
   const text = [
-    `Each row is the entry's first vault spend as it ran on preview (${which}). The key, signature and record sizes come from each entry's scheme module and \`verifier/\`, the vault's size from its \`contracts/build/scripts.json\`, the rest from its \`results/preview.json\`. Memory and steps are the units the transaction declared, with their share of preview's per-transaction limits; a transaction may also be at most ${int(MAX_TX_BYTES)} bytes.`,
+    `Each row is the entry's first vault spend as it ran ${where} (${which}). The key, signature and record sizes come from each entry's scheme module and \`verifier/\`, the vault's size from its \`contracts/build/scripts.json\`, the rest from its results file (${names.map((n) => `\`results/${n}.json\``).join(' or ')}). Memory and steps are the units the transaction declared, with their share of the per-transaction limits${names.length === 1 ? ` of ${names[0]}` : ', which are the same on both networks'}; a transaction may also be at most ${int(MAX_TX_BYTES)} bytes.`,
     '',
-    table(head, ['l', 'l', 'r', 'r', 'l', 'r', 'r', 'r', 'r', 'r', 'l'], body),
+    table(head, ['l', 'l', 'r', 'r', 'l', 'r', 'r', 'r', 'r', 'r', 'l', 'l'], body),
     '',
     `For ${ml.scheme} the execution budget is what binds: the spend uses ${pct(memShare(ml))} of the memory limit and ${pct(cpuShare(ml))} of the steps, leaving ${pct(1 - memShare(ml))} of the memory for anything else, while the transaction is only ${pct(sizeShare(ml))} of the size limit. ` +
       `${slh.scheme} and ${lms.scheme} are not close to any limit with one signature: at most ${pct(peak(slh))} and ${pct(peak(lms))} of either budget limit, and ${pct(sizeShare(slh))} and ${pct(sizeShare(lms))} of the size limit. ` +

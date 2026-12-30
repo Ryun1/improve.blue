@@ -8,6 +8,7 @@ import { I, dataEquals } from '../data.ts';
 import { toHex } from '../hex.ts';
 import type { Units } from '../judge.ts';
 import type { Utxo } from '../koios.ts';
+import type { Network } from '../network.ts';
 import type { Built } from '../script.ts';
 import { load } from '../results.ts';
 import { withUnits } from '../settle.ts';
@@ -19,9 +20,9 @@ import { Stop, ZERO_UNITS, begin, change, findRef, fundingInput, isConfirmed, pa
 export const ACCOUNT_LOVELACE = 5_000_000n;
 
 /** Signs the plan's account message with the key and puts [pk, sig] in its withdrawal's redeemer. */
-export function signAccount(plan: Plan, sign: Scheme['sign'], { pk, sk }: Pick<KeyPair, 'pk' | 'sk'>): Plan {
+export function signAccount(network: Network, plan: Plan, sign: Scheme['sign'], { pk, sk }: Pick<KeyPair, 'pk' | 'sk'>): Plan {
   if (plan.withdrawal === undefined) throw new Error('an account transaction needs its withdrawal from account-verify');
-  const sig = sign(sk, accountMessage(toModel(plan)));
+  const sig = sign(sk, accountMessage(toModel(network, plan)));
   return { ...plan, withdrawal: { ...plan.withdrawal, redeemer: accountRedeemer(pk, sig) } };
 }
 
@@ -86,20 +87,21 @@ export async function account(env: BoolEnv): Promise<void> {
 
   const setting: AccountSetting = { operator: env.operator, accountVerify, accountSpend, verifyRef, spendRef, collateral, validToSlot };
   const unsigned = (fee: bigint, units: Units[], opts: { outputs?: TxOut[]; withdraw?: boolean } = {}): Plan => accountSpendPlan(setting, funded, fee, units, opts);
+  const { network } = env.entry;
   const { sign, otherKey } = env.scheme;
   const FEE = 2_500_000n;
 
-  const flipped = signAccount(unsigned(FEE, []), sign, env.pq);
+  const flipped = signAccount(network, unsigned(FEE, []), sign, env.pq);
   const [, sig] = (flipped.withdrawal!.redeemer as { list: { bytes: Uint8Array }[] }).list;
   sig.bytes[100] ^= 1;
   await refuse(env, 'account-verify', 'flipped-bit', flipped);
   // A valid signature by another key: account-verify accepts it; account-spend refuses its key hash.
-  await refuse(env, 'account-spend', 'other-key', signAccount(unsigned(FEE, []), sign, otherKey));
+  await refuse(env, 'account-spend', 'other-key', signAccount(network, unsigned(FEE, []), sign, otherKey));
   // Signed with the change at its full amount; the transaction moves one lovelace of it to the fee.
-  const signed = signAccount(unsigned(FEE, []), sign, env.pq);
+  const signed = signAccount(network, unsigned(FEE, []), sign, env.pq);
   const changed = unsigned(FEE + 1n, [], { outputs: [payTo(env.operator, change(funded, [], FEE + 1n))] });
   await refuse(env, 'account-verify', 'output-changed', { ...changed, withdrawal: signed.withdrawal });
   await refuse(env, 'account-spend', 'no-withdrawal', unsigned(FEE, [], { withdraw: false }));
 
-  await runTx(env, 'account:spend', async () => async (fee, units) => signAccount(unsigned(fee, units), sign, env.pq), 'mint', validToSlot);
+  await runTx(env, 'account:spend', async () => async (fee, units) => signAccount(network, unsigned(fee, units), sign, env.pq), 'mint', validToSlot);
 }

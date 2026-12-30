@@ -30,6 +30,11 @@ report() {
 LIVE="test('live: the preview tip and protocol parameters', { skip: 'PQ_DEMO_OFFLINE=1' }, () => {});"
 report live "$LIVE test('a', () => {});"
 check 'the live test may be skipped, and is named' 0 'skipped, as it should be: live: the preview tip' "$work/live.tap"
+PREPROD=${LIVE/preview/preprod}
+report both "$LIVE $PREPROD"
+check 'so may the one of the other network' 0 'skipped, as it should be: live: the preprod tip' "$work/both.tap"
+report third "$LIVE ${LIVE/preview/mainnet}"
+check 'a live test of no known network may not' 1 'no test may be: live: the mainnet tip' "$work/third.tap"
 report tool "$LIVE test('builds a transaction', { skip: 'no cardano-cli' }, () => {});"
 check 'another skipped test fails, and is named' 1 'no test may be: builds a transaction' "$work/tool.tap"
 report nested "test('outer', async (t) => { await t.test('inner', { skip: true }, () => {}); });"
