@@ -363,6 +363,24 @@
     });
   }
 
+  // A record graph's line is drawn when the graph is first seen (style.css). It is hidden only
+  // once something watches for that.
+  function charts() {
+    if (typeof IntersectionObserver !== "function") return;
+    var io = new IntersectionObserver(function (entries) {
+      each(entries, function (en) {
+        var c = en.target;
+        if (!en.isIntersecting) return;
+        io.unobserve(c);
+        attr(c, "class", c.getAttribute("class").replace("chart-wait", "chart-play"));
+      });
+    }, { threshold: 0.35 });
+    each(document.querySelectorAll("svg.chart"), function (c) {
+      io.observe(c);
+      attr(c, "class", c.getAttribute("class") + " chart-wait");
+    });
+  }
+
   function guarded(f) {
     try { f(); } catch (e) { /* this feature stays as the server rendered it */ }
   }
@@ -376,5 +394,6 @@
     guarded(menus);
     guarded(joinPicker);
     guarded(windows);
+    guarded(charts);
   });
 })();

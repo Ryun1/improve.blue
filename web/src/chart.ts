@@ -469,6 +469,10 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   const t1 = s.now > t0 ? s.now : t0 + 86_400;
   const ts = new TimeScale(t0, t1, allT);
   const x = (t: number): number => l + ts.frac(t) * (w - l - r);
+  // When the line, drawn from its first point to the end of the axis, reaches `xx`: style.css shows
+  // a mark `pop dN` N twentieths of the way through.
+  const [lineX, lineEnd] = [x(s.records[0]!.t), x(t1)];
+  const pop = (xx: number): string => `pop d${lineEnd > lineX ? clamp(Math.round((20 * (xx - lineX)) / (lineEnd - lineX)), 0, 20) : 0}`;
   const cx = (v: number): string => coord(v, w);
   const cy = (v: number): string => coord(v, h);
   const line = (cls: string, x1: number, x2: number, y1: number, y2: number, body: Html): Html => {
@@ -525,10 +529,10 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
       const p = who[i]!;
       const { x: px, y: dot } = at[i]!;
       drawn.push([px - rr, py - rr, px + rr, py + rr]);
-      if (Math.abs(py - dot) > rr + 12) stems.push(line("stem", px, px, dot, py, EMPTY));
+      if (Math.abs(py - dot) > rr + 12) stems.push(line(`stem ${pop(px)}`, px, px, dot, py, EMPTY));
       return aAttrs(
         Href.user(p.by),
-        [["class", "face"]],
+        [["class", `face ${pop(px)}`]],
         concat([
           el("circle", [["class", ring], ["cx", cx(px)], ["cy", cy(py)], ["r", rustFixed(sz / 2 + 1.5, 1)]], EMPTY),
           svgAvatar(Href.avatar(p.by, 64)!, "av-img", px - sz / 2, py - sz / 2, sz),
@@ -616,8 +620,6 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
       [
         ["class", "rec-line"],
         ["d", d],
-        // The draw animation's dash is the whole line, however long it is.
-        ["pathLength", "1"],
       ],
       EMPTY,
     ),
@@ -632,7 +634,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   const firstPt = s.records[0]!;
   const lineLabels: Html[] = [];
   const endWord = onlyBase ? "Baseline" : closed ? "Final record" : "Record";
-  lineLabels.push(place("rec-label rec-now", "end", `${endWord} ${vt(c, last)}${s.chained ? " cumulative" : ""}`, heights(endX, endY - 18 >= top ? endY - 8 : endY + 16)));
+  lineLabels.push(place(`rec-label rec-now ${pop(endX)}`, "end", `${endWord} ${vt(c, last)}${s.chained ? " cumulative" : ""}`, heights(endX, endY - 18 >= top ? endY - 8 : endY + 16)));
   if (!onlyBase) {
     const [bx, by] = [x(firstPt.t), y(firstPt.v)];
     // Above (the line steps down from it), unless that would cut its text off at the picture's
@@ -674,7 +676,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   const dot = (cls: string, p: Pt, rr: string): Html =>
     el(
       "circle",
-      [["class", cls], ["cx", cx(x(p.t))], ["cy", cy(y(p.v))], ["r", rr]],
+      [["class", `${cls} ${pop(x(p.t))}`], ["cx", cx(x(p.t))], ["cy", cy(y(p.v))], ["r", rr]],
       el("title", [], untrustedPlain(p.title)),
     );
   for (const p of s.tries) pts.push(dot(p.claim ? "pt pt-try pt-claim" : "pt pt-try", p, "3.5"));

@@ -178,10 +178,9 @@ body.aero .footart { color: rgba(255, 255, 255, .75); }
   }
   body.aero:not(.aero-home) .pill.open { background: var(--pill-ok); color: var(--good); }
 
-  /* The chart: a green area under a green record line, the bar in gold; drawn at once */
+  /* The chart: a green area under a green record line, the bar in gold */
   body.aero:not(.aero-home) .chart .area { fill: color-mix(in srgb, var(--good) 22%, transparent); }
   body.aero:not(.aero-home) .chart .rec-line, body.aero:not(.aero-home) .chart .pts { stroke: var(--good); }
-  body.aero:not(.aero-home) .chart .rec-line { stroke-dasharray: none; animation: none; }
   body.aero:not(.aero-home) .chart .bar-line, body.aero:not(.aero-home) .chart .goal-line { stroke: var(--bar); }
   body.aero:not(.aero-home) .chart .bar-line { stroke-dasharray: 5 4; }
   body.aero:not(.aero-home) .chart .goal-line text { fill: var(--bar); }

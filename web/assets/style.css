@@ -451,13 +451,24 @@ div.dl { white-space: pre; min-width: max-content; padding: 0 var(--s2) 0 calc(v
   details.menu[open] .menupanel { position: static; width: auto; margin-top: 10px; max-height: calc(100vh - 8rem); overflow-y: auto; }
 }
 
-/* Motion: the record line draws once; nothing moves when motion is reduced */
+/* Motion: when a record graph is first seen (enhance.js), its line and area are uncovered from left
+   to right, and each dot and face pops in as the line reaches it (chart.ts gives it its twentieth,
+   d0 to d20). Nothing moves, or waits hidden, when motion is reduced */
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .chart .rec-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms ease-out forwards; }
-  @keyframes draw { to { stroke-dashoffset: 0; } }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .chart-wait .rec-line, .chart-wait .area { clip-path: inset(-9px 100% -9px -9px); }
+  .chart-wait .pop { opacity: 0; }
+  .chart-play .rec-line, .chart-play .area { animation: uncover 1.5s linear backwards; }
+  .chart-play .pop { transform-box: fill-box; transform-origin: center; animation: pop 350ms cubic-bezier(.34, 1.56, .64, 1) backwards; }
+  .chart-play .d1 { animation-delay: 75ms; } .chart-play .d2 { animation-delay: 150ms; } .chart-play .d3 { animation-delay: 225ms; } .chart-play .d4 { animation-delay: 300ms; }
+  .chart-play .d5 { animation-delay: 375ms; } .chart-play .d6 { animation-delay: 450ms; } .chart-play .d7 { animation-delay: 525ms; } .chart-play .d8 { animation-delay: 600ms; }
+  .chart-play .d9 { animation-delay: 675ms; } .chart-play .d10 { animation-delay: 750ms; } .chart-play .d11 { animation-delay: 825ms; } .chart-play .d12 { animation-delay: 900ms; }
+  .chart-play .d13 { animation-delay: 975ms; } .chart-play .d14 { animation-delay: 1050ms; } .chart-play .d15 { animation-delay: 1125ms; } .chart-play .d16 { animation-delay: 1200ms; }
+  .chart-play .d17 { animation-delay: 1275ms; } .chart-play .d18 { animation-delay: 1350ms; } .chart-play .d19 { animation-delay: 1425ms; } .chart-play .d20 { animation-delay: 1500ms; }
+  @keyframes uncover { from { clip-path: inset(-9px 100% -9px -9px); } to { clip-path: inset(-9px -9px -9px -9px); } }
+  @keyframes pop { from { opacity: 0; transform: scale(0); } }
 }
 
 @media print {

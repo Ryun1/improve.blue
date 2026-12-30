@@ -196,6 +196,7 @@ export const ENHANCE_JS: Expect = {
     ["setTimeout", [""]],
     ["clearTimeout", [""]],
     ["fetch", [""]],
+    ["IntersectionObserver", [""]],
   ],
   pins: [
     ["setAttribute", "e.setAttribute(key, value)", 1],

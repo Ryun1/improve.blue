@@ -108,7 +108,7 @@ test("chart has no style attribute and is a named group", () => {
     assert.ok(w.includes(' role="group" aria-label="Baseline 1.0000'), w);
     assert.equal(count(w, 'class="area"'), 1, w);
     assert.equal(count(w, 'class="rec-line"'), 1, w);
-    assert.equal(count(w, 'class="pt pt-rec"'), 2, w);
+    assert.equal(count(w, 'class="pt pt-rec pop '), 2, w);
     assert.equal(count(w, 'class="bar-line"'), 1, w);
     assert.ok(!w.includes("₳"), `no cost, no ada axis: ${w}`);
   }
@@ -151,7 +151,7 @@ test("comparable targets are drawn as lines", () => {
 test("only a baseline", () => {
   const c = ch("maximise", 1.0, 1.01, [baseEntry(1.0)]);
   const s = check(c);
-  assert.equal(count(s[0]!, 'class="pt pt-base"'), 1);
+  assert.equal(count(s[0]!, 'class="pt pt-base pop '), 1);
   assert.equal(count(s[0]!, "pt-rec"), 0);
   assert.ok(s[0]!.includes("Baseline 1"), s[0]);
   // no baseline entry and no times at all: still a flat line
@@ -181,7 +181,7 @@ test("records, steps, tries and failures", () => {
   assert.ok(!w.includes("Rejected on main: 1.3000,"), w);
   // Its own mark: only e's dot is dashed (b's valid_not_promoted was measured on main).
   assert.equal(count(w, "pt-claim"), 1, w);
-  assert.ok(w.includes('class="pt pt-try pt-claim"'), w);
+  assert.ok(w.includes('class="pt pt-try pt-claim pop '), w);
   assert.ok(w.includes(CLAIM_NOTE), w);
   assert.ok(sum(c).includes(CLAIM_NOTE));
   assert.ok(w.includes("Failed checks, bad, 2026-12-01 10:00 UTC"), w);
@@ -515,7 +515,7 @@ test("every face links to its GitHub profile", () => {
   const bad: O = { ...att("2026-12-02T09:00:00Z", "promotion", "valid_not_promoted", 9, "z"), by: "bad login!" };
   for (const w of check(ch("maximise", 1.0, 10, [baseEntry(1.0), ...rows, bad]))) {
     for (const l of logins) {
-      assert.equal(count(w, `<a href="https://github.com/${l}" class="face"`), 1, l);
+      assert.equal(count(w, `<a href="https://github.com/${l}" class="face pop `), 1, l);
       assert.ok(w.includes(` · ${l} on GitHub</`), w);
     }
     assert.equal(count(w, "<a "), 8);
@@ -544,5 +544,19 @@ test("the bar's label stays by its line among many faces", () => {
     const [line, label] = [Number(/ y1="([0-9.]+)"/.exec(g)![1]), Number(/<text[^>]* y="([0-9.]+)"/.exec(g)![1])];
     assert.ok(label - line > -8 && label - line < 45, `${size}: bar at ${line}, label at ${label}`);
     assert.deepEqual(overlaps(w), []);
+  }
+});
+
+test("each mark carries when the line reaches it", () => {
+  for (const w of check(ch("maximise", 1.0, 3.3, [baseEntry(1.0), ...[2, 2.5, 3].map((v, i) => att(`2026-12-0${2 + i}T00:00:00Z`, "promotion", "promoted", v, `s${i}`))]))) {
+    const ns = (cls: string): number[] => [...w.matchAll(new RegExp(` class="${cls} pop d([0-9]+)"`, "g"))].map((m) => Number(m[1]));
+    const dots = ns("pt pt-rec");
+    assert.equal(dots.length, 3, w);
+    assert.deepEqual(ns("face"), dots, "a face comes with its dot");
+    assert.deepEqual([...dots].sort((a, b) => a - b), dots);
+    assert.ok(dots[0]! > 0 && dots[2]! <= 20, `${dots}`);
+    assert.deepEqual(ns("pt pt-base"), [0]);
+    assert.deepEqual(ns("rec-label rec-now"), [20]);
+    assert.ok(!w.includes("pathLength"));
   }
 });
