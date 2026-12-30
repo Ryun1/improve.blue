@@ -222,7 +222,7 @@ function board(c: Json): Html {
   let who: Html;
   let since: Html;
   if (login !== null) {
-    who = person(login, true);
+    who = profile(login, true);
     since = concat([text("since "), timeHtml(strOf(get(c, "record", "at")))]);
   } else if (hasRecord(c)) {
     who = text("–");
@@ -365,7 +365,7 @@ const RECORD_COLS = ["Who", "What they changed", "Result", "When", "Links"];
 function recordRow(c: Json, r: Json, crowned: boolean, repo: Repo | null, patch?: Href | null): Html {
   const round = patch !== undefined;
   const by = round ? login(get(r, "by")) : set(get(r, "by"));
-  let who: Html = by === null ? text("–") : crowned ? el("span", [["class", "crown who"]], person(by, true)) : el("b", [["class", "who"]], person(by, false));
+  let who: Html = by === null ? text("–") : crowned ? el("span", [["class", "crown who"]], profile(by, true)) : el("b", [["class", "who"]], profile(by, false));
   const model = set(get(r, "model"));
   if (model !== null) who = concat([who, mini(concat([text("with "), untrusted(model)]))]);
   const sum = set(get(r, "summary"));
@@ -467,7 +467,7 @@ function recordsSection(c: Json, cfg: SiteConfig): Html {
 
 /** A person linked to their GitHub profile (`person`; unlinked when the login fails `Href.user`). */
 function profile(who: string, crowned: boolean): Html {
-  return a(Href.user(who), person(who, crowned));
+  return aAttrs(Href.user(who), [["class", "person"]], person(who, crowned));
 }
 
 /** One person's part in an earlier round. */

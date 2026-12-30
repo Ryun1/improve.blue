@@ -438,3 +438,16 @@ test("two rounds, newest first", () => {
   const [pg] = challengePages(data, cfg, B, [], new Map(), new Map([["lms", [v2]]]));
   assert.ok(pg!.body.includes('id="round-v2"'));
 });
+
+test("people in the board and the records link to their GitHub profiles", () => {
+  const at = "2026-11-30T00:00:00Z";
+  const rec = (by: string, id: string): object => ({ by, status: "promoted", submission: id, at, value: 2, pr: 6 });
+  const c = { ...(lms as object), attempts: [...arr(get(lms, "attempts")), rec("bob", "bob-1"), rec("bad login!", "bad-1")] } as Json;
+  const p = render(c);
+  const board = p.slice(p.indexOf('id="stands"'), p.indexOf('id="records"'));
+  assert.ok(/v-holder[^>]*><a href="https:\/\/github\.com\/heidi" class="person"/.test(board), board);
+  const rows = p.slice(p.indexOf("<tbody")).split("<tr ").slice(1);
+  assert.ok(rows[0]!.includes('<a href="https://github.com/heidi" class="person"') && rows[0]!.includes("♛"), rows[0]);
+  assert.ok(rows[1]!.includes('<a href="https://github.com/bob" class="person"') && !rows[1]!.includes("♛"), rows[1]);
+  assert.ok(rows[2]!.includes('<span class="person"><bdi>bad login!</bdi></span>'), rows[2]);
+});
