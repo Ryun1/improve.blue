@@ -1,5 +1,9 @@
 # mldsa44-verify: a faster ML-DSA-44 verify builtin, in C and assembly
 
+> **Closed.** This challenge stopped taking submissions on 30 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/mldsa44-verify/>.
+
 **Goal:** C, with optional assembly for x86_64 and aarch64, that verifies
 one ML-DSA-44 signature (FIPS 204) of a 32-byte message as fast as
 possible on one core, while accepting and rejecting exactly what FIPS 204

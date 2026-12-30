@@ -14,12 +14,12 @@ challenges are about other questions that Cardano has to settle.
 | Challenge | State | The task |
 |---|---|---|
 | [`plutus-falcon-512`](challenges/plutus-falcon-512/PROMPT.md) | **open** | **Plutus / UPLC, on-chain.** Verify an original Falcon-512 signature (round 3: 897-byte key, 666-byte signature) in Plutus V3 for less. Programs are raw UPLC, scored on fee; the starting program, written in Aiken, costs about 31 ₳ per check and needs about 23× one transaction's memory; the record is on the site. Proposed by Minhcardanian in [issue #106](https://github.com/Ryun1/improve.blue/issues/106). |
-| [`mldsa44-verify`](challenges/mldsa44-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** Make the C a Plutus ML-DSA-44 verify builtin (CIP-0206) would call faster in CPU time on one core, for 32-byte messages: portable C plus optional x86_64 (up to AVX2) and aarch64 backends in assembly, against mldsa-native with its native backends, under an instruction allowlist and constant-time rules, timed in sandboxed processes. The judge runs on Linux x86_64 with AVX2, BMI2 and ADX (seccomp, Valgrind, and qemu for the aarch64 code). Tracking issue [#73](https://github.com/Ryun1/improve.blue/issues/73). |
 | [`slhdsa128s-verify`](challenges/slhdsa128s-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** Make the C a Plutus SLH-DSA verify builtin (CIP-0206) would call faster in CPU time on one core: SLH-DSA-SHA2-128s, 32-byte messages, half of the scored signatures ground to cost more. The rules and the judge are `mldsa44-verify`'s, with the x86 SHA-256 instructions allowed besides. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
 | [`slhdsa-shake128s-verify`](challenges/slhdsa-shake128s-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** `slhdsa128s-verify` over the other hash family: SLH-DSA-SHAKE-128s, where the work is Keccak and the room is in running several permutations at once on AVX2. Same judge, same rules. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
 | [`aiken-lms`](challenges/aiken-lms/README.md) | closed 21 Dec 2026 | Verify an LMS signature (RFC 8554) in Plutus V3 for less. From 0.643 ₳ to 0.093 ₳ per check: [the results](https://improve.blue/aiken-lms/). |
 | [`plutus-slh-dsa`](challenges/plutus-slh-dsa/README.md) | closed 21 Dec 2026 | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. From 7.65 ₳ to 0.326 ₳ per check, and it now fits one transaction: [the results](https://improve.blue/plutus-slh-dsa/). |
 | [`plutus-ml-dsa-44`](challenges/plutus-ml-dsa-44/README.md) | closed 30 Dec 2026 | Verify an ML-DSA-44 signature (FIPS 204) in Plutus V3 for less. From about 114 ₳ to about 1.66 ₳ per check, and a check of a 32-byte message fits one transaction: [the results](https://improve.blue/plutus-ml-dsa-44/). |
+| [`mldsa44-verify`](challenges/mldsa44-verify/README.md) | closed 30 Dec 2026 | Make the C a Plutus ML-DSA-44 verify builtin (CIP-0206) would call faster. A little over twice as fast as mldsa-native with its own assembly, for 32-byte messages: [the results](https://improve.blue/mldsa44-verify/). |
 
 Two are not about signatures but about what protocol version 12 brings, the
 prices of new Plutus builtins and how wallets should pay:
@@ -32,7 +32,8 @@ prices of new Plutus builtins and how wallets should pay:
 A closed challenge takes no more submissions, but its work is there to pick
 up: its page shows the result and what is left to try, `cb work <slug> --from
 record` still copies out the final program, and [`outcomes/`](outcomes/) has
-the contracts that ran it on a Cardano testnet.
+what was built on it: contracts that ran on Cardano's testnets, and a C
+library.
 
 The record of each challenge, open or closed, can be downloaded from the site:
 `https://improve.blue/<slug>/record.tar.gz` (its source), `record.patch` (the
@@ -105,7 +106,7 @@ challenges work the same way, each with its own `SUBMITTING.md`.
    least 1.025. `cb submit` opens a pull request that adds one patch file.
    For the Plutus challenges nothing from it is executed: your patched
    files are data for `main`'s judge, and your source is only kept for
-   review. The C challenges (`mldsa44-verify`, `slhdsa128s-verify` and
+   review. The C challenges (`slhdsa128s-verify` and
    `slhdsa-shake128s-verify`) compile your C and assembly and run it, and
    `dijkstra-wallet` does so with your Rust, sandboxed
    ([SECURITY.md](SECURITY.md)).

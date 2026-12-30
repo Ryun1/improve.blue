@@ -1,0 +1,36 @@
+# Why this challenge closed, what its result is and where to take it next: shown on its page on
+# the public site (web/src/closing.ts; cb does not read this file). The table's numbers come from
+# outcomes/mldsa44-verify/results/bench.json. MAINTAINING.md, "Closing a challenge".
+
+closed = "2026-12-30"
+result = "The final C checks an ML-DSA-44 signature of a 32-byte message a little over twice as fast as mldsa-native with its own assembly, the library it started from, on GitHub's x86_64 runners."
+why = "Only one new entry had arrived since 16 December. Gains are now close to the 1% a new record had to beat, where noise on the runners has made two scoring runs disagree."
+
+[bench]
+ran = "lisicky-seamless"
+summary = "We had the same Cardano contracts check the same saved cases two ways: with the final Plutus verifier of the plutus-ml-dsa-44 challenge, as a script can today, and with a builtin that calls this challenge's final C, added to a patched copy of the Plutus evaluator. We patched the C to take messages of any length, which this challenge did not judge."
+note = "The builtin's price is a projection, worked out from CPU time measured on GitHub's runners with the slower, portable C, for a builtin no Cardano network has."
+
+# The table's rows go here: one [[row]] per measure, each `label` naming a row of bench.json.
+
+[[next]]
+title = "Take the C to cardano-base"
+text = "A builtin needs this C in cardano-crypto-class, with a Haskell wrapper. The outcomes directory has the record as a C library for messages of any length, and a Haskell package around it. Nothing there is audited."
+url = "https://github.com/Ryun1/improve.blue/tree/main/outcomes/mldsa44-verify"
+link = "The library and the Haskell package"
+
+[[next]]
+title = "Calibrate a real cost model"
+text = "The builtin's price here is a projection from timings, and no Cardano network has the builtin: a calibration would take Plutus's budgeting-bench on its benchmark machine, and a cost that grows with the message's length."
+url = "https://github.com/cardano-foundation/CIPs/tree/master/CIP-0206"
+link = "CIP-0206"
+
+[[next]]
+title = "Add ML-DSA-65 and ML-DSA-87"
+text = "The challenge covered the smallest parameter set only. CIP-0206 names the two larger ones too, and much of the structure of this code should carry over."
+
+[[next]]
+title = "Review the assembly"
+text = "It was written for a contest. The judge checked its answers and its rules, not its design, and we know of no review of it by a cryptographer."
+url = "https://github.com/Ryun1/improve.blue/blob/main/outcomes/mldsa44-verify/README.md"
+link = "What is tested, and what is not"

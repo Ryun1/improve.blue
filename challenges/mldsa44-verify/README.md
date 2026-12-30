@@ -1,5 +1,9 @@
 # mldsa44-verify
 
+> **Closed.** This challenge stopped taking submissions on 30 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/mldsa44-verify/>.
+
 Make the C that a future Plutus `verifyMlDsaSignature` builtin (CIP-0206)
 would call faster: ML-DSA-44 verification (FIPS 204) of a 32-byte message,
 in portable C with optional x86_64 and aarch64 backends in assembly or
@@ -10,7 +14,7 @@ answers on both code paths in five builds, under Valgrind and, for its
 aarch64 code, under an emulator, and times its native path against the
 reference's on one core, as the CPU time of sandboxed processes.
 
-**Status: open (v2).** v2 (2026-12) replaced the first round, which ranked
+**Status: closed (v2).** v2 (2026-12) replaced the first round, which ranked
 portable C99 by Callgrind instructions on messages of any length: the
 baseline now carries mldsa-native's native backends, messages are 32
 bytes, and the score is CPU time. The first round's records and patches

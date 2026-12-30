@@ -38,8 +38,8 @@ headline = "Make the C behind a post-quantum Plutus builtin faster."
 params = "FIPS 204 · ML-DSA-44 · 32-byte messages · CPU time"
 plain = [
   "Smart contracts on Cardano can check signatures with built-in functions written in C. All of today's can be forged by a large enough quantum computer.",
-  "ML-DSA is NIST's main standard for quantum-safe signatures. CIP-0206 proposes adding it to Plutus as a new built-in function. Before that can happen, someone has to write the C it would call, and the faster that C is, the cheaper every check on chain will be.",
-  "Your job: make the verification faster than the reference implementation on one processor core, without ever accepting a bad signature. Portable C is required as a fallback; on top of it you may write assembly or vector code for x86_64 and Arm, as the C behind today's builtins does.",
+  "ML-DSA is NIST's main standard for quantum-safe signatures. CIP-0206 proposes adding it to Plutus as a new built-in function, which no Cardano network has yet. Before that can happen, someone has to write the C it would call.",
+  "The challenge was to make that C faster than the reference implementation on one processor core, without ever accepting a bad signature. It's closed now, and the result is free to use and build on.",
 ]
 diagram = """
   public key = rho | t1   signature = c~ | z | h

@@ -3,7 +3,7 @@
 How to make a submission by hand: what is the same for every open challenge.
 Five challenges leave it to this file:
 [dijkstra-wallet](challenges/dijkstra-wallet/SUBMITTING.md) (a draft, not open yet),
-[mldsa44-verify](challenges/mldsa44-verify/SUBMITTING.md),
+[mldsa44-verify](challenges/mldsa44-verify/SUBMITTING.md) (closed now),
 [plutus-falcon-512](challenges/plutus-falcon-512/SUBMITTING.md),
 [plutus-ml-dsa-44](challenges/plutus-ml-dsa-44/SUBMITTING.md) (closed now) and
 [plutus-v4-cost-redteam](challenges/plutus-v4-cost-redteam/SUBMITTING.md).

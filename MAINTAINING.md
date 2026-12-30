@@ -482,10 +482,11 @@ against cb; nothing runs it. Every page of `web/` differs from cb's since it loa
 ## More than one challenge
 
 The repository has nine challenges: aiken-lms and plutus-slh-dsa, closed
-on 2026-12-21; plutus-ml-dsa-44, closed on 2026-12-30; dijkstra-wallet, a draft; and the open
-plutus-v4-cost-redteam, plutus-falcon-512, slhdsa128s-verify, slhdsa-shake128s-verify and mldsa44-verify (C with x86_64 and
+on 2026-12-21; plutus-ml-dsa-44 and mldsa44-verify, closed on 2026-12-30; dijkstra-wallet, a
+draft; and the open plutus-v4-cost-redteam, plutus-falcon-512, slhdsa128s-verify and
+slhdsa-shake128s-verify. mldsa44-verify is C with x86_64 and
 aarch64 backends, judged with the C verify kit in its `judge/ckit/`, not a
-cb kit; its judge
+cb kit. Its judge
 needs Linux x86_64 with seccomp, Valgrind and a CPU with AVX2, POPCNT,
 BMI1, BMI2 and ADX, which every GitHub x86_64 runner has, and fails as
 infrastructure without them; its build writes nine outputs, the four
@@ -497,7 +498,7 @@ x86_64, `gcc-13-aarch64-linux-gnu`, `libc6-dev-arm64-cross` and
 `qemu-user-static` (about 360 MB, 4 to 9 s), on aarch64
 `binutils-x86-64-linux-gnu`, with `sudo apt-get` on a runner; its bench
 ends `unstable`, an infrastructure failure, on some CPU models more than
-others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12).
+others: 11 benches in 12 on the Intel Xeon 6973P-C, 2026-12-12.
 plutus-falcon-512 is Falcon-512 in raw UPLC, with plutus-ml-dsa-44's kit.
 slhdsa128s-verify (SLH-DSA-SHA2-128s in C) and slhdsa-shake128s-verify
 (SLH-DSA-SHAKE-128s) have one judge between them: mldsa44-verify's kit at version 2, which adds the x86 SHA-256

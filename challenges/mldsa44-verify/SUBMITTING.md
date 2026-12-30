@@ -1,5 +1,9 @@
 # Submitting to mldsa44-verify, by hand
 
+> **Closed.** This challenge stopped taking submissions on 30 December 2026.
+> The result, and how to build on it, is at
+> <https://improve.blue/mldsa44-verify/>.
+
 The task, in short: C, with optional x86_64 and aarch64 assembly, that
 verifies one ML-DSA-44 signature of a 32-byte message (FIPS 204, pure
 mode, empty context) faster than the current record on one core, measured
