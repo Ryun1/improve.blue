@@ -68,13 +68,15 @@ The parts:
 | `price.json` | The builtin's price. `build.sh` writes it into Plutus's five cost models. The patch alone has the highest price there is |
 | `cabal.project.freeze` | The version of every Haskell package. `build.sh` stops if cabal picks another |
 | `build.sh`, `Dockerfile` | The build. The library comes from [`../haskell`](../haskell/) and [`../c`](../c/), and a change there makes a new copy of it |
-| `test.sh` | The tests |
+| `test.sh`, `long-messages.json` | The tests, and two genuine signatures over long messages for them |
 
 ## The price
 
-`price.json` has two numbers, in execution steps: one for the call, and one for
-each 8 bytes of the message. Memory is always 10 units, as for
-`verifyEd25519Signature`. To change the price, edit the file and run `build.sh`
+`price.json` has three numbers: the execution steps of a call, the steps for each
+8 bytes of the message, and the memory units of a call. CIP-0206 ("Cost scaling")
+describes memory as a constant plus a small part that grows with the message; here
+it is a constant, 10 units, as Plutus has it for its own signature builtins
+(Ed25519, and ECDSA and Schnorr over secp256k1). To change the price, edit the file and run `build.sh`
 again: the tool cannot read a price when it runs.
 
 The projection will be made like this: time the C library's portable path and
@@ -105,8 +107,11 @@ such as a crash.
   vectors of the CIP's other builtin, for SLH-DSA, are not run.
 - Flat: tag 106, there and back.
 - The price, in each cost model, and for messages of 0 to 65,536 bytes.
-- Messages of 65,536 and 65,537 bytes, at the limit and over it.
-- The unpatched tool gives the same answers and units for five scripts without
+- Genuine signatures over messages of 1,000 and 65,536 bytes, made with RustCrypto's
+  `ml-dsa` by the C library's [`test/gen`](../c/test/gen/), and the same with the
+  message's last bit flipped. `long-messages.json` says how to make them again.
+- A message of 65,537 bytes, one over Plutus's limit.
+- The unpatched tool has the same cost models without the new builtin. It gives the same answers and units for five scripts without
   the new builtin, the on-chain ML-DSA-44 verifier among them.
 
 ## What does not work

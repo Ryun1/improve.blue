@@ -8,9 +8,11 @@
 #    tool: four different answers here, and the last is always a failure.
 # 2. Flat: the builtin's tag is 106, and a script goes to flat and back unchanged.
 # 3. The price: price.json's, for each cost model of the tool, and charged for a refusal too.
-# 4. Messages of 65,536 and 65,537 bytes, at and over Plutus's limit.
-# 5. The unpatched tool gives the same answer and units for scripts without the new builtin, among
-#    them the on-chain ML-DSA-44 verifier of ../../plutus-ml-dsa-44, and does not know the new one.
+# 4. Long messages: genuine signatures over 1,000 and 65,536 bytes (long-messages.json), and Plutus's
+#    limit, which 65,537 bytes are over.
+# 5. The unpatched tool has the same cost models but for the new builtin's lines, which it does not
+#    have. It gives the same answer and units for scripts without the new builtin, among them the
+#    on-chain ML-DSA-44 verifier of ../../plutus-ml-dsa-44, and does not know the new one.
 #
 # Linux, or wherever the tools run. Needs python3.
 set -euo pipefail
@@ -20,7 +22,7 @@ set -euo pipefail
 }
 here=$(cd "$(dirname "$0")" && pwd)
 exec python3 -I - "$here" "$1" "$2" <<'PY'
-import collections, json, pathlib, re, signal, subprocess, sys, tempfile
+import collections, hashlib, json, pathlib, re, signal, subprocess, sys, tempfile
 
 here, patched, unpatched = pathlib.Path(sys.argv[1]), *(str(pathlib.Path(t).resolve()) for t in sys.argv[2:])
 work = tempfile.TemporaryDirectory(prefix="uplc-test.")
@@ -148,25 +150,37 @@ check("flat", "evaluated from flat", evaluate(patched, tmp / "call.flat"), evalu
 # 3. The price. The machine's own share: 100 to start and 16,000 for each of the script's seven steps
 # (three applications, three constants, one builtin); in memory 100 to start and 100 a step.
 VARIANTS = "ABCDEFG"
-want = {"cpu-arguments-intercept": price["cpu_constant"], "cpu-arguments-slope": price["cpu_per_word"], "memory-arguments": 10}
+want = {"cpu-arguments-intercept": price["cpu_constant"], "cpu-arguments-slope": price["cpu_per_word"],
+        "memory-arguments": price["memory"]}
+models = {}
 for variant in VARIANTS:
-    model = json.loads(run(patched, "dump-cost-model", "-S", variant)[1])
-    mine = {k.split("-", 1)[1]: v for k, v in model.items() if k.startswith("verifyMlDsaSignature-")}
-    check("price", f"cost model {variant}", mine, want)
+    models[variant] = json.loads(run(patched, "dump-cost-model", "-S", variant)[1])
+    mine = {k: models[variant].pop(k) for k in list(models[variant]) if k.startswith("verifyMlDsaSignature-")}
+    check("price", f"cost model {variant}", mine, {f"verifyMlDsaSignature-{k}": v for k, v in want.items()})
 for size, words in ((0, 1), (1, 1), (8, 1), (9, 2), (32, 4), (1024, 128), (16384, 2048), (65536, 8192)):
     got = evaluate(patched, call(key, "33" * size, signature))
     cpu = 100 + 7 * 16000 + price["cpu_constant"] + price["cpu_per_word"] * words
-    check("price", f"message of {size} bytes", got, Answer("false", None, cpu, 100 + 7 * 100 + 10))
+    check("price", f"message of {size} bytes", got, Answer("false", None, cpu, 100 + 7 * 100 + price["memory"]))
 true = evaluate(patched, call(key, message, signature))
 # A failed evaluation reports the builtin's price, and not the steps that the machine had yet to book.
 cpu = 100 + price["cpu_constant"] + price["cpu_per_word"] * ((len(message) // 2 + 7) // 8)
-check("price", "a refusal", evaluate(patched, call("02" + key[2:], message, signature))[2:], (cpu, 110))
+check("price", "a refusal", evaluate(patched, call("02" + key[2:], message, signature))[2:], (cpu, 100 + price["memory"]))
 
-# 4. Plutus's limit on a builtin's message.
-check("limit", "65,536 bytes", outcome(key, "33" * 65536, signature), ("false", None))
-check("limit", "65,537 bytes", outcome(key, "33" * 65537, signature), ("refused", "verifyMlDsaSignature: ByteString overflow"))
+# 4. Long messages. 65,536 bytes is Plutus's limit on a builtin's message.
+for case in json.loads((here / "long-messages.json").read_text(encoding="utf-8"))["cases"]:
+    size = case["bytes"]
+    long = hashlib.shake_256(b"outcomes/mldsa44-verify msg" + size.to_bytes(8, "little")).digest(size)
+    check("long messages", f"{size} bytes", outcome(case["key"], long.hex(), case["signature"]), ("true", None))
+    other = long[:-1] + bytes([long[-1] ^ 1])
+    check("long messages", f"{size} bytes, the last bit flipped", outcome(case["key"], other.hex(), case["signature"]), ("false", None))
+check("long messages", "65,537 bytes", outcome(key, "33" * 65537, signature), ("refused", "verifyMlDsaSignature: ByteString overflow"))
 
-# 5. The unpatched tool.
+# 5. The unpatched tool. What is left in models is without the new builtin's lines.
+for variant in VARIANTS:
+    before = json.loads(run(unpatched, "dump-cost-model", "-S", variant)[1])
+    differ = sorted(k for k in {*before, *models[variant]} if before.get(k) != models[variant].get(k))
+    check("both tools", f"cost model {variant}: its lines, more than 300", len(before) > 300, True)
+    check("both tools", f"cost model {variant}: the lines that differ", differ, [])
 (tmp / "verifier.flat").write_bytes(bytes.fromhex((here / "../../plutus-ml-dsa-44/verifier/program.flat.hex").read_text().strip()))
 for n, x in (("pk", key[8:]), ("msg", message), ("sig", signature[8:])):
     (tmp / f"{n}.uplc").write_text(f"(program 1.1.0 (con data (B #{x})))", encoding="utf-8")

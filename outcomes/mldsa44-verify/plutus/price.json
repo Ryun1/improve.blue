@@ -1,5 +1,6 @@
 {
   "status": "placeholder: these numbers are not measured",
   "cpu_constant": 79000000,
-  "cpu_per_word": 15000
+  "cpu_per_word": 15000,
+  "memory": 10
 }
