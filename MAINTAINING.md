@@ -332,8 +332,7 @@ downloads stay. In one pull request:
      (`step`, `label`). The evidence is `preview.json` or `preprod.json`,
      named for the testnet the demo ran on, and its `network` and `magic`
      must be that testnet's (preview 2, preprod 1). Keep exactly one of the
-     two: with both, neither or a mismatch in `results/`, the site build
-     fails. The page's
+     two: with both, neither or a mismatch, the site build fails. The page's
      links go to that network's explorer; name the network in `summary`.
      Each `[[tx]]` names a confirmed step of the file.
      `challenges/aiken-lms/closing.toml` is an example.

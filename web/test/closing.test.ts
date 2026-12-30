@@ -308,12 +308,24 @@ test("loadClosings fails on evidence that disagrees about its network", () => {
   }
 });
 
-// A fixture or a partial checkout copies challenges/ without outcomes/: nothing is in doubt there.
-test("loadClosings skips a closing with no results directory at all", () => {
+// web-fixture.sh copies challenges/ without outcomes/: nothing is in doubt there.
+test("loadClosings skips a closing when there is no outcomes/ at all", () => {
   const dir = mkdtempSync(join(tmpdir(), "web-closing-none-"));
   mkdirSync(join(dir, "challenges/x"), { recursive: true });
   writeFileSync(join(dir, "challenges/x/closing.toml"), TOML);
   assert.deepEqual([...loadClosings(join(dir, "challenges"), ["x"]).keys()], []);
+});
+
+// A checkout with outcomes/ has every closed challenge's evidence: a directory deleted or
+// renamed must not deploy the site without the results.
+test("loadClosings fails when a demo's directory is missing from outcomes/", () => {
+  for (const there of ["outcomes/other/results", "outcomes/x", "outcomes/x/result"]) {
+    const dir = mkdtempSync(join(tmpdir(), "web-closing-gone-"));
+    mkdirSync(join(dir, "challenges/x"), { recursive: true });
+    writeFileSync(join(dir, "challenges/x/closing.toml"), TOML);
+    mkdirSync(join(dir, there), { recursive: true });
+    assert.throws(() => loadClosings(join(dir, "challenges"), ["x"]), /^Error: x: \[demo\]: neither preview\.json nor preprod\.json is there$/, there);
+  }
 });
 
 // The site leaves out a closing.toml that does not check, with only a warning: this is what fails.
