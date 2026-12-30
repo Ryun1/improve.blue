@@ -340,7 +340,8 @@ downloads stay. In one pull request:
      (`label`). Each `label` names a row of `bench.json`, and `ran` must be
      the one in `bench.json`. The page itself adds "No Cardano network has
      this builtin." to the table. The `note` is always shown under the table:
-     say there what is a projection.
+     say there what is a projection. `run` and `commit` in `bench.json` are the
+     CI run whose timing set the builtin's price, and the page says so.
 
    `ran` is this challenge's own submission, the one compared with this
    challenge's final record, even when a comparison also uses another

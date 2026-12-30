@@ -56,7 +56,8 @@ export type Bench = {
   /** Saved cases that both versions accepted, and that both refused. */
   accept: number;
   refuse: number;
-  /** The CI run that measured, and the commit it ran at. */
+  /** The CI run whose timing set the builtin's price, and the commit it ran at. It need not be a run
+   * that made the comparison. */
   run: string;
   commit: string;
 };

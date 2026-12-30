@@ -181,6 +181,8 @@ test("a bench page takes its numbers from the evidence, in the order of closing.
   assert.deepEqual(at, [...at].sort((a, b) => a - b));
   assert.ok(!results.includes("Not shown") && !results.includes("777,777"));
   assert.ok(results.includes("Both versions accepted the same 400 saved cases and refused the same 34."));
+  // `run` and `commit` set the price; the run made no comparison.
+  assert.ok(results.includes(">The run whose timing set the builtin&#39;s price</a>, at commit <code>cdcdcdcd</code>."), results);
   assert.ok(!results.includes("testnet") && !results.includes("real network") && !results.includes("an earlier record"));
   assert.ok(!h.includes('id="enter"'));
 });

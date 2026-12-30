@@ -821,7 +821,7 @@ function benchResults(c: Json, b: Bench): Html[] {
   body.push(el("p", [["class", "note"]], untrustedPlain(b.note)));
   body.push(el("p", [], text(`Both versions accepted the same ${b.accept} saved cases and refused the same ${b.refuse}.`)));
   body.push(el("p", [], concat([
-    a(Href.external(b.run), text("The run that measured this")), text(", at commit "), el("code", [], text(b.commit.slice(0, 8))), text("."),
+    a(Href.external(b.run), text("The run whose timing set the builtin's price")), text(", at commit "), el("code", [], text(b.commit.slice(0, 8))), text("."),
   ])));
   return body;
 }
