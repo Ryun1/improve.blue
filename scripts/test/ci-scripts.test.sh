@@ -21,7 +21,7 @@ trap 'rm -rf "$BASE"' EXIT
 
 # Nothing from the caller's environment steers the scripts under test.
 unset GITHUB_ACTIONS GITHUB_OUTPUT GITHUB_STEP_SUMMARY RUNNER_TEMP CB_REHEARSAL CB_UPLC_CACHE CB_PQV_CACHE STUB_DIR FAKE \
-  JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO TOOLCHAINS_PIN TOOLCHAINS_URL_BASE \
+  NOISY_CPUINFO JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO TOOLCHAINS_PIN TOOLCHAINS_URL_BASE \
   TOOLCHAINS_PLATFORM TOOLCHAINS_CPUINFO TOOLCHAINS_HOME TOOLCHAINS_MAX_BYTES TOOLCHAINS_STALL_SECS \
   BASELINE PR HEAD_SHA AUTHOR LOGIN LOGIN_ID ARTIFACTS CONCLUSION SLUG ID STAGE LANDING BY \
   BY_ID RUNS DIFFERENTIAL SHA REPO HEAD_OWNER HEAD_BRANCH BASE_REF ACTOR CAP
@@ -4011,6 +4011,101 @@ test_check_arm_runs_the_challenge_commands_on_the_baseline() {
   expect "a challenge not in patch mode is refused" test "$?" = 1
   set -e
   expect "nothing ran for the refusals" hasnt calls '^setup.sh'
+}
+
+# cpu_model <model>: ./cpuinfo of a machine with two of that CPU.
+cpu_model() { printf 'processor\t: 0\nmodel name\t: %s\nflags\t\t: fpu\n\nmodel name\t: %s\n' "$1" "$1" >cpuinfo; }
+
+# noisy-cpu.sh moves a run only for a timed challenge ([perf]) on a CPU of the list.
+test_noisy_cpu_moves_timed_runs_only() {
+  mkdir -p challenges/timed challenges/counted
+  printf '[challenge]\nslug = "timed"\n[perf] # wall time\nblocks = 12\n' >challenges/timed/challenge.toml
+  printf '# [perf] is for others\n[challenge]\nslug = "counted"\n' >challenges/counted/challenge.toml
+  export NOISY_CPUINFO=$PWD/cpuinfo
+  local model want slug n moved
+  while IFS='|' read -r want model; do
+    cpu_model "$model"
+    for slug in timed counted; do
+      for n in 1 2; do
+        : >outputs.env
+        "$CI/noisy-cpu.sh" "$slug" "$n" >log 2>&1 || { cat log; return 1; }
+        moved=$want
+        [ "$slug" = timed ] || moved=false
+        expect "$model, $slug, run $n" test "$(cat outputs.env)" = "moved_$n=$moved"
+      done
+    done
+  done <<'EOF'
+true|AMD EPYC 9V45 96-Core Processor
+true|Intel(R) Xeon(R) 6973P-C
+false|Intel(R) Xeon(R) 6975P-C
+false|AMD EPYC 9V74 80-Core Processor
+false|AMD EPYC 7763 64-Core Processor
+false|INTEL(R) XEON(R) PLATINUM 8573C
+false|AMD EPYC 9V455 96-Core Processor
+EOF
+  : >outputs.env
+  NOISY_CPUINFO=$PWD/absent "$CI/noisy-cpu.sh" timed 1 >log 2>&1
+  expect "an unknown CPU is not noisy" test "$(cat outputs.env)" = moved_1=false
+  : >outputs.env
+  local args
+  for args in 'timed' 'timed 3' 'Timed 1' 'absent 1' 'timed 1 2'; do
+    # shellcheck disable=SC2086 # split on purpose
+    if "$CI/noisy-cpu.sh" $args >log 2>&1; then
+      echo "accepted: $args"
+      return 1
+    fi
+  done
+  expect "no output for the refusals" test ! -s outputs.env
+}
+
+# The challenges with a [perf] table are the timed ones, as is_timed reads them.
+test_the_timed_challenges() {
+  local toml got=''
+  for toml in "$ROOT"/challenges/*/challenge.toml; do
+    if (. "$CI/lib.sh" && is_timed "$toml"); then
+      toml=${toml%/challenge.toml}
+      got="$got ${toml##*/}"
+    fi
+  done
+  expect "the C challenges (got$got)" test "$got" = ' mldsa44-verify slhdsa-shake128s-verify slhdsa128s-verify'
+}
+
+# On a noisy CPU, a timed challenge's preflight may fail the A/A band, and nothing else.
+test_check_challenges_excuses_only_the_band_on_a_noisy_cpu() {
+  toy_repo
+  export NOISY_CPUINFO=$PWD/cpuinfo
+  local rc case want report
+  cat >bin/cb <<'EOF'
+#!/bin/sh
+[ -z "$REPORT" ] || { mkdir -p preflight-out; printf '%s\n' "$REPORT" >"preflight-out/$2.json"; }
+exit "$EXIT_CB"
+EOF
+  local band='{"checks":[{"name":"setup","status":"pass"},{"name":"A/A band","status":"fail"}]}'
+  local both='{"checks":[{"name":"setup","status":"fail"},{"name":"A/A band","status":"fail"}]}'
+  local other='{"checks":[{"name":"setup","status":"fail"},{"name":"A/A band","status":"pass"}]}'
+  local none='{"checks":[{"name":"setup","status":"pass"}]}'
+  # The last case writes no report: the one that the case before it left must not be read.
+  for case in band-quiet band-counted both other none band-noisy no-report; do
+    cpu_model 'AMD EPYC 9V45 96-Core Processor'
+    printf '[perf]\n' >repo/challenges/toy/challenge.toml
+    want=1
+    case $case in
+      band-noisy) report=$band want=0 ;;
+      band-quiet) report=$band && cpu_model 'AMD EPYC 7763 64-Core Processor' ;;
+      band-counted) report=$band && printf '[objective]\n' >repo/challenges/toy/challenge.toml ;;
+      both) report=$both ;;
+      other) report=$other ;;
+      none) report=$none ;;
+      no-report) report='' ;;
+    esac
+    EXIT_CB=1 REPORT=$report check_toy
+    expect "$case (got $rc)" test "$rc" = "$want"
+    if [ "$want" = 0 ]; then
+      expect "$case: a warning" has out '^::warning::.*toy: only the A/A band failed, on a noisy CPU (AMD EPYC 9V45'
+    else
+      expect "$case: says that it failed" has out 'toy: cb preflight failed'
+    fi
+  done
 }
 
 # Every test_ function, in the order of the file: none can be left out of a list.

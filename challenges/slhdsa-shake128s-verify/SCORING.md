@@ -201,6 +201,10 @@ runner's other tenants, but both sides share the same moments, and a run that
 sees disturbance within a phase is refused as `unstable` (below) and run
 again.
 
+The AMD EPYC 9V45 and the Intel Xeon 6973P-C are the noisiest. When one of
+Accept's two runs lands on either, it is not timed there but moved, once, to
+another machine.
+
 ## The guard
 
 The portable path is timed the same way on `gcc-portable`, in 8 blocks at

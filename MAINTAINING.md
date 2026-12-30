@@ -102,6 +102,33 @@ since the id has landed. The participant can also close and reopen the
 pull request, which starts a new Submission run and counts toward their
 daily limit.
 
+## Noisy CPUs
+
+A runner's CPU cannot be chosen, and on two models identical programs can
+differ by more than the 1% bar of the timed challenges (those with a
+`[perf]` table). The no-change speedups of 129 preflights in CI, up to
+30 December 2026:
+
+| CPU | Preflights | Bench `unstable` | A/A band failed | Largest offset |
+|---|---|---|---|---|
+| AMD EPYC 9V45 | 19 | 10 | 2 | 2.14% |
+| Intel Xeon 6973P-C | 4 | 4 | 1 | 1.47% |
+| The other five | 106 | 1 | 0 | 0.59% |
+
+The function `noisy_cpu`, in `lib.sh` under `scripts/ci/`, names the two. On
+them, for a timed challenge only:
+
+- Accept's `score` job times nothing. `score_again` does that run on a new
+  runner and takes whatever CPU it gets, so about 1 run in 30 is still timed
+  on a noisy one; the judge's `unstable` guard applies there as before.
+- CI reports a preflight that failed the A/A band, and nothing else, as a
+  warning. Any other failure still fails the job.
+
+The Preflight workflow and a pull request's own score are as they were: run
+them again. To add a model or take one off, measure it as above (the
+`A/A band` and `wall-time guard` lines of CI's `challenges` jobs) and edit
+`noisy_cpu` and its test.
+
 ## Changing a judge file after results exist
 
 Everything under `challenges/<slug>/judge/` (and the verifier, bench and

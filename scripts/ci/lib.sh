@@ -54,7 +54,7 @@ need() {
 # out <key> <regex> <value>: appends key=value to $GITHUB_OUTPUT (./outputs.env off a
 # runner), or dies without writing anything.
 out() {
-  valid "$1" '^[a-z][a-z_]{0,31}$' || die "out: bad output key"
+  valid "$1" '^[a-z][a-z0-9_]{0,31}$' || die "out: bad output key"
   valid "$3" "$2" || die "output $1: the value does not match $2"
   printf '%s=%s\n' "$1" "$3" >>"${GITHUB_OUTPUT:-./outputs.env}"
 }
@@ -119,6 +119,20 @@ cpu_has() {
   for f in "$@"; do
     case " ${flags#*:} " in *" $f "*) ;; *) return 1 ;; esac
   done
+}
+
+# is_timed <challenge.toml>: its score is a measured time (a [perf] table), not a count.
+is_timed() { grep -qE '^[[:space:]]*\[perf\][[:space:]]*(#.*)?$' "$1"; }
+
+# noisy_cpu <cpuinfo file>: prints the CPU's model and succeeds if timings on it are too noisy for
+# a bar of 1%. The list is measured: MAINTAINING.md, "Noisy CPUs".
+noisy_cpu() {
+  local model
+  model=$(sed -nE '/^model name[[:space:]]*:/{s/^[^:]*:[[:space:]]*//p;q;}' "$1" 2>/dev/null) || return 1
+  case " $model " in
+    *' EPYC 9V45 '* | *' 6973P-C '*) printf '%s\n' "$model" ;;
+    *) return 1 ;;
+  esac
 }
 
 # has_toolchain <challenge dir>: its entries are Haskell, compiled with a toolchain that its

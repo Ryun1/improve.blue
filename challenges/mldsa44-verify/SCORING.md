@@ -217,6 +217,10 @@ error (`overhead_se_us`) was about 3 ns on Intel Xeon models and 21 to 27
 ns on AMD EPYC and Neoverse-N2, which at a speedup of 3 is about 3 bips on
 Intel and 13 to 25 bips on AMD and arm, per bench.
 
+The AMD EPYC 9V45 and the Intel Xeon 6973P-C are the noisiest. When one of
+Accept's two runs lands on either, it is not timed there but moved, once, to
+another machine.
+
 ## The guard
 
 The portable path is timed the same way on `gcc-portable`, in 8 blocks at

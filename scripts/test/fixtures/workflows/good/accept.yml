@@ -63,19 +63,61 @@ jobs:
         n: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    outputs:
+      moved_1: ${{ steps.cpu.outputs.moved_1 }}
+      moved_2: ${{ steps.cpu.outputs.moved_2 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - run: scripts/get-cb.sh --github-path
-      - run: scripts/ci/score.sh "$STAGE" "$SLUG" "$ID"
+      # A timed challenge is not timed on a noisy CPU: score_again does this run on another machine.
+      - id: cpu
+        run: scripts/ci/noisy-cpu.sh "$SLUG" "$N"
+        env:
+          SLUG: ${{ needs.plan.outputs.slug }}
+          N: ${{ matrix.n }}
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        run: scripts/ci/score.sh "$STAGE" "$SLUG" "$ID"
         env:
           STAGE: ${{ needs.plan.outputs.stage }}
           SLUG: ${{ needs.plan.outputs.slug }}
           ID: ${{ needs.plan.outputs.id }}
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: score-${{ matrix.n }}
+          path: score.json
+  # The runs that score left to another machine, on whatever machine this gets.
+  score_again:
+    needs: [plan, score]
+    if: ${{ !cancelled() && (needs.score.outputs.moved_1 == 'true' || needs.score.outputs.moved_2 == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
+        run: scripts/ci/score.sh "$STAGE" "$SLUG" "$ID"
+        env:
+          STAGE: ${{ needs.plan.outputs.stage }}
+          SLUG: ${{ needs.plan.outputs.slug }}
+          ID: ${{ needs.plan.outputs.id }}
+      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: score-${{ matrix.n }}
           path: score.json
@@ -102,7 +144,7 @@ jobs:
           path: differential.json
           if-no-files-found: ignore
   record:
-    needs: [plan, score, differential]
+    needs: [plan, score, score_again, differential]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.slug != '' }}
     runs-on: ubuntu-24.04
     environment: results

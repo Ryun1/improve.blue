@@ -16,7 +16,8 @@
 # harness tests run the workspace's own release uplc-judge, which only a workspace-wide build
 # makes; the explicit build makes sure it exists before any test runs). Then, for either kind,
 # from the repository root, `cb preflight <slug> --out preflight-out`, unless the challenge's
-# ci.toml says that it runs elsewhere.
+# ci.toml says that it runs elsewhere. A failure of the A/A band alone, for a timed challenge on a
+# CPU that lib.sh's noisy_cpu names, is a warning.
 #
 # challenges/<slug>/ci.toml is for this script alone (cb's challenge.toml refuses keys it does not
 # know). It holds comments, which say why, and one line, `preflight = "<mode>"`:
@@ -141,9 +142,20 @@ for dir in challenges/*/; do
     continue
   fi
   echo "=== $slug: cb preflight"
+  # An old report is emptied, so that the one read below can only be this run's.
+  if [ -f "preflight-out/$slug.json" ]; then : >"preflight-out/$slug.json"; fi
   # Not lib.sh's cb(): with CB_BIN unset (cb on PATH from get-cb.sh), "${CB_BIN:-cb}" inside a
   # function named cb calls the function again. `command` skips functions.
-  command "${CB_BIN:-cb}" preflight "$slug" --out preflight-out || die "$slug: cb preflight failed"
+  if ! command "${CB_BIN:-cb}" preflight "$slug" --out preflight-out; then
+    # On a CPU known to be noisy, identical programs can differ by more than the bar. If that is
+    # all that failed, it says something of the machine and nothing of the change.
+    if is_timed "challenges/$slug/challenge.toml" && model=$(noisy_cpu "${NOISY_CPUINFO:-/proc/cpuinfo}") &&
+      jq -e '[.checks[] | select(.status == "fail") | .name] == ["A/A band"]' "preflight-out/$slug.json" >/dev/null 2>&1; then
+      warn "$slug: only the A/A band failed, on a noisy CPU ($model): not counted"
+    else
+      die "$slug: cb preflight failed"
+    fi
+  fi
   n=$((n + 1))
 done
 [ "$pos" -ge 0 ] || die "no challenges/*/ found"
