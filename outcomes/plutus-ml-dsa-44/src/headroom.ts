@@ -104,29 +104,28 @@ function accountTx(pk: Uint8Array, sk: Uint8Array, rnd: Uint8Array): TxModel {
 
 type Measured = { vault: [number, number][]; account: [number, number][] };
 
-/** Evaluates samples [start, start + count): one judge call per script. */
+const pair = (u: Units): [number, number] => [u.mem, u.cpu];
+const evalUnits = (name: string, cases: { id: string; args: ReturnType<typeof scriptContext>[] }[]): Units[] => unitsOf(evalCases(ENTRY, fileOf(name), cases));
+
+/**
+ * Evaluates samples [start, start + count). One judge call per script and
+ * sample: the judge stops a call after 60 seconds plus 0.8 for each case,
+ * less than a long list of these verifications takes.
+ */
 export function measure(start: number, count: number): Measured {
-  const vault: { id: string; args: ReturnType<typeof scriptContext>[] }[] = [];
-  const verify: typeof vault = [];
-  const spend: typeof vault = [];
+  const out: Measured = { vault: [], account: [] };
   for (let i = start; i < start + count; i++) {
     const { pk, sk } = keygen(seedOf('headroom-key', i));
     const rnd = seedOf('headroom-rnd', i);
     const v = vaultTx(pk, sk, rnd);
-    vault.push({ id: `vault-${i}`, args: [scriptContext(v, { kind: 'spend', ref: v.inputs[0].ref })] });
+    const [vault] = evalUnits('vault', [{ id: `vault-${i}`, args: [scriptContext(v, { kind: 'spend', ref: v.inputs[0].ref })] }]);
+    out.vault.push(pair(vault));
     const a = accountTx(pk, sk, rnd);
-    verify.push({ id: `verify-${i}`, args: [scriptContext(a, { kind: 'reward', cred: { kind: 'script', hash: scripts.accountVerify.hash } })] });
-    for (let k = 0; k < 3; k++) spend.push({ id: `spend-${i}-${k}`, args: [scriptContext(a, { kind: 'spend', ref: a.inputs[k].ref })] });
+    const [verify] = evalUnits('account-verify', [{ id: `verify-${i}`, args: [scriptContext(a, { kind: 'reward', cred: { kind: 'script', hash: scripts.accountVerify.hash } })] }]);
+    const spends = evalUnits('account-spend', [0, 1, 2].map((k) => ({ id: `spend-${i}-${k}`, args: [scriptContext(a, { kind: 'spend', ref: a.inputs[k].ref })] })));
+    out.account.push(pair(spends.reduce((t, x) => ({ mem: t.mem + x.mem, cpu: t.cpu + x.cpu }), verify)));
   }
-  const pair = (u: Units): [number, number] => [u.mem, u.cpu];
-  const vaultUnits = unitsOf(evalCases(ENTRY, fileOf('vault'), vault));
-  const verifyUnits = unitsOf(evalCases(ENTRY, fileOf('account-verify'), verify));
-  const spendUnits = unitsOf(evalCases(ENTRY, fileOf('account-spend'), spend));
-  const account = verifyUnits.map((u, j) => {
-    const s = spendUnits.slice(3 * j, 3 * j + 3);
-    return pair(s.reduce((t, x) => ({ mem: t.mem + x.mem, cpu: t.cpu + x.cpu }), u));
-  });
-  return { vault: vaultUnits.map(pair), account };
+  return out;
 }
 
 function shape(samples: [number, number][]): Shape {

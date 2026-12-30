@@ -13,10 +13,12 @@ import { explorerLink, load, recordPending, confirm, setHeader, type StepRecord 
 import { built } from '../../lib/src/script.ts';
 import { localUnits, settle, type Draft, type LocalRun, type Settled } from '../../lib/src/settle.ts';
 import { buildUnsigned, minFee, minLovelace, type Plan } from '../../lib/src/tx.ts';
+import { contextsFile } from '../../lib/src/contexts.ts';
 import { Stop } from '../../lib/src/steps/common.ts';
-import { SCHEME, entryScripts, type Env } from '../src/steps/common.ts';
+import { SCHEME, demoEnv, entryScripts, type Env } from '../src/steps/common.ts';
 import { account } from '../../lib/src/steps/account.ts';
 import { mint } from '../../lib/src/steps/mint.ts';
+import { publish } from '../../lib/src/steps/publish.ts';
 import { setup } from '../../lib/src/steps/setup.ts';
 import { smoke } from '../src/steps/smoke.ts';
 import { vault } from '../../lib/src/steps/vault.ts';
@@ -188,6 +190,41 @@ test('a results file recording another operator or another ML-DSA key stops the 
     }
     assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8'), before);
   }
+});
+
+/** The header of a run with this demo's operator and key and its built scripts, one of them with another hash if named. */
+function header(other?: string): Parameters<typeof setHeader>[1] {
+  const built = [SCRIPTS.vault, SCRIPTS.accountVerify, SCRIPTS.accountSpend, SCRIPTS.alwaysTrue, buildMint(KEY.keyHash, ENTRY)];
+  const scripts = built.map((b) => ({ name: b.name, hash: b.name === other ? 'e0d4fe2f'.repeat(7) : toHex(b.hash), bytes: b.bytes, refUtxo: null }));
+  return { operator: OPERATOR, key: { pk: toHex(KEY.pk), keyHash: toHex(KEY.keyHash) }, scripts };
+}
+
+test("a results file of a run with other scripts, the same operator and key, stops the demo's steps before anything is built or signed, and is left unchanged", async () => {
+  for (const name of ['vault', 'account-verify', 'account-spend', 'pq-mint', 'a-script-of-before']) {
+    process.env.PQ_DEMO_RESULTS = join(scratch, `scripts-${name}`, 'preview.json');
+    const h = header(name);
+    if (name === 'a-script-of-before') h.scripts.push({ name, hash: 'ab'.repeat(28), bytes: 1, refUtxo: null });
+    setHeader(ENTRY, h);
+    // A pending record too: it is another run's, and is neither confirmed nor cleared.
+    recordPending(ENTRY, record('publish:vault-ref', TX(0x16)));
+    const before = readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8');
+    for (const submit of [true, false]) {
+      const { env, spies } = fakeEnv({ submit, utxos: operatorUtxos, registered: false, onChain: { [TX(0x16)]: ON_CHAIN } });
+      const said = new RegExp(`record of another run \\(${name} [0-9a-f]{56}, .*set PQ_DEMO_RESULTS to a new path`);
+      for (const step of [(e: Env) => setup(e, 'smoke'), smoke, publish, vault, account, mint])
+        await assert.rejects(step(demoEnv(env, KEY)), (e: Error) => e instanceof Stop && e.exitCode === 1 && said.test(e.message), `${name}, submit ${submit}`);
+      assert.deepEqual([spies.settle, spies.sign, spies.submit.length, spies.evaluate], [0, 0, 0, 0]);
+    }
+    assert.equal(readFileSync(process.env.PQ_DEMO_RESULTS, 'utf8'), before);
+    assert.equal(existsSync(contextsFile(ENTRY)), false);
+  }
+});
+
+test("a results file of a run with the built scripts is taken up by the demo's steps", async () => {
+  setHeader(ENTRY, header());
+  const { env, spies } = fakeEnv({ submit: false, utxos: operatorUtxos, registered: true });
+  await assert.rejects(smoke(demoEnv(env, KEY)), (e: Error) => e instanceof Stop && e.exitCode === 0 && /dry run: smoke:withdraw/.test(e.message));
+  assert.equal(spies.settle, 1);
 });
 
 test('a results file recording the same operator and key is used as before', async () => {

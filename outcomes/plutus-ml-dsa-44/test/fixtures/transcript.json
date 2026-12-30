@@ -10,7 +10,7 @@
     "  account-verify: reference script not on chain",
     "  account-spend: reference script not on chain",
     "  always-true: stake credential not registered (stake_test17qvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqxv5r99)",
-    "  account-verify: stake credential not registered (stake_test17rrkzu5t008yusn8vhx8j6fml6kzsrjwuyx8mts30y6rxuc6ewsxf)",
+    "  account-verify: stake credential not registered (stake_test17zwgdav6eup6m9u3pc9ys9kdnqff9j2zc9da9t0rqfn5uggqh6ny0)",
     "no transactions recorded"
    ],
    "evaluated": [],
@@ -62,7 +62,7 @@
     "  account-verify: reference script not on chain",
     "  account-spend: reference script not on chain",
     "  always-true: stake credential not registered (stake_test17qvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqxv5r99)",
-    "  account-verify: stake credential not registered (stake_test17rrkzu5t008yusn8vhx8j6fml6kzsrjwuyx8mts30y6rxuc6ewsxf)",
+    "  account-verify: stake credential not registered (stake_test17zwgdav6eup6m9u3pc9ys9kdnqff9j2zc9da9t0rqfn5uggqh6ny0)",
     "setup: pending, on chain at slot 999999 (the next step records it); fee 166073; 137 bytes; https://preview.cardanoscan.io/transaction/ede5b9208962d4972130cc106e1706d52eeb30beafc8f43ba32d6c32ed4a9019"
    ],
    "evaluated": [],
@@ -134,12 +134,12 @@
    "run": "publish",
    "log": [
     "publish: tip slot 1000000 (dry run: nothing is signed with the operator key, submitted or recorded)",
-    "publish:register: tx f15face1d1dfffd6a4b19dca57325c048eabda15841ceca39904ddda72a172a8, fee 608483 lovelace (0.608483 tADA), 9328 bytes before the key witness, 0 re-signs",
-    "  account-verify publish#0: declared mem 437,274 cpu 177,183,652; local mem 435,098 cpu 176,302,141; Ogmios mem 435,098 cpu 176,302,141"
+    "publish:register: tx ea2b6874b768ef945e815cfd17f59427ac350a71640546421296828ac37dc79f, fee 717842 lovelace (0.717842 tADA), 11413 bytes before the key witness, 0 re-signs",
+    "  account-verify publish#0: declared mem 707,735 cpu 205,100,752; local mem 704,213 cpu 204,080,350; Ogmios mem 704,213 cpu 204,080,350"
    ],
    "end": "stop 0: dry run: publish:register settled and evaluated, not submitted. Next: publish:vault-ref, the vault as a reference script",
    "evaluated": [
-    "6fe852efaeabdd457abc451e8b9efeb157fb5c0ff002c5fabe60f06a3e57a550 accepted"
+    "83550826a173758a1c2297f5096d5f27146444dd2c359217d12c76bc3f2b9e83 accepted"
    ],
    "submitted": [],
    "awaited": []
@@ -148,24 +148,24 @@
    "run": "publish --submit",
    "log": [
     "publish: tip slot 1000000",
-    "publish:register: tx f15face1d1dfffd6a4b19dca57325c048eabda15841ceca39904ddda72a172a8, fee 608483 lovelace (0.608483 tADA), 9328 bytes before the key witness, 0 re-signs",
-    "  account-verify publish#0: declared mem 437,274 cpu 177,183,652; local mem 435,098 cpu 176,302,141; Ogmios mem 435,098 cpu 176,302,141",
-    "publish:register: submitted f15face1d1dfffd6a4b19dca57325c048eabda15841ceca39904ddda72a172a8; waiting for it on chain",
-    "publish:register: confirmed at slot 999999, 9328 bytes: https://preview.cardanoscan.io/transaction/f15face1d1dfffd6a4b19dca57325c048eabda15841ceca39904ddda72a172a8",
-    "publish:vault-ref: tx 49b54f604ae30817a2228dfdd34180239a20b911719b23fec491548760e97cde, fee 565285 lovelace (0.565285 tADA), 9210 bytes before the key witness, 0 re-signs",
-    "publish:vault-ref: submitted 49b54f604ae30817a2228dfdd34180239a20b911719b23fec491548760e97cde; waiting for it on chain",
-    "publish:vault-ref: confirmed at slot 999999, 9210 bytes: https://preview.cardanoscan.io/transaction/49b54f604ae30817a2228dfdd34180239a20b911719b23fec491548760e97cde",
-    "publish:account-refs: tx 986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76, fee 575009 lovelace (0.575009 tADA), 9431 bytes before the key witness, 0 re-signs",
-    "publish:account-refs: submitted 986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76; waiting for it on chain",
-    "publish:account-refs: confirmed at slot 999999, 9431 bytes: https://preview.cardanoscan.io/transaction/986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76"
+    "publish:register: tx ea2b6874b768ef945e815cfd17f59427ac350a71640546421296828ac37dc79f, fee 717842 lovelace (0.717842 tADA), 11413 bytes before the key witness, 0 re-signs",
+    "  account-verify publish#0: declared mem 707,735 cpu 205,100,752; local mem 704,213 cpu 204,080,350; Ogmios mem 704,213 cpu 204,080,350",
+    "publish:register: submitted ea2b6874b768ef945e815cfd17f59427ac350a71640546421296828ac37dc79f; waiting for it on chain",
+    "publish:register: confirmed at slot 999999, 11413 bytes: https://preview.cardanoscan.io/transaction/ea2b6874b768ef945e815cfd17f59427ac350a71640546421296828ac37dc79f",
+    "publish:vault-ref: tx 6e6a61334b014bc603c5025bd0ccc85e586de5156a0a3d930581f890815c1376, fee 657025 lovelace (0.657025 tADA), 11295 bytes before the key witness, 0 re-signs",
+    "publish:vault-ref: submitted 6e6a61334b014bc603c5025bd0ccc85e586de5156a0a3d930581f890815c1376; waiting for it on chain",
+    "publish:vault-ref: confirmed at slot 999999, 11295 bytes: https://preview.cardanoscan.io/transaction/6e6a61334b014bc603c5025bd0ccc85e586de5156a0a3d930581f890815c1376",
+    "publish:account-refs: tx 61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3, fee 666749 lovelace (0.666749 tADA), 11516 bytes before the key witness, 0 re-signs",
+    "publish:account-refs: submitted 61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3; waiting for it on chain",
+    "publish:account-refs: confirmed at slot 999999, 11516 bytes: https://preview.cardanoscan.io/transaction/61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3"
    ],
    "evaluated": [
-    "6fe852efaeabdd457abc451e8b9efeb157fb5c0ff002c5fabe60f06a3e57a550 accepted"
+    "83550826a173758a1c2297f5096d5f27146444dd2c359217d12c76bc3f2b9e83 accepted"
    ],
    "submitted": [
-    "f15face1d1dfffd6a4b19dca57325c048eabda15841ceca39904ddda72a172a8 6fe852efaeabdd457abc451e8b9efeb157fb5c0ff002c5fabe60f06a3e57a550",
-    "49b54f604ae30817a2228dfdd34180239a20b911719b23fec491548760e97cde 253d9b277f1ee8032b9cb78dc0db537f70dbc1e6a3db20a76f501bddc0fdc74e",
-    "986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76 ab37aa8e9a2bc7c3ef715af24044e00c7ffdf7fcd5ffba0c63c09fa13f984d92"
+    "ea2b6874b768ef945e815cfd17f59427ac350a71640546421296828ac37dc79f 83550826a173758a1c2297f5096d5f27146444dd2c359217d12c76bc3f2b9e83",
+    "6e6a61334b014bc603c5025bd0ccc85e586de5156a0a3d930581f890815c1376 33d8f6c00d61a15fe233848a536a8da134f4806efb6d256f38c6adf27c3f2a4d",
+    "61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3 f797811a78805fa65cc3caefd03df4e7fa6c1f183ed865ff9927c91dc54aef09"
    ],
    "awaited": [
     {
@@ -177,13 +177,13 @@
     {
      "address": "addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6",
      "refs": [
-      "f15face1d1dfffd6a4b19dca57325c048eabda15841ceca39904ddda72a172a8#0"
+      "ea2b6874b768ef945e815cfd17f59427ac350a71640546421296828ac37dc79f#0"
      ]
     },
     {
      "address": "addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6",
      "refs": [
-      "49b54f604ae30817a2228dfdd34180239a20b911719b23fec491548760e97cde#1"
+      "6e6a61334b014bc603c5025bd0ccc85e586de5156a0a3d930581f890815c1376#1"
      ]
     }
    ]
@@ -192,7 +192,7 @@
    "run": "vault",
    "log": [
     "vault: tip slot 1000000 (dry run: nothing is signed with the operator key, submitted or recorded)",
-    "vault:lock: tx 8b407d5ec5403153c128970f175bf097596350fc227a8c4717918cf076348748, fee 287909 lovelace (0.287909 tADA), 2906 bytes before the key witness, 0 re-signs"
+    "vault:lock: tx 24b48d08ad5ccb8871214ddb179264b322b6e005e8897573c486258186498c9e, fee 287909 lovelace (0.287909 tADA), 2906 bytes before the key witness, 0 re-signs"
    ],
    "end": "stop 0: dry run: vault:lock settled and evaluated, not submitted. Next: the vault refusals and vault:spend-1, which need the locked outputs on chain",
    "evaluated": [],
@@ -203,40 +203,40 @@
    "run": "vault --submit",
    "log": [
     "vault: tip slot 1000000",
-    "vault:lock: tx 8b407d5ec5403153c128970f175bf097596350fc227a8c4717918cf076348748, fee 287909 lovelace (0.287909 tADA), 2906 bytes before the key witness, 0 re-signs",
-    "vault:lock: submitted 8b407d5ec5403153c128970f175bf097596350fc227a8c4717918cf076348748; waiting for it on chain",
-    "vault:lock: confirmed at slot 999999, 2906 bytes: https://preview.cardanoscan.io/transaction/8b407d5ec5403153c128970f175bf097596350fc227a8c4717918cf076348748",
+    "vault:lock: tx 24b48d08ad5ccb8871214ddb179264b322b6e005e8897573c486258186498c9e, fee 287909 lovelace (0.287909 tADA), 2906 bytes before the key witness, 0 re-signs",
+    "vault:lock: submitted 24b48d08ad5ccb8871214ddb179264b322b6e005e8897573c486258186498c9e; waiting for it on chain",
+    "vault:lock: confirmed at slot 999999, 2906 bytes: https://preview.cardanoscan.io/transaction/24b48d08ad5ccb8871214ddb179264b322b6e005e8897573c486258186498c9e",
     "refusal vault/flipped-bit: local error (spend#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
     "refusal vault/other-key: local error (spend#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
     "refusal vault/output-changed: local error (spend#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
     "refusal vault/other-output-signature: local error (spend#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
-    "vault:spend-1: tx 6d025c2279bca7f207acbb89dd22c1d88a2a43a64e5cb0bce9105e294c21bc70, fee 1987744 lovelace (1.987744 tADA), 2732 bytes before the key witness, 0 re-signs",
-    "  vault spend#0: declared mem 15,934,025 cpu 9,045,730,518; local mem 15,841,418 cpu 8,996,785,147; Ogmios mem 15,841,418 cpu 8,996,785,147",
-    "vault:spend-1: submitted 6d025c2279bca7f207acbb89dd22c1d88a2a43a64e5cb0bce9105e294c21bc70; waiting for it on chain",
-    "vault:spend-1: confirmed at slot 999999, 2732 bytes: https://preview.cardanoscan.io/transaction/6d025c2279bca7f207acbb89dd22c1d88a2a43a64e5cb0bce9105e294c21bc70",
-    "vault:spend-2: tx 25d082232b9a5bc91f354b6a7fcaacf1ccd1d3d999c0ceaf879a6c45755ecb45, fee 1985465 lovelace (1.985465 tADA), 2732 bytes before the key witness, 0 re-signs",
-    "  vault spend#0: declared mem 15,912,396 cpu 9,031,427,481; local mem 15,855,543 cpu 9,001,656,168; Ogmios mem 15,855,543 cpu 9,001,656,168",
-    "vault:spend-2: submitted 25d082232b9a5bc91f354b6a7fcaacf1ccd1d3d999c0ceaf879a6c45755ecb45; waiting for it on chain",
-    "vault:spend-2: confirmed at slot 999999, 2732 bytes: https://preview.cardanoscan.io/transaction/25d082232b9a5bc91f354b6a7fcaacf1ccd1d3d999c0ceaf879a6c45755ecb45"
+    "vault:spend-1: tx dfc5b458ed0be7f3e20502e4f61dd8d349dc1fa7eda07150c05a59f0995374ef, fee 1870045 lovelace (1.870045 tADA), 2732 bytes before the key witness, 0 re-signs",
+    "  vault spend#0: declared mem 14,257,745 cpu 8,321,008,409; local mem 14,140,963 cpu 8,234,305,071; Ogmios mem 14,140,963 cpu 8,234,305,071",
+    "vault:spend-1: submitted dfc5b458ed0be7f3e20502e4f61dd8d349dc1fa7eda07150c05a59f0995374ef; waiting for it on chain",
+    "vault:spend-1: confirmed at slot 999999, 2732 bytes: https://preview.cardanoscan.io/transaction/dfc5b458ed0be7f3e20502e4f61dd8d349dc1fa7eda07150c05a59f0995374ef",
+    "vault:spend-2: tx bf2c11dd4542c453e92539e5f8d1e6c4a5b660067f3f05d9384989e4406a14c6, fee 1865767 lovelace (1.865767 tADA), 2732 bytes before the key witness, 0 re-signs",
+    "  vault spend#0: declared mem 14,221,599 cpu 8,290,605,926; local mem 14,184,264 cpu 8,271,496,876; Ogmios mem 14,184,264 cpu 8,271,496,876",
+    "vault:spend-2: submitted bf2c11dd4542c453e92539e5f8d1e6c4a5b660067f3f05d9384989e4406a14c6; waiting for it on chain",
+    "vault:spend-2: confirmed at slot 999999, 2732 bytes: https://preview.cardanoscan.io/transaction/bf2c11dd4542c453e92539e5f8d1e6c4a5b660067f3f05d9384989e4406a14c6"
    ],
    "evaluated": [
-    "b1132a24dbbb08a0599db85425fbfd7b33b18444b7206401e98cb85fa28bc844 refused",
-    "c2fdc066c9b91ab434d52d4b3b420b8f508dbed35cc8d5f1b5053911f3ba1178 refused",
-    "ccaaf77275086ad9e059b5dab64504608dff7e34822ba5f96e5ddff41c45d9d6 refused",
-    "313b90e7a2ac99e582278abf3113c43b20eb131662ed18f6f235bcb6b66da748 refused",
-    "32c991243eec1aafa590683abaf45dd1de44ef7af7e79f53fcab571777aa8205 accepted",
-    "567bf945e14efb46a645a199c3091153bc519322e7f4954c24d49737a70e9ffe accepted"
+    "ec680099aac16bcb0693c91f965ae6b89e18e12b9d27e32090c162f382f3d4e5 refused",
+    "bfecb9eb1059a373675ff0916cce9308e3f0864489dec654408682303a8293db refused",
+    "7516b2aa9fad14ac8b605587305dea0d6cb1db5498791236ba25df981c0a1e15 refused",
+    "90e80219fa0f123eaf1905be68bf0a108d505c37e7df902d0d8807055968e43f refused",
+    "e921c2b753fd90d174f0a5935a40d786d6e15b1b9e7b86d92b8b1541283ff15e accepted",
+    "66e68182523d50fc14cc98b8951ff4f5c83896be67f97f1c541c1169c436307b accepted"
    ],
    "submitted": [
-    "8b407d5ec5403153c128970f175bf097596350fc227a8c4717918cf076348748 b07862b406556b4c7329cf7f362c6bc150c9bfd5a21c96d998325a8a61e705f5",
-    "6d025c2279bca7f207acbb89dd22c1d88a2a43a64e5cb0bce9105e294c21bc70 32c991243eec1aafa590683abaf45dd1de44ef7af7e79f53fcab571777aa8205",
-    "25d082232b9a5bc91f354b6a7fcaacf1ccd1d3d999c0ceaf879a6c45755ecb45 567bf945e14efb46a645a199c3091153bc519322e7f4954c24d49737a70e9ffe"
+    "24b48d08ad5ccb8871214ddb179264b322b6e005e8897573c486258186498c9e 224865b36dd087d3e946268f9b2b5366c7e23eff9357fc772a49b116b6076dfc",
+    "dfc5b458ed0be7f3e20502e4f61dd8d349dc1fa7eda07150c05a59f0995374ef e921c2b753fd90d174f0a5935a40d786d6e15b1b9e7b86d92b8b1541283ff15e",
+    "bf2c11dd4542c453e92539e5f8d1e6c4a5b660067f3f05d9384989e4406a14c6 66e68182523d50fc14cc98b8951ff4f5c83896be67f97f1c541c1169c436307b"
    ],
    "awaited": [
     {
      "address": "addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6",
      "refs": [
-      "986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76#2"
+      "61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3#2"
      ]
     }
    ]
@@ -245,7 +245,7 @@
    "run": "account",
    "log": [
     "account: tip slot 1000000 (dry run: nothing is signed with the operator key, submitted or recorded)",
-    "account:fund: tx 5d70dbfd59c432f26ac38ebc8b4db26d6e0cde875f7dc3a714fab982a6d3584d, fee 175005 lovelace (0.175005 tADA), 340 bytes before the key witness, 0 re-signs"
+    "account:fund: tx b12f45758fcc0df7c6f9ce437722fd386e762e54681b81bbd56058164007278a, fee 175005 lovelace (0.175005 tADA), 340 bytes before the key witness, 0 re-signs"
    ],
    "end": "stop 0: dry run: account:fund settled and evaluated, not submitted. Next: the account refusals and account:spend, which need the funded outputs on chain",
    "evaluated": [],
@@ -256,37 +256,37 @@
    "run": "account --submit",
    "log": [
     "account: tip slot 1000000",
-    "account:fund: tx 5d70dbfd59c432f26ac38ebc8b4db26d6e0cde875f7dc3a714fab982a6d3584d, fee 175005 lovelace (0.175005 tADA), 340 bytes before the key witness, 0 re-signs",
-    "account:fund: submitted 5d70dbfd59c432f26ac38ebc8b4db26d6e0cde875f7dc3a714fab982a6d3584d; waiting for it on chain",
-    "account:fund: confirmed at slot 999999, 340 bytes: https://preview.cardanoscan.io/transaction/5d70dbfd59c432f26ac38ebc8b4db26d6e0cde875f7dc3a714fab982a6d3584d",
+    "account:fund: tx b12f45758fcc0df7c6f9ce437722fd386e762e54681b81bbd56058164007278a, fee 175005 lovelace (0.175005 tADA), 340 bytes before the key witness, 0 re-signs",
+    "account:fund: submitted b12f45758fcc0df7c6f9ce437722fd386e762e54681b81bbd56058164007278a; waiting for it on chain",
+    "account:fund: confirmed at slot 999999, 340 bytes: https://preview.cardanoscan.io/transaction/b12f45758fcc0df7c6f9ce437722fd386e762e54681b81bbd56058164007278a",
     "refusal account-verify/flipped-bit: local error (withdraw#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
     "refusal account-spend/other-key: local error (spend#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
     "refusal account-verify/output-changed: local error (withdraw#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
     "refusal account-spend/no-withdrawal: local error (spend#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
-    "account:spend: tx deb22e1a8331825317b51b9b70501d19e158399215112797f92bb1a908260a94, fee 2066920 lovelace (2.06692 tADA), 4274 bytes before the key witness, 0 re-signs",
+    "account:spend: tx 4ffb1226ce2c022692748d22e95839a2313b78b0b4606272d007c6c4626c1d22, fee 1951895 lovelace (1.951895 tADA), 4274 bytes before the key witness, 0 re-signs",
     "  account-spend spend#0: declared mem 17,769 cpu 10,046,808; local mem 17,769 cpu 10,046,808; Ogmios mem 17,769 cpu 10,046,808",
     "  account-spend spend#1: declared mem 17,769 cpu 10,046,808; local mem 17,769 cpu 10,046,808; Ogmios mem 17,769 cpu 10,046,808",
     "  account-spend spend#2: declared mem 17,769 cpu 10,046,808; local mem 17,769 cpu 10,046,808; Ogmios mem 17,769 cpu 10,046,808",
-    "  account-verify withdraw#0: declared mem 15,894,802 cpu 9,125,447,741; local mem 15,868,868 cpu 9,117,635,893; Ogmios mem 15,868,868 cpu 9,117,635,893",
-    "account:spend: submitted deb22e1a8331825317b51b9b70501d19e158399215112797f92bb1a908260a94; waiting for it on chain",
-    "account:spend: confirmed at slot 999999, 4274 bytes: https://preview.cardanoscan.io/transaction/deb22e1a8331825317b51b9b70501d19e158399215112797f92bb1a908260a94"
+    "  account-verify withdraw#0: declared mem 14,254,534 cpu 8,408,986,257; local mem 14,169,360 cpu 8,355,947,843; Ogmios mem 14,169,360 cpu 8,355,947,843",
+    "account:spend: submitted 4ffb1226ce2c022692748d22e95839a2313b78b0b4606272d007c6c4626c1d22; waiting for it on chain",
+    "account:spend: confirmed at slot 999999, 4274 bytes: https://preview.cardanoscan.io/transaction/4ffb1226ce2c022692748d22e95839a2313b78b0b4606272d007c6c4626c1d22"
    ],
    "evaluated": [
-    "de2bfa26015f30123c8b33d8fe6e9142d58b142879ca7a5df4271e8dfe737ed3 refused",
-    "2b6195d97efe81a1ec349ac301f24ee43f1bac40f6dad19bb537c8fbaf2cd198 refused",
-    "f147b57c24026daa3ad322b28c34b98d716eb49cd86f1b0604a45a2379ee4bdf refused",
-    "0bc9ec2c042899dc1da2572465c2b890cc17f159064821628267131dd4999ed1 refused",
-    "acf970bb99c4bbcf7cf351215d983b2c496044208cbec06b032b4eafb65c9cce accepted"
+    "d3e3e4354d029d40ddda43ce26341013814dc77d61e9becf8118f43b8262c3cd refused",
+    "c08b81750b8231c80a893ddf7ccf4316ad3dbdc251a090ffe5c80ce2242e155b refused",
+    "0a4fae9dc5b20897055cbe33ab3aa3dffa25c9ce9f2fa4348d4e2b972a2bc364 refused",
+    "bc7780060c3686224e936a0f6e2b624795a14d5c2a9e94e087c8fb0644e1a80c refused",
+    "2958ad5ddd6317492e7d76d42604c2e75faee3307b08f3e9d9cdbb0de51619ce accepted"
    ],
    "submitted": [
-    "5d70dbfd59c432f26ac38ebc8b4db26d6e0cde875f7dc3a714fab982a6d3584d eb0d3fe445a5a604a7315f4b5e44ef3dc223b9c844b55950881bc91a7fac3a48",
-    "deb22e1a8331825317b51b9b70501d19e158399215112797f92bb1a908260a94 acf970bb99c4bbcf7cf351215d983b2c496044208cbec06b032b4eafb65c9cce"
+    "b12f45758fcc0df7c6f9ce437722fd386e762e54681b81bbd56058164007278a 7b6ae8808019d38593d2617b03e07882979177642174ae7edc626276e8a14201",
+    "4ffb1226ce2c022692748d22e95839a2313b78b0b4606272d007c6c4626c1d22 2958ad5ddd6317492e7d76d42604c2e75faee3307b08f3e9d9cdbb0de51619ce"
    ],
    "awaited": [
     {
      "address": "addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6",
      "refs": [
-      "8b407d5ec5403153c128970f175bf097596350fc227a8c4717918cf076348748#2"
+      "24b48d08ad5ccb8871214ddb179264b322b6e005e8897573c486258186498c9e#2"
      ]
     }
    ]
@@ -296,14 +296,14 @@
    "log": [
     "mint: tip slot 1000000 (dry run: nothing is signed with the operator key, submitted or recorded)",
     "refusal pq-mint/other-key-hash: local error (mint#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
-    "mint:token: tx 34c92b5bdd69f6e792334a337bcd254a2d334dc829db98d1a5b2aa49faa6431f, fee 2069333 lovelace (2.069333 tADA), 4440 bytes before the key witness, 0 re-signs",
+    "mint:token: tx cbdb491950f70c8889895dd685521ba3eda083983bb0c1fbc64a1fbfe7be7026, fee 1950020 lovelace (1.95002 tADA), 4440 bytes before the key witness, 0 re-signs",
     "  pq-mint mint#0: declared mem 11,503 cpu 6,231,738; local mem 11,503 cpu 6,231,738; Ogmios mem 11,503 cpu 6,231,738",
-    "  account-verify withdraw#0: declared mem 15,934,849 cpu 9,114,337,330; local mem 15,866,152 cpu 9,082,212,327; Ogmios mem 15,866,152 cpu 9,082,212,327"
+    "  account-verify withdraw#0: declared mem 14,255,949 cpu 8,369,329,327; local mem 14,144,899 cpu 8,321,061,115; Ogmios mem 14,144,899 cpu 8,321,061,115"
    ],
    "end": "stop 0: dry run: mint:token settled and evaluated, not submitted. Next: nothing: the demo is complete",
    "evaluated": [
-    "49ee84c0673740e609a1f08c72fd6a51c316d75d37309c242ccb8c4bf1e75c08 refused",
-    "64a6441ce3384907551b83f8b9c9b9243d135719eec34296eb69e843adf6a8e3 accepted"
+    "c039dcf4507724defac9c064c3c9f2ab683d524edf74e4d3d5aa3440654e544c refused",
+    "2ae03f3aaf90c5f0eaa694745884c4aed5989c21c9f35f9cbcae1a99d1e6a054 accepted"
    ],
    "submitted": [],
    "awaited": []
@@ -313,24 +313,24 @@
    "log": [
     "mint: tip slot 1000000",
     "refusal pq-mint/other-key-hash: local error (mint#0); Ogmios Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"purpose\":\"spend\"}}",
-    "mint:token: tx e3ebc40287bac10d781fdbe74aea244a7762908bd8447ca36bc2e634f8c0ee40, fee 2067185 lovelace (2.067185 tADA), 4440 bytes before the key witness, 0 re-signs",
+    "mint:token: tx bb6a5122a414d50df223028dde08aa025b309f9091154d874ee5394f6b8031c8, fee 1950278 lovelace (1.950278 tADA), 4440 bytes before the key witness, 0 re-signs",
     "  pq-mint mint#0: declared mem 11,503 cpu 6,231,738; local mem 11,503 cpu 6,231,738; Ogmios mem 11,503 cpu 6,231,738",
-    "  account-verify withdraw#0: declared mem 15,912,209 cpu 9,102,664,883; local mem 15,845,906 cpu 9,066,767,774; Ogmios mem 15,845,906 cpu 9,066,767,774",
-    "mint:token: submitted e3ebc40287bac10d781fdbe74aea244a7762908bd8447ca36bc2e634f8c0ee40; waiting for it on chain",
-    "mint:token: confirmed at slot 999999, 4440 bytes: https://preview.cardanoscan.io/transaction/e3ebc40287bac10d781fdbe74aea244a7762908bd8447ca36bc2e634f8c0ee40"
+    "  account-verify withdraw#0: declared mem 14,253,778 cpu 8,374,641,299; local mem 14,154,511 cpu 8,310,554,128; Ogmios mem 14,154,511 cpu 8,310,554,128",
+    "mint:token: submitted bb6a5122a414d50df223028dde08aa025b309f9091154d874ee5394f6b8031c8; waiting for it on chain",
+    "mint:token: confirmed at slot 999999, 4440 bytes: https://preview.cardanoscan.io/transaction/bb6a5122a414d50df223028dde08aa025b309f9091154d874ee5394f6b8031c8"
    ],
    "evaluated": [
-    "f7ef7845c611d4c26d9406f91ccea9b61781483040c1fe9d7beb149933e43ebd refused",
-    "e9be2d712d8ebb73487241ebe46da00c97870495676b7b263757f6459bf4cfdd accepted"
+    "0b2effaf9103a7daf38173b61578e4ada7019479b7f5ca27b738d368324f8e89 refused",
+    "1e3288400b3a8a29c5697abc27d46dc02f67bd2b0d302b2f18df0073cbf59e39 accepted"
    ],
    "submitted": [
-    "e3ebc40287bac10d781fdbe74aea244a7762908bd8447ca36bc2e634f8c0ee40 e9be2d712d8ebb73487241ebe46da00c97870495676b7b263757f6459bf4cfdd"
+    "bb6a5122a414d50df223028dde08aa025b309f9091154d874ee5394f6b8031c8 1e3288400b3a8a29c5697abc27d46dc02f67bd2b0d302b2f18df0073cbf59e39"
    ],
    "awaited": [
     {
      "address": "addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6",
      "refs": [
-      "5d70dbfd59c432f26ac38ebc8b4db26d6e0cde875f7dc3a714fab982a6d3584d#3"
+      "b12f45758fcc0df7c6f9ce437722fd386e762e54681b81bbd56058164007278a#3"
      ]
     }
    ]
@@ -340,24 +340,24 @@
    "log": [
     "results: <results>",
     "preview tip slot 1000000; operator addr_test1vq037qex5tvwqjpk2fr3tnhgr0ejhutnj0vm4jalt3p5zqcznlrj6",
-    "operator: 9 outputs, 8985173556 lovelace; collateral ede5b9208962d4972130cc106e1706d52eeb30beafc8f43ba32d6c32ed4a9019#0",
-    "  vault: reference script 49b54f604ae30817a2228dfdd34180239a20b911719b23fec491548760e97cde#0",
-    "  account-verify: reference script 986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76#0",
-    "  account-spend: reference script 986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76#1",
+    "operator: 9 outputs, 8985350046 lovelace; collateral ede5b9208962d4972130cc106e1706d52eeb30beafc8f43ba32d6c32ed4a9019#0",
+    "  vault: reference script 6e6a61334b014bc603c5025bd0ccc85e586de5156a0a3d930581f890815c1376#0",
+    "  account-verify: reference script 61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3#0",
+    "  account-spend: reference script 61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3#1",
     "  always-true: stake credential registered (stake_test17qvxuvh64q9zdqgrjt76d42eclk5wgdxtnsun4808cwg0dqxv5r99)",
-    "  account-verify: stake credential registered (stake_test17rrkzu5t008yusn8vhx8j6fml6kzsrjwuyx8mts30y6rxuc6ewsxf)",
+    "  account-verify: stake credential registered (stake_test17zwgdav6eup6m9u3pc9ys9kdnqff9j2zc9da9t0rqfn5uggqh6ny0)",
     "setup: confirmed at slot 999999; fee 166073; 137 bytes; https://preview.cardanoscan.io/transaction/ede5b9208962d4972130cc106e1706d52eeb30beafc8f43ba32d6c32ed4a9019",
     "smoke:register: confirmed at slot 999999; fee 170903; 246 bytes; https://preview.cardanoscan.io/transaction/92b975d16682e3ddc1e1ffff339605f6f910a889b898a3e3b351f38cf49a5172",
     "smoke:withdraw: confirmed at slot 999999; fee 170463; 236 bytes; https://preview.cardanoscan.io/transaction/61d66c09a9b2b13d92b41d1971af141d12574999643a91344fd8549bff3a9960",
-    "publish:register: confirmed at slot 999999; fee 608483; 9328 bytes; https://preview.cardanoscan.io/transaction/f15face1d1dfffd6a4b19dca57325c048eabda15841ceca39904ddda72a172a8",
-    "publish:vault-ref: confirmed at slot 999999; fee 565285; 9210 bytes; https://preview.cardanoscan.io/transaction/49b54f604ae30817a2228dfdd34180239a20b911719b23fec491548760e97cde",
-    "publish:account-refs: confirmed at slot 999999; fee 575009; 9431 bytes; https://preview.cardanoscan.io/transaction/986d63ab13a747544471ecb5e8a004065b5d1393e1e5968a4eecc437a560cc76",
-    "vault:lock: confirmed at slot 999999; fee 287909; 2906 bytes; https://preview.cardanoscan.io/transaction/8b407d5ec5403153c128970f175bf097596350fc227a8c4717918cf076348748",
-    "vault:spend-1: confirmed at slot 999999; fee 1987744; 2732 bytes; https://preview.cardanoscan.io/transaction/6d025c2279bca7f207acbb89dd22c1d88a2a43a64e5cb0bce9105e294c21bc70",
-    "vault:spend-2: confirmed at slot 999999; fee 1985465; 2732 bytes; https://preview.cardanoscan.io/transaction/25d082232b9a5bc91f354b6a7fcaacf1ccd1d3d999c0ceaf879a6c45755ecb45",
-    "account:fund: confirmed at slot 999999; fee 175005; 340 bytes; https://preview.cardanoscan.io/transaction/5d70dbfd59c432f26ac38ebc8b4db26d6e0cde875f7dc3a714fab982a6d3584d",
-    "account:spend: confirmed at slot 999999; fee 2066920; 4274 bytes; https://preview.cardanoscan.io/transaction/deb22e1a8331825317b51b9b70501d19e158399215112797f92bb1a908260a94",
-    "mint:token: confirmed at slot 999999; fee 2067185; 4440 bytes; https://preview.cardanoscan.io/transaction/e3ebc40287bac10d781fdbe74aea244a7762908bd8447ca36bc2e634f8c0ee40",
+    "publish:register: confirmed at slot 999999; fee 717842; 11413 bytes; https://preview.cardanoscan.io/transaction/ea2b6874b768ef945e815cfd17f59427ac350a71640546421296828ac37dc79f",
+    "publish:vault-ref: confirmed at slot 999999; fee 657025; 11295 bytes; https://preview.cardanoscan.io/transaction/6e6a61334b014bc603c5025bd0ccc85e586de5156a0a3d930581f890815c1376",
+    "publish:account-refs: confirmed at slot 999999; fee 666749; 11516 bytes; https://preview.cardanoscan.io/transaction/61a28b200f68f9320ff4d26c0c2c522dced69430a898c1305ca2bdaf5c29c0d3",
+    "vault:lock: confirmed at slot 999999; fee 287909; 2906 bytes; https://preview.cardanoscan.io/transaction/24b48d08ad5ccb8871214ddb179264b322b6e005e8897573c486258186498c9e",
+    "vault:spend-1: confirmed at slot 999999; fee 1870045; 2732 bytes; https://preview.cardanoscan.io/transaction/dfc5b458ed0be7f3e20502e4f61dd8d349dc1fa7eda07150c05a59f0995374ef",
+    "vault:spend-2: confirmed at slot 999999; fee 1865767; 2732 bytes; https://preview.cardanoscan.io/transaction/bf2c11dd4542c453e92539e5f8d1e6c4a5b660067f3f05d9384989e4406a14c6",
+    "account:fund: confirmed at slot 999999; fee 175005; 340 bytes; https://preview.cardanoscan.io/transaction/b12f45758fcc0df7c6f9ce437722fd386e762e54681b81bbd56058164007278a",
+    "account:spend: confirmed at slot 999999; fee 1951895; 4274 bytes; https://preview.cardanoscan.io/transaction/4ffb1226ce2c022692748d22e95839a2313b78b0b4606272d007c6c4626c1d22",
+    "mint:token: confirmed at slot 999999; fee 1950278; 4440 bytes; https://preview.cardanoscan.io/transaction/bb6a5122a414d50df223028dde08aa025b309f9091154d874ee5394f6b8031c8",
     "refused vault/flipped-bit: local error; Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"pur",
     "refused vault/other-key: local error; Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"pur",
     "refused vault/output-changed: local error; Ogmios 3010: Some scripts of the transactions terminated with error(s). {\"validator\":{\"index\":0,\"pur",
@@ -373,5 +373,5 @@
    "awaited": []
   }
  ],
- "results": "2c459d032823dd24926cc4be9f258214acdf420dc2b3c33f59f93d25fc38dd0c"
+ "results": "4d9e52b3b20ea88010771d8bec582bc2908ea8adc5734ece51ea25fc243cccff"
 }

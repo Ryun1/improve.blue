@@ -152,8 +152,8 @@ test('an output can publish a reference script with an inline datum', async () =
     fee: 400_000n,
   };
   const v = view((await buildUnsigned(plan)).cborHex);
-  // The script is carried in its serialised form: the flat bytes in a CBOR byte string (8,931 = 0x22e3).
-  assert.equal(v.outputs[0]['reference script'].referenceScript.script.cborHex, `5922e3${VERIFIER.flatHex}`);
+  // The script is carried in its serialised form: the flat bytes in a CBOR byte string (11,015 = 0x2b07).
+  assert.equal(v.outputs[0]['reference script'].referenceScript.script.cborHex, `592b07${VERIFIER.flatHex}`);
   assert.deepEqual(v.outputs[0].datum, { int: 7 });
   const model = toModel(plan);
   assert.deepEqual(model.outputs[0], { ...operatorOut(40_000_000n), datum: I(7), refScript: VERIFIER.hash });
@@ -210,7 +210,7 @@ test('minFee rises by 15 lovelace per byte of reference script', async () => {
   });
   const small = await minFee(withScript(ALWAYS_TRUE));
   const big = await minFee(withScript(VERIFIER));
-  // Charged on the serialised script: flat plus its CBOR byte-string header (1 byte for 5, 3 for 8,931).
+  // Charged on the serialised script: flat plus its CBOR byte-string header (1 byte for 5, 3 for 11,015).
   const charged = (VERIFIER.bytes + 3) - (ALWAYS_TRUE.bytes + 1);
   assert.equal(big - small, 15n * BigInt(charged));
 });

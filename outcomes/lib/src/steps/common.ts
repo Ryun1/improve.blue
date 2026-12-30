@@ -5,14 +5,16 @@
 // refusal. An entry extends Env with its own key and scripts.
 //
 // A dry run (env.submit false) settles and evaluates but never signs with
-// the operator's key, never submits and never writes the results file.
+// the operator's key, never submits and never writes the results file or the
+// contexts file.
 
+import { contextRows, recordContexts } from '../contexts.ts';
 import type { Address, TxOut } from '../ctx.ts';
 import type { Entry } from '../entry.ts';
-import { toHex } from '../hex.ts';
+import { fromHex, toHex } from '../hex.ts';
 import type { Outcome } from '../judge.ts';
 import { KoiosError, type OnChain, type Utxo, type evaluate } from '../koios.ts';
-import { checkHeader, clearPending, confirm, explorerLink, load, recordPending, recordRefusal, type Refusal, type ScriptEntry } from '../results.ts';
+import { checkHeader, checkScripts, clearPending, confirm, explorerLink, load, recordPending, recordRefusal, type Refusal, type ScriptEntry } from '../results.ts';
 import type { Built } from '../script.ts';
 import type { Deps, Draft, Settled } from '../settle.ts';
 import type { Plan, PlanOutput } from '../tx.ts';
@@ -44,6 +46,8 @@ export type Env = {
   operator: string; // bech32
   /** The public half of the entry's post-quantum key (an entry adds its signing half or signer to its own Env); begin checks pk against the results header. */
   pq: { pk: Uint8Array; keyHash: Uint8Array };
+  /** The scripts of this run. If the entry gives them, begin refuses a results file whose header lists another (see checkScripts). */
+  runScripts?(): Built[];
   log(line: string): void;
 };
 
@@ -110,15 +114,16 @@ export const isConfirmed = (env: Env, step: string): boolean => load(env.entry).
 
 /**
  * The start of every step: a results file that is not another run's record
- * (see checkHeader), a preview tip, and each pending record either found on
- * chain and confirmed, or cleared once it can no longer get there; then,
- * when submitting, refreshHeader (the entry's: it writes the results
- * file's header with setHeader). Returns the slot to give a new
+ * (see checkHeader and checkScripts), a preview tip, and each pending
+ * record either found on chain and confirmed, or cleared once it can no
+ * longer get there; then, when submitting, refreshHeader (the entry's: it
+ * writes the results file's header with setHeader). Returns the slot to give a new
  * transaction as its upper validity bound.
  */
 export async function begin<E extends Env>(env: E, step: string, refreshHeader?: (env: E) => Promise<void>): Promise<{ validToSlot: number }> {
   try {
     checkHeader(env.entry, env.operator, toHex(env.pq.pk));
+    if (env.runScripts) checkScripts(env.entry, env.runScripts().map((b) => ({ name: b.name, hash: toHex(b.hash) })));
   } catch (e) {
     throw new Stop((e as Error).message, 1);
   }
@@ -160,17 +165,21 @@ function describe(env: Env, step: string, s: Settled): void {
 }
 
 /** What submitAndConfirm needs of a settled transaction. */
-export type Submission = Pick<Settled, 'cborHex' | 'txId' | 'fee' | 'scripts' | 'resigns' | 'marginBips'> & { validToSlot: number };
+export type Submission = Pick<Settled, 'plan' | 'cborHex' | 'txId' | 'fee' | 'scripts' | 'resigns' | 'marginBips'> & { validToSlot: number };
 
 /**
- * Signs a settled transaction with the operator's key, records it as
- * pending, submits it, waits for it on chain, records it as confirmed, and
- * waits until Koios no longer lists `spent.refs` at `spent.address`.
+ * Signs a settled transaction with the operator's key, saves the contexts
+ * its scripts were evaluated on, records it as pending, submits it, waits
+ * for it on chain, records it as confirmed, and waits until Koios no longer
+ * lists `spent.refs` at `spent.address`.
  * `extra` are the entry's own public fields of the record, such as the leaf
  * of an LMS signature. Returns the transaction's hash.
  */
 export async function submitAndConfirm(env: Env, step: string, s: Submission, spent: { address: string; refs: string[] }, extra: Record<string, unknown> = {}): Promise<string> {
   const signed = env.signWithOperator(s.cborHex);
+  // settle returns only where every script succeeds.
+  const runs = s.scripts.map((r) => ({ name: r.name, purpose: r.purpose, outcome: 'unit' as const, units: r.local }));
+  recordContexts(env.entry, contextRows(step, 'accept', s.plan, fromHex(s.txId), runs));
   // Recorded before it is submitted: a crash from here on leaves a pending
   // record, which the next run confirms or clears instead of submitting again.
   recordPending(env.entry, {
@@ -235,7 +244,8 @@ export const isRefused = (env: Env, contract: string, caseName: string): boolean
  * contract's local evaluation must fail and Ogmios must refuse the
  * transaction because a script failed (3010). Either accepting stops the
  * step. Recorded when submitting, in one write, with `extra` (an entry's
- * own public fields, such as the leaf of an LMS signature).
+ * own public fields, such as the leaf of an LMS signature), after the
+ * contexts of every script the transaction runs.
  */
 export async function refuse(env: Env, contract: string, caseName: string, plan: Plan, extra: Record<string, unknown> = {}): Promise<void> {
   if (isRefused(env, contract, caseName)) {
@@ -253,5 +263,8 @@ export async function refuse(env: Env, contract: string, caseName: string, plan:
   if (!ev.error.startsWith('Ogmios 3010')) throw new Error(`refusal ${contract}/${caseName}: Ogmios refuses it, but not because a script failed: ${ev.error}`);
   const local: Outcome = failed.outcome;
   env.log(`refusal ${contract}/${caseName}: local ${local} (${failed.purpose}); Ogmios ${ev.error.slice(0, 160)}`);
-  if (env.submit) recordRefusal(env.entry, { contract, case: caseName, local, ogmios: ev.error.slice(0, REFUSAL_TEXT), ...extra } as Refusal);
+  if (!env.submit) return;
+  // The contexts first: a refusal on record is not evaluated again.
+  recordContexts(env.entry, contextRows(`refusal/${contract}/${caseName}`, 'refuse', plan, built.txId, runs));
+  recordRefusal(env.entry, { contract, case: caseName, local, ogmios: ev.error.slice(0, REFUSAL_TEXT), ...extra } as Refusal);
 }

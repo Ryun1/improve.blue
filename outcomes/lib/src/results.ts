@@ -120,6 +120,21 @@ export function checkHeader(entry: Entry, operator: string, pk: string): void {
     );
 }
 
+/**
+ * Refuses a results file whose header lists a script that is not one of
+ * these, by name and hash: it is the record of a run with other scripts,
+ * whose outputs these cannot spend. A file that lists no script passes.
+ */
+export function checkScripts(entry: Entry, scripts: Pick<ScriptEntry, 'name' | 'hash'>[]): void {
+  const now = new Map(scripts.map((s) => [s.name, s.hash]));
+  const others = load(entry).scripts.filter((s) => now.get(s.name) !== s.hash);
+  if (others.length > 0)
+    throw new Error(
+      `${resultsFile(entry)} is the record of another run (${others.map((s) => `${s.name} ${s.hash}, ${now.has(s.name) ? `not ${now.get(s.name)}` : 'which is no script of this run'}`).join('; ')}) and is left unchanged: ` +
+        'set PQ_DEMO_RESULTS to a new path for a run with these scripts',
+    );
+}
+
 /** Sets the operator, the post-quantum public key, the scripts and (if given) the judge's numbers. Refuses a header of other keys (see checkHeader). */
 export function setHeader(entry: Entry, h: { operator: string; key: PqKey; scripts: ScriptEntry[]; judgeVault?: JudgeVault }): void {
   checkHeader(entry, h.operator, h.key.pk);

@@ -39,10 +39,34 @@ last.
 | Variable | Default | What it changes |
 | --- | --- | --- |
 | `PQ_DEMO_KEYS` | `~/.config/improve-blue/preview-demo` | the keys directory: `operator.addr`, `operator.vkey`, `operator.skey` and the entry's seed. Point it at a throwaway directory for tests and trial runs: [`test/keys.ts`](test/keys.ts) `throwawayKeys(dir)` writes a new preview operator key there with `cardano-cli`, and the entry's seed is made there on first use; the real directory is then not read at all. |
-| `PQ_DEMO_RESULTS` | `<root>/results/preview.json` | the results file. A file that records another operator or key is refused, so a run with other keys needs its own. |
+| `PQ_DEMO_RESULTS` | `<root>/results/preview.json` | the results file, and beside it `contexts.json` (see "The contexts file"). A file that records another operator or key is refused, so a run with other keys needs its own; so does a run with other scripts, where the entry gives `runScripts`. Give each run a directory of its own: two results files in one directory would share one `contexts.json`. |
 | `PQ_DEMO_JUDGE_BIN` | `<challenge>/judge/bin` | where `uplc-judge` and `wrapper-cases` are |
 | `PQ_DEMO_KOIOS` | `https://preview.koios.rest/api/v1` | the Koios base URL |
 | `PQ_DEMO_OFFLINE` | unset | `1` skips the one test that calls Koios |
+
+## The contexts file
+
+With `--submit`, the steps also write `contexts.json` beside the results
+file: the full script context of every script run of each transaction and
+each refusal, as the local evaluator was given it. It lets another verifier
+be run on the same cases later. They could not be made again: a refused
+transaction never reaches the chain, and signing is randomised. Each row is
+
+```text
+{ id, kind, contract, purpose, context, outcome, mem, cpu }
+```
+
+`id` is `<step>/<purpose>` (`vault:spend-1/spend#0`) or
+`refusal/<contract>/<case>/<purpose>`. `kind` is `accept` for a transaction
+and `refuse` for a refusal; `outcome` is what this one script gave, so in a
+refusal the scripts beside the refused one can still have `unit`. `context`
+is the CBOR of the `ScriptContext`, in lower-case hex. A step's rows are
+written before it is submitted, and replaced if it has to be run again. The
+file holds public keys and signatures, never a signing key.
+
+The refusal `pq-mint/other-key-hash` runs a `pq-mint` built for another key,
+so its script is not the one in the results file's header: `buildMint` makes
+it from that key's hash (`Scheme.otherKey`).
 
 ## Modules (`src/`)
 
@@ -53,17 +77,18 @@ last.
 | `hash.ts` | `blake2b256`, `blake2b224` |
 | `data.ts` | Plutus `Data` and its builders `C`, `B`, `I`, `L`, `M`; `serialiseData`, `decodeData`, `dataEquals` |
 | `ctx.ts` | the transaction model (`TxModel`, `TxIn`, `TxOut`, `Address`, `Credential`, `Value`, `Asset`, `OutRef`, `Purpose`, `Cert`), the V3 `scriptContext` and `txInfoFields`, `outRefData`, `txOutData`, `rewardingPurposeData`, and the bool-verifier messages `vaultMessage`, `accountMessage`, `accountRedeemer` |
+| `contexts.ts` | `ContextRecord`, `contextsFile`, `loadContexts`, `recordContexts` (replaces rows of the same id), `contextRows` (the rows of one transaction from its local runs) |
 | `script.ts` | `Built` (name, flat hex, hash, bytes), `built`, `scriptHash`, `textEnvelope` |
 | `judge.ts` | `judgeBin`, `check`, `importUplc`, `evalCases` (an integer result is in `CaseResult.int`), `wrapperCases`; `Units`, `Outcome`, `CaseResult` |
 | `compose.ts` | `applyToVerifier`, `withConstants`, `importText`, `buildContracts` (vault, account-verify, account-spend, and always-true if asked), `builtScript`, `builtScripts`, `buildMint`, `buildDir`, `wrapperUplc`, `contract`, `CONTRACTS_DIR`, `readBuilt`, `writeScriptsJson`, `hexDigits`, `writeText`, `inTempDir` |
 | `cli.ts` | `cli` (runs `cardano-cli`), `requireTools` |
 | `koios.ts` | `KoiosError`, `tip`, `utxosAt`, `isRegistered`, `paramsFile`, `evaluate` (Ogmios), `submit`, `txOnChain`, `awaitTx`, `awaitUtxo`, `useFetch` (a fake fetch for tests); `Utxo`, `Evaluated`, `OnChain`, `PREVIEW_SYSTEM_START` |
 | `tx.ts` | `Plan`, `PlanOutput`, `ScriptUse`; `toModel`, `buildUnsigned`, `minFee`, `minLovelace`, `signWithOperator`, `slotToMs`, `PREVIEW_MAGIC`, `STAKE_DEPOSIT` |
-| `settle.ts` | `settle` (fee, units, re-signs, local units against Ogmios), `planScripts`, `withUnits`, `localUnits`; `Draft`, `Settled`, `ScriptRun`, `LocalRun`, `Deps`, `PlanScript`, `TX_LIMITS`, `MAX_TX_BYTES`, `KEY_WITNESS_BYTES` |
+| `settle.ts` | `settle` (fee, units, re-signs, local units against Ogmios), `planScripts`, `scriptContexts` (what each script run is given), `withUnits`, `localUnits`; `Draft`, `Settled`, `ScriptRun`, `LocalRun`, `Deps`, `PlanScript`, `TX_LIMITS`, `MAX_TX_BYTES`, `KEY_WITNESS_BYTES` |
 | `wallet.ts` | `keysDir`, `operator`, `pqSeed`, `addressToBech32`, `addressFromBech32`, `scriptAddress`, `rewardAddress` |
-| `results.ts` | `load`, `resultsFile`, `parseResults`, `renderResultsFile`, `checkHeader`, `setHeader`, `recordPending`, `confirm`, `clearPending`, `recordRefusal`, `explorerLink`; `Results`, `PqKey`, `StepRecord`, `Refusal`, `ScriptEntry`, `JudgeVault` |
-| `steps/common.ts` | `Env`, `Chain`, `Stop`, `begin`, `runTx`, `submitAndConfirm` (sign, record, submit, await, confirm: `runTx` ends with it), `Submission`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
-| `steps/bool.ts` | what the steps below share, for an entry whose verifier is `λpk. λmsg. λsig. bool`: `BoolEnv` (with the entry's `Scheme`: `sign`, `otherKey`, `tokenName`), `KeyPair`, `refreshHeader`, `pkDatum`, `keyHashDatum` |
+| `results.ts` | `load`, `resultsFile`, `parseResults`, `renderResultsFile`, `checkHeader`, `checkScripts`, `setHeader`, `recordPending`, `confirm`, `clearPending`, `recordRefusal`, `explorerLink`; `Results`, `PqKey`, `StepRecord`, `Refusal`, `ScriptEntry`, `JudgeVault` |
+| `steps/common.ts` | `Env` (with `runScripts`, if the entry gives it, `begin` refuses a results file of a run with other scripts), `Chain`, `Stop`, `begin`, `runTx`, `submitAndConfirm` (sign, record, submit, await, confirm: `runTx` ends with it), `Submission`, `refuse`, `isRefused`, `isConfirmed`, `payTo`, `change`, `fundingInput`, `findCollateral`, `requireCollateral`, `findRef`, `refText`, `scriptEntry`, `VALIDITY_SLOTS`, `COLLATERAL_LOVELACE`, `ZERO_UNITS` |
+| `steps/bool.ts` | what the steps below share, for an entry whose verifier is `λpk. λmsg. λsig. bool`: `BoolEnv` (with the entry's `Scheme`: `sign`, `otherKey`, `tokenName`), `KeyPair`, `headerScripts`, `refreshHeader`, `pkDatum`, `keyHashDatum` |
 | `steps/setup.ts` | `setup`: the operator's collateral |
 | `steps/publish.ts` | `publish`: the stake credential of account-verify and the reference scripts |
 | `steps/vault.ts` | `vault`, and `vaultSpendPlan`, `vaultSig`, `VaultSetting`, `LOCK_LOVELACE` |
@@ -105,7 +130,8 @@ outcomes/<slug>/
                         scripts, ... }))
   src/report.ts       its tables from results/*.json, with the helpers of
                         report.ts; writeOrCheck(readme, block, args)
-  results/            preview.json (written by the steps), headroom.json
+  results/            preview.json and contexts.json (written by the
+                        steps), headroom.json
   test/               its tests
   README.md           with one <!-- results:begin --> … end block
 ```

@@ -34,7 +34,7 @@ import { ENTRY } from './entry.ts';
 import type { Headroom, Shape } from './headroom.ts';
 
 /** The record this demo ran (verifier/PROVENANCE.md). The challenge's record may be a later one. */
-export const RAN = 'maxalexweber1-try13-20261213';
+export const RAN = 'colll78-v8-20261218';
 
 /** The demo's record in the challenge's results.jsonl: `submission`'s promoted line. */
 export type ChallengeRecord = {

@@ -2,10 +2,12 @@
 // ML-DSA scheme, with a second key for the refusals, and the built scripts,
 // always-true among them for smoke.ts, this entry's own step.
 
-import { builtScripts } from '../../../lib/src/compose.ts';
+import { buildMint, builtScripts } from '../../../lib/src/compose.ts';
+import { judgeVault } from '../../../lib/src/demo.ts';
 import { blake2b256 } from '../../../lib/src/hash.ts';
 import type { Built } from '../../../lib/src/script.ts';
-import type { BoolEnv, Scheme } from '../../../lib/src/steps/bool.ts';
+import { headerScripts, type BoolEnv, type KeyPair, type Scheme } from '../../../lib/src/steps/bool.ts';
+import type { Env as BaseEnv } from '../../../lib/src/steps/common.ts';
 import { ENTRY } from '../entry.ts';
 import { keygen, sign } from '../mldsa.ts';
 
@@ -26,4 +28,10 @@ export function entryScripts(): Env['scripts'] {
   const { alwaysTrue, ...rest } = builtScripts(ENTRY);
   if (alwaysTrue === undefined) throw new Error('contracts/build/scripts.json lists no always-true: run node contracts/build.ts');
   return { ...rest, alwaysTrue };
+}
+
+/** The Env demo.ts runs the steps in: the library's, with this entry's key, scheme and scripts. A results file of a run with other scripts is refused. */
+export function demoEnv(base: BaseEnv, pq: KeyPair): Env {
+  const own = { pq, scheme: SCHEME, scripts: entryScripts(), mintFor: (keyHash: Uint8Array) => buildMint(keyHash, ENTRY), judgeVault: () => judgeVault(ENTRY) };
+  return { ...base, ...own, runScripts: () => headerScripts(own) };
 }

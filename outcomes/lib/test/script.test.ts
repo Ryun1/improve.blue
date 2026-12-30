@@ -38,8 +38,8 @@ for (const [name, file] of [['wrapper', WRAPPER_HEX], ['verifier', VERIFIER_HEX]
 test('textEnvelope wraps the flat bytes in two CBOR byte strings', () => {
   // 3 bytes of flat: 0x43 abcdef, then 0x44 43abcdef.
   assert.deepEqual(textEnvelope('abcdef'), { type: 'PlutusScriptV3', description: '', cborHex: '4443abcdef' });
-  // The verifier's 8,931 bytes take a two-byte length: 0x59 22e3, then 0x59 22e6.
-  assert.equal(textEnvelope(flatHexOf(VERIFIER_HEX)).cborHex.slice(0, 12), '5922e65922e3');
+  // The verifier's 11,015 bytes take a two-byte length: 0x59 2b07, then 0x59 2b0a.
+  assert.equal(textEnvelope(flatHexOf(VERIFIER_HEX)).cborHex.slice(0, 12), '592b0a592b07');
 });
 
 test('built names a script with its hash and its size in flat bytes', () => {
@@ -48,5 +48,5 @@ test('built names a script with its hash and its size in flat bytes', () => {
   assert.equal(b.name, 'verifier');
   assert.equal(b.flatHex, flatHex);
   assert.deepEqual(b.hash, scriptHash(flatHex));
-  assert.equal(b.bytes, 8931);
+  assert.equal(b.bytes, 11015);
 });

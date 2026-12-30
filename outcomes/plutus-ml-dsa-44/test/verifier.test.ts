@@ -13,10 +13,10 @@ test('check.sh rebuilds the same verifier from the challenge patch', () => {
   execFileSync(join(O, 'verifier/check.sh'), { stdio: 'pipe' });
 });
 
-test('the verifier is the 8,931-byte record, by sha256 of its hex digits', () => {
-  assert.equal(digits.length / 2, 8931);
+test('the verifier is the 11,015-byte record, by sha256 of its hex digits', () => {
+  assert.equal(digits.length / 2, 11015);
   assert.equal(
     createHash('sha256').update(digits).digest('hex'),
-    'af024d52a1196cbf19ce8f2b0d2b58617aef2b447679e3e463db166384d6a616',
+    '486802f069b4997fb59f54a355c519c37b44ca5fa61808d3559cec0b0a638322',
   );
 });

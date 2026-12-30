@@ -28,14 +28,19 @@ export type BoolEnv = Env & {
   judgeVault(): JudgeVault;
 };
 
+/** Every script of a run, as the results file's header lists them; pq-mint is the one for the entry's key. */
+export function headerScripts(env: Pick<BoolEnv, 'pq' | 'scripts' | 'mintFor'>): Built[] {
+  const { vault, accountVerify, accountSpend, alwaysTrue } = env.scripts;
+  return [vault, accountVerify, accountSpend, ...(alwaysTrue ? [alwaysTrue] : []), env.mintFor(env.pq.keyHash)];
+}
+
 /** Writes the results file's header: operator, public key, scripts with their reference outputs, the judge's vault numbers. */
 export async function refreshHeader(env: BoolEnv): Promise<void> {
   const utxos = await env.chain.utxosAt(env.operator);
-  const { vault, accountVerify, accountSpend, alwaysTrue } = env.scripts;
   setHeader(env.entry, {
     operator: env.operator,
     key: { pk: toHex(env.pq.pk), keyHash: toHex(env.pq.keyHash) },
-    scripts: [vault, accountVerify, accountSpend, ...(alwaysTrue ? [alwaysTrue] : []), env.mintFor(env.pq.keyHash)].map((b) => scriptEntry(utxos, b)),
+    scripts: headerScripts(env).map((b) => scriptEntry(utxos, b)),
     judgeVault: load(env.entry).judgeVault ?? env.judgeVault(),
   });
 }

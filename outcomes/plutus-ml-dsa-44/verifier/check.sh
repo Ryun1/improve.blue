@@ -7,7 +7,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(cd "$here/../../.." && pwd -P)
 challenge="$repo/challenges/plutus-ml-dsa-44"
-patch="$challenge/submissions/maxalexweber1-try13-20261213.patch"
+patch="$challenge/submissions/colll78-v8-20261218.patch"
 
 # git apply refuses paths beyond a symlink, and /tmp is one on macOS, so the
 # copy is worked on by its resolved path. It is removed on exit by the
@@ -21,7 +21,7 @@ cp -R "$challenge/baseline" "$tmp/tree"
 built=$(tr -cd '0-9a-fA-F' < "$tmp/tree/program.flat.hex")
 kept=$(tr -cd '0-9a-fA-F' < "$here/program.flat.hex")
 if [ "$built" = "$kept" ]; then
-  echo "verifier/program.flat.hex matches maxalexweber1-try13-20261213 ($(( ${#kept} / 2 )) bytes)"
+  echo "verifier/program.flat.hex matches colll78-v8-20261218 ($(( ${#kept} / 2 )) bytes)"
 else
   echo "verifier/program.flat.hex differs from the patched baseline" >&2
   exit 1

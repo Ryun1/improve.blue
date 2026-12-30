@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scriptContext, type Purpose } from './ctx.ts';
+import type { Data } from './data.ts';
 import type { Entry } from './entry.ts';
 import { toHex } from './hex.ts';
 import { evalCases, type Outcome, type Units } from './judge.ts';
@@ -98,6 +99,12 @@ export function withUnits(plan: Plan, units: Units[]): Plan {
 const within = (u: Units, limit: Units): boolean => u.mem <= limit.mem && u.cpu <= limit.cpu;
 const fmt = (u: Units): string => `mem ${u.mem.toLocaleString('en')}, cpu ${u.cpu.toLocaleString('en')}`;
 
+/** The context each script run of the plan is given, in planScripts order. txId is the built transaction's (32 zero bytes before it is built). */
+export function scriptContexts(plan: Plan, txId?: Uint8Array): { name: string; purpose: string; context: Data }[] {
+  const model = toModel(plan, txId);
+  return planScripts(plan).map((s) => ({ name: s.script.name, purpose: s.label, context: scriptContext(model, s.purpose) }));
+}
+
 /**
  * Each script of the plan evaluated by the judge on the context the model
  * gives it. The judge's own cap is far above a transaction's, so a run over
@@ -105,7 +112,7 @@ const fmt = (u: Units): string => `mem ${u.mem.toLocaleString('en')}, cpu ${u.cp
  * would.
  */
 export function localUnits(entry: Entry, plan: Plan, txId?: Uint8Array): LocalRun[] {
-  const model = toModel(plan, txId);
+  const contexts = scriptContexts(plan, txId);
   const scripts = planScripts(plan);
   const dir = mkdtempSync(join(tmpdir(), 'pq-settle-'));
   try {
@@ -120,7 +127,7 @@ export function localUnits(entry: Entry, plan: Plan, txId?: Uint8Array): LocalRu
     for (const [key, { script, at }] of byScript) {
       const file = join(dir, `${key}.flat.hex`);
       writeFileSync(file, script.flatHex);
-      const results = evalCases(entry, file, at.map((i) => ({ id: `s${i}`, args: [scriptContext(model, scripts[i].purpose)] })));
+      const results = evalCases(entry, file, at.map((i) => ({ id: `s${i}`, args: [contexts[i].context] })));
       results.forEach((r, j) => {
         const s = scripts[at[j]];
         runs[at[j]] = { name: s.script.name, purpose: s.label, outcome: within(r.units, TX_LIMITS) ? r.outcome : 'error', units: r.units };

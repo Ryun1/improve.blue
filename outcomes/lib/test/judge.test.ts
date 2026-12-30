@@ -24,12 +24,12 @@ const WRAPPER_HEX = join(REPO_ROOT, 'challenges/plutus-ml-dsa-44/judge/wrapper/w
 test('the record in the judge wrapper spends all four wrapper cases of seed 1', () => {
   const results = evalCases(ENTRY, VERIFIER_HEX, wrapperCases(ENTRY, 1), { wrapperHexFile: WRAPPER_HEX });
   assert.deepEqual(results.map((r) => [r.id, r.outcome]), [['w0', 'unit'], ['w1', 'unit'], ['w2', 'unit'], ['w3', 'unit']]);
-  assert.deepEqual(results[0].units, { cpu: 9008086269, mem: 15897460 });
+  assert.deepEqual(results[0].units, { cpu: 8250007880, mem: 14200027 });
 });
 
 test('check reports the size of the record', () => {
   assert.deepEqual(check(ENTRY, VERIFIER_HEX).ok, true);
-  assert.equal(check(ENTRY, VERIFIER_HEX).scriptBytes, 8931);
+  assert.equal(check(ENTRY, VERIFIER_HEX).scriptBytes, 11015);
 });
 
 test('check refuses a file that is not flat hex', () => {
