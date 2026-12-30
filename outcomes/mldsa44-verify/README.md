@@ -35,6 +35,9 @@ int ok = pq_mldsa44_verify(pk, msg, msglen, sig); /* 1 valid, 0 not */
 FIPS 204: pure ML-DSA-44 with an empty context. HashML-DSA and contexts are
 not supported. The CIP's four-byte headers are not parsed here.
 
+A Haskell package around the library, which does parse them, is in
+[`haskell/`](haskell/).
+
 ```sh
 cd c
 make              # build/libmldsa44verify.a

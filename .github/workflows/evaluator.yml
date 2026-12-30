@@ -1,0 +1,50 @@
+# outcomes/mldsa44-verify's long checks (scripts/ci/evaluator.sh), when its files change or by hand:
+# the Haskell package; the challenge's own judge on our patched copy of the record; and timings of
+# the C library, which are kept as artifacts and never decide anything. The C library's tests are in
+# ci.yml, in its jobs outcomes and arm. A fork PR's run uses the PR's own copy of these files, with
+# a read-only token and no secrets, as CI does.
+name: Evaluator
+on:
+  pull_request:
+    paths: ["outcomes/mldsa44-verify/**", ".github/workflows/evaluator.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evaluator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  haskell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci/evaluator.sh haskell
+  judge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci/evaluator.sh judge
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: judge
+          path: evaluator-out/judge.json
+          if-no-files-found: error
+  timings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci/evaluator.sh timings
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: timings
+          path: evaluator-out/timings.json
+          if-no-files-found: error

@@ -1,0 +1,93 @@
+cabal-version:   3.0
+name:            mldsa44-verify
+version:         0.1.0.0
+synopsis:        ML-DSA-44 signature verification, with the object format of CIP-0206
+description:
+  A binding to the C library in ../c, for a prototype of the Plutus builtin
+  verifyMlDsaSignature. Not audited: see README.md.
+
+license:         Apache-2.0
+category:        Cryptography
+build-type:      Simple
+
+-- cbits is a symbolic link to ../c, so the C sources are in the repository once. The C and assembly
+-- files below must be those ../c/Makefile compiles, which scripts/test/evaluator.test.sh checks.
+-- cabal does not see a change in a file that these include: after one, delete dist-newstyle.
+
+common warnings
+  default-language: Haskell2010
+  ghc-options:      -Wall
+
+library
+  import:          warnings
+  hs-source-dirs:  src
+  exposed-modules: PQ.MLDSA44
+  build-depends:
+    , base                   >=4.18 && <5
+    , bytestring             >=0.11 && <0.13
+    , mldsa44-verify:native
+
+  -- The portable code and the choice of path. No -m flag here, ever: this code runs on x86_64
+  -- machines without AVX2, BMI and ADX.
+  include-dirs:    cbits/include
+  cc-options:      -std=c99 -O2 -Wall -Wextra
+  c-sources:
+    cbits/dispatch.c
+    cbits/src/pqverify.c
+
+-- The native code, in a library of its own because cc-options cover a whole component. dispatch.c
+-- calls it only on a machine that can run it. On any other architecture it is empty.
+library native
+  import:       warnings
+  include-dirs: cbits/include
+  cc-options:   -std=c99 -O2 -Wall -Wextra
+
+  if arch(x86_64)
+    cc-options:  -mavx2 -mpopcnt -mbmi -mbmi2 -madx
+    asm-options: -mavx2 -mpopcnt -mbmi -mbmi2 -madx
+    c-sources:   cbits/src/x86_64/verify.c
+    asm-sources:
+      cbits/src/x86_64/keccak_f1600_x4_avx2_asm.S
+      cbits/src/x86_64/mldsa_intt_avx2_asm.S
+      cbits/src/x86_64/mldsa_ntt_avx2_asm.S
+      cbits/src/x86_64/mldsa_nttunpack_avx2_asm.S
+      cbits/src/x86_64/mldsa_pointwise_acc_l4_avx2_asm.S
+      cbits/src/x86_64/mldsa_pointwise_avx2_asm.S
+      cbits/src/x86_64/mldsa_poly_caddq_avx2_asm.S
+      cbits/src/x86_64/mldsa_poly_chknorm_avx2_asm.S
+      cbits/src/x86_64/mldsa_poly_use_hint_88_avx2_asm.S
+      cbits/src/x86_64/mldsa_polyz_unpack_17_avx2_asm.S
+      cbits/src/x86_64/mldsa_rej_uniform_avx2_asm.S
+      cbits/src/x86_64/pq_dot.S
+      cbits/src/x86_64/pq_forward.S
+      cbits/src/x86_64/pq_inverse.S
+      cbits/src/x86_64/pq_sparse.S
+      cbits/src/x86_64/stream_avx2.S
+      cbits/src/x86_64/stream_hybrid.S
+
+  if arch(aarch64)
+    c-sources:   cbits/src/aarch64/verify.c
+    asm-sources:
+      cbits/src/aarch64/keccak_f1600_x1_scalar_aarch64_asm.S
+      cbits/src/aarch64/keccak_f1600_x4_v8a_scalar_hybrid_aarch64_asm.S
+      cbits/src/aarch64/mldsa_intt_aarch64_asm.S
+      cbits/src/aarch64/mldsa_ntt_aarch64_asm.S
+      cbits/src/aarch64/mldsa_pointwise_montgomery_aarch64_asm.S
+      cbits/src/aarch64/mldsa_poly_caddq_aarch64_asm.S
+      cbits/src/aarch64/mldsa_poly_chknorm_aarch64_asm.S
+      cbits/src/aarch64/mldsa_poly_use_hint_88_aarch64_asm.S
+      cbits/src/aarch64/mldsa_polyvecl_pointwise_acc_montgomery_l4_aarch64_asm.S
+      cbits/src/aarch64/mldsa_polyz_unpack_17_aarch64_asm.S
+      cbits/src/aarch64/mldsa_rej_uniform_aarch64_asm.S
+      cbits/src/aarch64/pq_accumulate.S
+      cbits/src/aarch64/pq_three.S
+
+test-suite cip-0206
+  import:         warnings
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  build-depends:
+    , base
+    , bytestring
+    , mldsa44-verify
