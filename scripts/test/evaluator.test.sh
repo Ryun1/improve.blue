@@ -217,14 +217,14 @@ library native|if arch(x86_64)|asm-options: $want" ]
 }
 expect "it compiles what the Makefile does, each file in its component" same_units "$cabal"
 expect "the same flags, on the native library's x86_64 code alone" same_flags "$cabal"
-refused() { ! "$@" >/dev/null; }
+is_refused() { ! "$@" >/dev/null; }
 for f in cbits/dispatch.c cbits/src/pqverify.c; do
   # The file, moved from the main library to the native one's x86_64 c-sources.
   awk -v f="$f" '$1 == f { next } { print } $2 == "cbits/src/x86_64/verify.c" { print "      " f }' "$cabal" >"$base/moved.cabal"
-  expect "$f in the native library is refused" refused same_units "$base/moved.cabal"
+  expect "$f in the native library is refused" is_refused same_units "$base/moved.cabal"
 done
 sed 's/^  cc-options:      -std=c99/& -mavx2/' "$cabal" >"$base/flags.cabal"
-expect "a -m flag on the main library is refused" refused same_flags "$base/flags.cabal"
+expect "a -m flag on the main library is refused" is_refused same_flags "$base/flags.cabal"
 
 if [ "$failed" != 0 ]; then
   echo 'evaluator.test.sh: failed'
