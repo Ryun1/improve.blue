@@ -6,7 +6,7 @@ b62e9d2f8e2340dfe89e36db6f21d7e93a0367e45752765b724c378b65c01d42  aiken-lms/s/th
 6b097f8eca08c0e93261e40e1ded0871bc581c8b814c20bd574639230b8daa8e  aiken-lms/s/thenic95-try-20261206.html
 7c1b039e380737bc18563bb5e4c008b685928b58c04eb99b17ac752843d3915c  mldsa44-verify/agent.md
 32d41fb5032d8d357304bd075ca02b5169cd2286954afa0e2d417e5c4bfd88cc  mldsa44-verify/frontier.json
-e03df66574a44e143c6bb2d61ef13cc6810dc4e3d198742d27d877e5454c3bac  mldsa44-verify/index.html
+43e30a0c5e5bb0ff9041d5de53adce6ca61aacd714258b22186350f6620f03a7  mldsa44-verify/index.html
 d81532e89264be0b9ac05f9f1d30e115269dfe4c086ec82dec80ca2168151a4b  mldsa44-verify/s/cardanobikes-fifth-state.html
 259c316c361e766e1ed94284b96e1a65625072af2c78ebb131ec249f48c82b30  mldsa44-verify/s/cardanobikes-scalar-tail.html
 8fcb00743700c16d9044a2d094d8f0d8d5a2074c4e27983df13a9be4c7bc2d5e  mldsa44-verify/s/cardanobikes-trident-sched.html
@@ -20,7 +20,7 @@ db702cca5123d2f2967afced48da7108f8c3922a08068704d323603d45033720  mldsa44-verify
 919e65d8a35e7a2bae5b8c67c98f8938c6ae634ab6d2a3c4d0a759b1039f17b4  mldsa44-verify/s/ramosn-mldsa44-stride.html
 afce53e4d56a7c1b1033fc490ff515fd4f224c5a7b1c057749af6f1935cbf057  plutus-falcon-512/agent.md
 832405253843012bf64ac72e3a68a18fec6bddb729669b5c8c8f04eff303f470  plutus-falcon-512/frontier.json
-d113a6b9bd8c216af04a9b87f47f0c54dbcf531895f25fec6a5c95b74b02e535  plutus-falcon-512/index.html
+8fa26be7413f7e6a23138028b3916fb11b6f0313ac2b5ebe61c70941b31065ea  plutus-falcon-512/index.html
 bc13cca135420cc906656cd3b053c2907e1af0ecb9ecfce1e221854f69f4bfb7  plutus-falcon-512/s/cardanobikes-greedy-20261215.html
 a70d253dc8a1ae64dfb1407ff23c2eebbbd00514f5458d394be30192f99a92de  plutus-falcon-512/s/cardanobikes-quarters-20261214.html
 13a4bf60c199afa8a7aaec47e5e6bd3dd4c538a88c7aa103e3eb9217aca22e91  plutus-falcon-512/s/cardanobikes-try-20261214.html
@@ -36,7 +36,7 @@ f30d9023ef7aaae3225b5d24aac0c3188001bb9be009f55c8d0b0e8d8a0234c1  plutus-falcon-
 735798a8a9fd64ff4c924a81a2b2c6a2fb18b226e33c12923d759eba2b055d87  plutus-falcon-512/s/wolf31o2-try-20261214.html
 6a5000b25ecded5ff422fed754b81e901496a0fc29d278ec5eb7264b35b99df4  plutus-ml-dsa-44/agent.md
 b040663977c196a4430465dcc5df887fae590fb2a092c878b208c2acfbc50496  plutus-ml-dsa-44/frontier.json
-10f208f88db84a48d72ec25027f9cd8bc5757bf2b1252ba7a717517b9b2f9a35  plutus-ml-dsa-44/index.html
+3f3d7f6a1e608be1ee043bc94a0fea3710325c760b0481091a9e693990d74199  plutus-ml-dsa-44/index.html
 5ee44ec4ea5e520091692e24e3f9a9b2f7f3c30600ec531eaabeaa045dc2c371  plutus-ml-dsa-44/s/cardanobikes-try2-20261210.html
 eb2aaf101f090a1ab3abaddedcc51201ab1f9ce6d4a8b418175bdc80109ee085  plutus-ml-dsa-44/s/colll78-v2-20261211.html
 cf05e9e0f13c878e47bd688d6ddd7f798a95452605ad37a4d505cb2874c534b7  plutus-ml-dsa-44/s/colll78-v3-20261211.html
@@ -61,7 +61,7 @@ c9632a7a8e1083f4db76196cafdaeaeadd94776d0e6e75830fc917bbcaa2e7da  plutus-ml-dsa-
 3a12de40bcf8c4670e96be333ae2e6e43ae2939c5dd4f5502d2731c21ecc8dc3  plutus-ml-dsa-44/s/michele-nuzzi-v2-20261210.html
 3150de643263f3cfec213da22ca1b85085fc9fb0868a46dc50276c5c3494ed44  plutus-slh-dsa/agent.md
 c6d1716b010105c3107c49a9b2a60db5ebb4206082f91ec07cbab85eab5a608b  plutus-slh-dsa/frontier.json
-fdd8b6f8297e168b58e618d1324ae071730c6eb25040ea0063e2c070e94f59f5  plutus-slh-dsa/index.html
+3b740e333153386b68c3f346c88c507ecea69c11e9fa311356897d33d34601d3  plutus-slh-dsa/index.html
 62c8773dddb2470ca3cb41cd7a0706f013a16ce75a7d29459f90600454a089ed  plutus-slh-dsa/s/cardanochest-shared-prefix.html
 07aba33fae886306ee700fcea580bed710c25b2a3182e35df0494391640fea22  plutus-slh-dsa/s/ramosn-spark-slh-dsa.html
 1408ebd7be79ced5bfd7b13c5a6d4b96c448379d798409b412e546d2dd7d442d  plutus-slh-dsa/s/ryun1-try-20261206.html

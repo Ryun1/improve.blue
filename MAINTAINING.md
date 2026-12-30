@@ -399,6 +399,11 @@ description (the Open Graph tags of `web/src/layout.ts`) with one picture for th
 first comment has the command; draw it again when the headline in `site.toml` changes. X keeps
 a card it has fetched for some days, so a new picture shows late on links already posted.
 
+A challenge whose metric is `speedup` (CPU time) has its record graph drawn from the
+head-to-head gains of its records, multiplied up from the baseline (`web/src/chain.ts`): the
+measured values move with the CI machine, so a better record is often measured lower. The
+graph calls that value cumulative; the rest of the page gives the measured one.
+
 The pages are checked by golden files, not by parity with cb. `web/test/golden.test.ts`
 builds the repository and the three fixtures of `scripts/dev/web-fixture.sh` (hostile,
 edge, private) from a pinned commit of this repository, so the goldens move only with
