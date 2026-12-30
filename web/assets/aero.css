@@ -95,6 +95,10 @@ body.aero details.menu[open] .menupanel {
   box-shadow: 0 0 0 1px var(--frame-edge), inset 0 0 0 1px var(--frame-edge), 0 18px 50px rgba(0, 20, 60, .5);
   -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
 }
+/* The last menu of the nav opens leftwards where its panel would leave a narrow window */
+@media (max-width: 960px) {
+  body.aero .top > details.menu[open]:last-child .menupanel { left: auto; right: 0; }
+}
 body.aero .mgroup { margin: 0; padding: 10px 14px 4px; font: 400 12px var(--sans); letter-spacing: 0; text-transform: none; }
 body.aero .mi {
   grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: center;

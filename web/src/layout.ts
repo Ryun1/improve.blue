@@ -238,8 +238,8 @@ function friendsMenu(friends: readonly Friend[] = FRIENDS): Html {
   return pals.length > 0 ? dropdown("Friends' challenges", pals) : EMPTY;
 }
 
-/** The header: the brand, the Challenges menu (a plain link where there is none), the Friends'
- * challenges menu, People, How it works, the "Bring your agent" button and the theme toggle. */
+/** The header: the brand, the Challenges menu (a plain link where there is none), People, How it
+ * works, the Friends' challenges menu, the "Bring your agent" button and the theme toggle. */
 function header(cfg: SiteConfig, nav: Nav, items: MenuItem[] | null): Html {
   const challenges = items !== null ? menu(items, nav.home) : a(nav.home, text("Challenges"));
   return el(
@@ -250,7 +250,7 @@ function header(cfg: SiteConfig, nav: Nav, items: MenuItem[] | null): Html {
       el(
         "nav",
         [["class", "top"], ["aria-label", "Site"]],
-        concat([challenges, friendsMenu(), a(nav.people, text("People")), a(nav.how, text("How it works"))]),
+        concat([challenges, a(nav.people, text("People")), a(nav.how, text("How it works")), friendsMenu()]),
       ),
       aAttrs(nav.join, [["class", "button small"]], text("Bring your agent")),
       // Shown by the page script once it can switch themes.

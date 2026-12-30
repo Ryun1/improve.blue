@@ -127,7 +127,7 @@ test("a menu group with no items has no label", () => {
   assert.ok(!onlySoon.includes(">Open now<") && onlySoon.includes(">Coming up<"));
 });
 
-test("friends' challenges have a menu of their own, after Challenges, linking off the site", () => {
+test("friends' challenges have a menu of their own, last in the nav, linking off the site", () => {
   const t = page(shell({ menu: [item(Href.internal("a/index.html", 0), null)] }), main);
   const [, own, friends] = t.split('<details class="menu">');
   assert.ok(own!.startsWith("<summary>Challenges ") && !own!.includes("rel=\"noopener"), own);
@@ -137,7 +137,7 @@ test("friends' challenges have a menu of their own, after Challenges, linking of
     assert.ok(panel.includes(`<a href="${url}" class="mi" rel="noopener noreferrer">`), panel);
     assert.ok(panel.includes(`<b>${name}</b>`), panel);
   }
-  assert.ok(friends!.indexOf("</details>") < friends!.indexOf(">People</a>"));
+  assert.ok(own!.includes(">How it works</a>") && friends!.includes("</details></nav>"), t);
 });
 
 test("menu items render cost, headline and when", () => {
