@@ -231,7 +231,7 @@ test("a hollow dot only for an id that was never promoted", () => {
 test("faces and labels stay off the edges", () => {
   const c = ch("minimise", 100.0, 9.0, [baseEntry(100.0), att("2026-12-02T00:00:00Z", "promotion", "promoted", 10.0, "a")]);
   for (const svg of check(c)) {
-    const bottom = svg.includes("chart-wide") ? 198 : 178;
+    const bottom = svg.includes("chart-wide") ? 198 : 238;
     const rest = svg.slice(svg.indexOf('class="av-ring"'));
     assert.ok(svg.includes('class="av-ring"'), "a face");
     const num = (k: string): number => {
@@ -447,7 +447,7 @@ test("a CPU-timed challenge's line only steps towards better", () => {
     assert.equal(ys.length, 2);
     assert.ok(ys[1]! > ys[0]!, `a step back up: ${ys}`);
     assert.ok(w.includes("Record 1.545× cumulative<"), w);
-    assert.ok(w.includes("bar at least 1.0100× the record<"), w);
+    assert.ok(w.includes(w.includes("chart-wide") ? "bar at least 1.0100× the record<" : "bar at least 1.0100×<"), w);
     assert.ok(w.includes("Record: 1.500× cumulative, 1.5000× the baseline, measured 1.600×, a, 2026-12-02 00:00 UTC"), w);
     assert.ok(w.includes("Record: 1.545× cumulative, 1.0300× the record before it, measured 1.400×, b, 2026-12-03 00:00 UTC"), w);
     assert.ok(w.includes("Valid, not a record: 1.0050× the record, measured 1.700×, c, 2026-12-03 12:00 UTC"), w);
@@ -525,7 +525,24 @@ test("every face links to its GitHub profile", () => {
 
 test("no strip for failed checks when there are none", () => {
   const ok = [baseEntry(1.0), att("2026-12-02T00:00:00Z", "promotion", "promoted", 2, "a")];
-  assert.deepEqual(check(ch("maximise", 1.0, 2.1, ok)).map((w) => attr(w, "viewBox")[0]), ["0 0 720 222", "0 0 360 202"]);
+  assert.deepEqual(check(ch("maximise", 1.0, 2.1, ok)).map((w) => attr(w, "viewBox")[0]), ["0 0 720 222", "0 0 360 262"]);
   const failed = [...ok, att("2026-12-03T00:00:00Z", "pr", "rejected", null, "b")];
-  assert.deepEqual(check(ch("maximise", 1.0, 2.1, failed)).map((w) => attr(w, "viewBox")[0]), ["0 0 720 260", "0 0 360 240"]);
+  assert.deepEqual(check(ch("maximise", 1.0, 2.1, failed)).map((w) => attr(w, "viewBox")[0]), ["0 0 720 260", "0 0 360 300"]);
+});
+
+test("the bar's label stays by its line among many faces", () => {
+  // mldsa44-verify on 2026-12-30.
+  const rows = ([
+    ["14T00:34", 1.0246], ["14T01:07", 1.0556], ["14T03:39", 1.018], ["14T11:40", 1.0105], ["14T15:12", 1.0388], ["14T15:55", 1.0142],
+    ["14T22:27", 1.0162], ["15T09:58", 1.017], ["15T18:53", 1.0166], ["15T23:10", 1.0163], ["16T11:47", 1.0173], ["26T02:15", 1.0218],
+  ] as const).map(([t, r], i) => paired(`2026-12-${t}:00Z`, "promotion", "promoted", 1.6, `s${i}`, [i === 0 ? 1.6246 : r]));
+  const c = speedup(rows, { baseline: { value: 1.0, at: "2026-12-13T21:24:59Z" } });
+  c["attempts"] = (c["attempts"] as O[]).filter((a) => a["status"] !== "baseline");
+  for (const size of ["wide", "narrow"] as const) {
+    const w = htmlStr(recordChart(c, "2026-12-30T20:00:00Z", size)!);
+    const g = w.slice(w.indexOf('class="bar-line"'));
+    const [line, label] = [Number(/ y1="([0-9.]+)"/.exec(g)![1]), Number(/<text[^>]* y="([0-9.]+)"/.exec(g)![1])];
+    assert.ok(label - line > -8 && label - line < 45, `${size}: bar at ${line}, label at ${label}`);
+    assert.deepEqual(overlaps(w), []);
+  }
 });

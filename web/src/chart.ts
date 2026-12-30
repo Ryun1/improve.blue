@@ -17,7 +17,7 @@ import { barFor, epoch, minus, outcome, ratioNeeded, recordIsBaseline, targetTex
 import { rustExp, rustFixed } from "./rustfmt.ts";
 import { rustTrim, splitWhitespace } from "./text.ts";
 
-/** The chart's two sizes: CSS shows one of them. `wide` is 720×260, `narrow` 360×240, each 38 less
+/** The chart's two sizes: CSS shows one of them. `wide` is 720×260, `narrow` 360×300, each 38 less
  * without failed checks. */
 export type ChartSize = "wide" | "narrow";
 
@@ -447,8 +447,8 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
         ? [720, 260, 64, 24, 16]
         : [720, 260, 64, 76, 16]
       : was === null
-        ? [360, 240, 48, 12, 14]
-        : [360, 240, 48, 58, 14];
+        ? [360, 300, 48, 12, 14]
+        : [360, 300, 48, 58, 14];
   const bottom = full - 62; // the plot's floor; dates, then the failure band if any, below it
   const h = s.fails.length > 0 ? full : bottom + 24;
   const maxi = isMax(c);
@@ -502,10 +502,12 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   const heights = (xx: number, yy: number): [number, number][] =>
     Array.from({ length: h }, (_, k): [number, number][] => [[xx, yy - k], [xx, yy + k]]).flat();
   /** Along a line: from its start to its end, first at the preferred height, then on its
-   * other side; then any height at its start. */
+   * other side, then further and further off on the preferred side (up to 30); then any height at
+   * its start. */
   const along = (prefer: number, other: number): [number, number][] => {
     const xs = Array.from({ length: Math.ceil((w - r - l) / 6) }, (_, k) => l + 6 + 6 * k);
-    return [...xs.map((xx): [number, number] => [xx, prefer]), ...xs.map((xx): [number, number] => [xx, other]), ...heights(l + 6, prefer)];
+    const away = Array.from({ length: 15 }, (_, k) => prefer + Math.sign(prefer - other) * 2 * (k + 1));
+    return [...[prefer, other, ...away].flatMap((yy) => xs.map((xx): [number, number] => [xx, yy])), ...heights(l + 6, prefer)];
   };
 
   // Who: each person's GitHub avatar, in a ring, linked to their profile: under each record (clear
@@ -536,8 +538,12 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     });
   };
   // The records first, so that they get the best places; the others are drawn under them.
-  const recFaces = lay(s.records.slice(1), 22, [20, 44, 68, -20, -44], 21, "av-ring");
-  faces.push(...lay(s.tries, 14, [0, -16, 16, -32, 32], 15, "av-ring av-try"), ...recFaces);
+  const [recs, tries] = [s.records.slice(1), s.tries];
+  const recFaces =
+    size === "wide" ? lay(recs, 22, [20, 44, 68, -20, -44], 21, "av-ring") : lay(recs, 17, [17, 36, 55, 74, -17, -36], 17, "av-ring");
+  const tryFaces =
+    size === "wide" ? lay(tries, 14, [0, -16, 16, -32, 32], 15, "av-ring av-try") : lay(tries, 11, [0, -13, 13, -26, 26], 12, "av-ring av-try");
+  faces.push(...tryFaces, ...recFaces);
   for (const q of [...s.tries, ...s.records]) drawn.push([x(q.t) - 4, y(q.v) - 4, x(q.t) + 4, y(q.v) + 4]);
   for (const v of [...gs.map((g) => g[1]), ...(s.toBeat !== null && !closed ? [s.toBeat] : [])]) drawn.push([l, y(v) - 1, w - r, y(v) + 1]);
 
@@ -643,7 +649,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     if (tt !== null) {
       // Under the line (the bar is always better than the record, so below it) and at its start,
       // where the line is still up at the baseline and the newest faces are not.
-      parts.push(place("", "start", s.chained ? `bar ${ratioNeeded(maxi, bipsOf(c))} the record` : `bar ${minus(tt)}`, along(ty + 14, ty - 5)));
+      parts.push(place("", "start", s.chained ? `bar ${ratioNeeded(maxi, bipsOf(c))}${size === "wide" ? " the record" : ""}` : `bar ${minus(tt)}`, along(ty + 14, ty - 5)));
     }
     body.push(el("g", [["class", "bar-line"]], concat(parts)));
   }
