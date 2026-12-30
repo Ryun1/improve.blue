@@ -262,6 +262,8 @@ export function loadClosings(root: string, slugs: string[]): Closings {
     if (lstatSync(file, { throwIfNoEntry: false }) === undefined) continue;
     try {
       const results = join(root, "..", "outcomes", slug, "results");
+      // Without the directory there is no evidence to doubt (web-fixture.sh copies no outcomes/).
+      if (lstatSync(results, { throwIfNoEntry: false }) === undefined) throw new Error(`outcomes/${slug}/results: missing`);
       const evidence = (name: EvidenceFile): string | null => {
         const path = join(results, name);
         return lstatSync(path, { throwIfNoEntry: false }) === undefined ? null : readRegular(path, name);

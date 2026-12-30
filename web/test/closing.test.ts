@@ -308,6 +308,14 @@ test("loadClosings fails on evidence that disagrees about its network", () => {
   }
 });
 
+// A fixture or a partial checkout copies challenges/ without outcomes/: nothing is in doubt there.
+test("loadClosings skips a closing with no results directory at all", () => {
+  const dir = mkdtempSync(join(tmpdir(), "web-closing-none-"));
+  mkdirSync(join(dir, "challenges/x"), { recursive: true });
+  writeFileSync(join(dir, "challenges/x/closing.toml"), TOML);
+  assert.deepEqual([...loadClosings(join(dir, "challenges"), ["x"]).keys()], []);
+});
+
 // The site leaves out a closing.toml that does not check, with only a warning: this is what fails.
 test("this repository's closing files check, and every closed challenge has one", () => {
   const slugs = readdirSync(ROOT).filter((s) => existsSync(join(ROOT, s, "challenge.toml")));
