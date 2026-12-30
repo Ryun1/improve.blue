@@ -14,13 +14,16 @@
 # 3. aiken-keccak: the Python models check themselves; the generators and the benchmark, run
 #    again, must give exactly the committed files (the benchmark's costs come from the cost model,
 #    so they are the same on every machine); `aiken check`.
-# 4. The Node tests, offline (PQ_DEMO_OFFLINE=1, Koios pointed at a closed port, the keys
+# 4. mldsa44-verify's C library: `make test` in its c/ (where its source comes from, and every case
+#    on the native path, which must run here, and on the portable one, also under ASan and UBSan).
+# 5. The Node tests, offline (PQ_DEMO_OFFLINE=1, Koios pointed at a closed port, the keys
 #    directory an empty one). Most of them need the judge binaries or cardano-cli. The one test
 #    that may be skipped is the live Koios one; every skipped test is printed, and another is a
 #    failure.
 #
-# No demo step is run. Every part of 2 to 4 runs; the script exits 1 if any failed. Needs Node 24,
-# Python 3.9 or later, rustup, curl and git; writes the judges' binaries to challenges/*/judge/bin/.
+# No demo step is run. Every part of 2 to 5 runs; the script exits 1 if any failed. Needs Node 24,
+# Python 3.9 or later, rustup, curl, git, make and a C compiler with the sanitizers; writes the
+# judges' binaries to challenges/*/judge/bin/.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -125,7 +128,10 @@ part 'aiken-keccak: bench/run.py' python3 -B "$keccak/bench/run.py"
 part 'aiken-keccak: the generated files are the committed ones' git diff --exit-code --stat -- "$keccak"
 part 'aiken-keccak: aiken check' env -C "$keccak" aiken check
 
-# 4. The Node tests.
+# 4. mldsa44-verify's C library.
+part 'mldsa44-verify: the C library' make -C outcomes/mldsa44-verify/c -j4 REQUIRE_NATIVE=1 test
+
+# 5. The Node tests.
 export PQ_DEMO_OFFLINE=1 PQ_DEMO_KOIOS=http://127.0.0.1:9/api/v1 PQ_DEMO_KEYS="$work/keys"
 unset PQ_DEMO_RESULTS PQ_DEMO_JUDGE_BIN
 part 'node tests' env -C outcomes node --test --test-reporter=spec --test-reporter-destination=stdout \

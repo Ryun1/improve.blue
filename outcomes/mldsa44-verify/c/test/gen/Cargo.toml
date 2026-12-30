@@ -1,0 +1,16 @@
+[package]
+name = "gen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Test cases for ../test_verify.c and ../bench.c, signed and checked by RustCrypto's ml-dsa"
+
+[dependencies]
+# The versions the challenge's judge uses (challenges/mldsa44-verify/judge/harness).
+ml-dsa = "=0.1.2"
+hybrid-array = "=0.4.15"
+sha3 = "=0.10.9"
+hex = "0.4"
+
+# Not a member of any workspace.
+[workspace]

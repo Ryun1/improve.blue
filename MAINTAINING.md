@@ -507,7 +507,8 @@ is shared, or still written for one challenge:
   Aiken of `challenges/aiken-lms/aiken.pin` and the cardano-cli of
   `outcomes/cardano-cli.pin`, each checked against its sha256. A missing
   tool fails the job; only the live Koios test is skipped, and the log
-  names it.
+  names it. It also runs `make test` of mldsa44-verify's C library
+  (`outcomes/mldsa44-verify/c/`), as the arm job does on aarch64.
 - Job timeouts are sized for plutus-ml-dsa-44, the slowest judge, from
   runs on an idle Apple M2 laptop (2026-12-09), taking a runner as twice
   as slow plus the cold build, with each estimate at most 0.6 of its

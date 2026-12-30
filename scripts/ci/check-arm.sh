@@ -8,7 +8,8 @@
 # candidate/ a copy of baseline/, which is what cb's patch mode makes of an empty patch. Then,
 # from the workspace, as cb runs them: ./setup.sh, ./build.sh, ./verifier/run and ./bench/run,
 # the last two with CB_SEED=1. Prints each command's JSON. Fails if any exits non-zero, or if
-# verify's object does not say "ok": true.
+# verify's object does not say "ok": true. Then, if the challenge left a C library in
+# outcomes/SLUG/c/, that library's own tests (`make test`), whose native path must run here.
 #
 # Nothing here ranks: bench's metrics are printed for the log and compared with nothing. Its
 # `guard` may say `unstable` on a shared arm runner; only a failed bench (exit 1 or 2) fails the
@@ -64,3 +65,10 @@ CB_SEED=1 step verify ./verifier/run
 grep -q '"ok": true' "$work/verify.json" || die "$slug: verify did not say ok"
 CB_SEED=1 step bench ./bench/run
 echo "check-arm.sh: $slug passed setup, build and verify on $(uname -m); bench ran (unranked)"
+
+lib=$root/outcomes/$slug/c
+if [ -d "$lib" ]; then
+  echo "=== the C library of outcomes/$slug"
+  make -C "$lib" -j4 REQUIRE_NATIVE=1 test || die "$slug: the C library's tests failed"
+  echo "check-arm.sh: outcomes/$slug/c passed its tests on $(uname -m)"
+fi

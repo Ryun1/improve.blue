@@ -1,0 +1,46 @@
+outcomes/mldsa44-verify
+Licensed under the Apache License, Version 2.0 (the repository's LICENSE),
+except as stated below.
+
+c/src/ (all but the files and lines c/patches/any-length.patch adds)
+  The final record of challenges/mldsa44-verify: that challenge's baseline
+  with submissions/lisicky-seamless.patch (lisicky, pull request #210),
+  which builds on earlier entries of ramosn, wolf31o2, cardanobikes and
+  lisicky (the patches in that directory name what each builds on). The
+  new files and the entry points are Apache-2.0 OR ISC OR MIT, as each
+  file says.
+
+  The baseline is mldsa-native v2.1.0,
+  https://github.com/pq-code-package/mldsa-native, commit
+  c9999d77599a9f0f0281ad745ad59a83f177b22c, trimmed to ML-DSA-44 verify. A
+  fork of the public domain Dilithium reference implementation
+  (pq-crystals/dilithium). Licensed under Apache-2.0 OR ISC OR MIT; each
+  file states its own SPDX-License-Identifier, and the file headers are kept
+  verbatim. The full licence text is in c/src/mldsa_native/LICENSE.
+  Copyright (c) The mldsa-native project authors; Copyright (c) The
+  mlkem-native project authors. In the aarch64 backend's assembly also:
+  Copyright (c) 2021-2022 Arm Limited; Copyright (c) 2022 Arm Limited;
+  Copyright (c) 2022 Hanno Becker; Copyright (c) 2022 Matthias Kannwischer;
+  Copyright (c) 2023 Amin Abdulrahman, Matthias Kannwischer. The LICENSE
+  file also names Copyright (c) 2020 Dougall Johnson. Several of the x86_64
+  backend's .S files are, per their headers, derived from the public domain
+  AVX2 Dilithium implementation.
+  The challenge's NOTICE (challenges/mldsa44-verify/NOTICE) says how it was
+  trimmed.
+
+c/patches/any-length.patch and what it adds to c/src/ (mu.inc, anylength.h
+and the changed lines)
+  Written for this repository. Apache-2.0 OR ISC OR MIT, like the files it
+  changes.
+
+vectors/cip-0206.json
+  CIP-0206's test vectors, cardano-foundation/CIPs, commit
+  09adeffd14c0d57c9fd6ce0944e9f24be421e634, unchanged. CC-BY-4.0. See
+  vectors/SOURCE.md.
+
+The tests of c/ also read files of challenges/mldsa44-verify/vectors/
+(Project Wycheproof, Apache-2.0) and challenges/plutus-ml-dsa-44/vectors/
+(NIST ACVP-Server and CIP-0206); those directories say where each is from.
+The test-case generator, c/test/gen/, uses the RustCrypto crates its
+Cargo.lock names, fetched by cargo under their own licences. No part of
+them is in the library.

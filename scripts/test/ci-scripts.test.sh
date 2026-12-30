@@ -3967,6 +3967,19 @@ test_check_arm_runs_the_challenge_commands_on_the_baseline() {
   expect "verify and bench with seed 1" test "$(grep -c 'seed=1 ' calls)" = 2
   expect "candidate/ is the baseline" test "$(grep -c 'same=yes' calls)" = 4
   expect "says it passed" has out '^check-arm.sh: fake passed setup, build and verify'
+  # With a C library in outcomes/, its tests run last, and must pass.
+  mkdir -p repo/outcomes/fake/c
+  printf 'test:\n\t@echo "library native=$(REQUIRE_NATIVE)" >>"%s/calls"; exit $${EXIT_lib:-0}\n' "$PWD" \
+    >repo/outcomes/fake/c/Makefile
+  : >calls
+  TMPDIR=$PWD repo/scripts/ci/check-arm.sh fake >out 2>&1
+  expect "the library's tests run last, native path required" test "$(tail -n 1 calls)" = 'library native=1'
+  set +e
+  EXIT_lib=1 TMPDIR=$PWD repo/scripts/ci/check-arm.sh fake >out 2>&1
+  rc=$?
+  set -e
+  expect "a failed library test fails (got $rc)" test "$rc" = 1
+  expect "says it was the library" has out "fake: the C library's tests failed"
   : >calls
   set +e
   OK=false TMPDIR=$PWD repo/scripts/ci/check-arm.sh fake >out 2>&1
