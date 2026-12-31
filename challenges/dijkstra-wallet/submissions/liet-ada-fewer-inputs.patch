@@ -1,0 +1,1251 @@
+Challenge: dijkstra-wallet
+Builds-on: ryun1-token-cuts
+Model: Claude Opus 5.6
+Harness: Claude Code
+Summary: Drops inputs that bring little, regroups token change freely, better odds for tokens never sent
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -8,6 +8,31 @@
+ //!   it, or your changes to it, make the last line `pub use one_big::OneBig as Entry;`.
+ //! - [`planner::Planner`], which searches and looks ahead, and was the first record at about 1.06.
+ //!
++//! This entry is that planner as the record before had it, which cuts the tokens that come back into
++//! outputs at the ends of policies, and betters the best cut in place. New are, in the order of what
++//! they are worth (each measured on 3,000 wallets, with a standard error of 0.02 to 0.07):
++//!
++//! - **Fewer inputs.** A set of 8 UTxOs or more, which a large payment needs, was only ever made longer.
++//!   Now the search also tries it without the 1 to 64 that bring least lovelace for what they cost, and
++//!   sets of up to 15 without each one of theirs. It goes on for one more round. 0.8%.
++//! - **Better odds for tokens never sent.** Of a kind that the wallet has one unit of, or has had for
++//!   long, less is expected; and more in all if there are many such kinds. In a cut, these kinds stay
++//!   with their policy, and policies go by their mean rate. 0.5%.
++//! - **Token change grouped anew.** A cut divides a list, so that only neighbours share an output. For
++//!   the three best sets of inputs, kinds, policies and whole outputs then move to any other output as
++//!   long as that helps. 0.25%.
++//! - Only 0.7 of what a UTxO with tokens would have cost later is counted as saved when it is spent,
++//!   since many would be spent soon for other reasons. 0.1%.
++//! - For a payment of nearly everything, when the tokens do not all fit in a transaction: inputs by what
++//!   they free for each byte that they add to those chosen before. Makes a few payments that failed.
++//! - A cut is priced without being built, and the count of instructions is fitted anew, with a limit
++//!   within a search too. That is what pays for the rest.
++//!
++//! What did not help: to drop a UTxO from a set when others hold the tokens that it is there for, a
++//! price for ada that is locked beside tokens, or for payments that may get out of reach, the token
++//! rates that fit the payments of simulated wallets best, more transactions whose next payments are
++//! played, and more ways to play them.
++//!
+ //! A wallet may take 1,000 million instructions. Going over is as bad as an invalid transaction: see
+ //! RULES.md. A few wallets have thousands of tokens, and to read them for each payment takes a third
+ //! of that already.
+diff --git a/src/planner.rs b/src/planner.rs
+--- a/src/planner.rs
++++ b/src/planner.rs
+@@ -20,11 +20,11 @@
+ //! The search itself is in [`search`]: which UTxOs may be spent ([`inputs`]), how to cut the tokens
+ //! that come back, and what to do with the ADA that is left over.
+ //!
+-//! It costs about 6% less than [`crate::one_big`], on wallets that it was not tuned on. The numbers in
++//! It costs about 9% less than [`crate::one_big`], on wallets that it was not tuned on. The numbers in
+ //! capitals were tuned by trying others, on other wallets than those.
+ //!
+ //! The planner keeps count of its instructions, about ([`work`]), and searches less for the few
+-//! wallets that would need more than an entry is allowed ([`Planner::effort`]). That costs it 0.1%.
++//! wallets that would need more than an entry is allowed ([`Planner::effort`]). That costs it 0.2%.
+ 
+ mod future;
+ mod inputs;
+@@ -50,34 +50,36 @@
+ const LEAST: f64 = ADA as f64;
+ 
+ /// Instructions that the planner may use for a wallet, by its own estimate. The judge allows 1,000
+-/// million, and a wallet that needs more is lost, or the entry rejected. The mean is 280 million, but about
+-/// one wallet in 1,000 would need more than allowed, with hundreds of UTxOs or thousands of tokens.
+-/// With this limit, the most that any of 30,000 wallets needed was 801 million.
+-const MOST_WORK: f64 = 770e6;
++/// million, and a wallet that needs more is lost, or the entry rejected. The mean is 330 million, but
++/// about one wallet in 30 would need more than this, with hundreds of UTxOs or thousands of tokens.
++const MOST_WORK: f64 = 850e6;
+ /// The most payments that a scored wallet makes.
+ const MOST_PAYMENTS: u32 = 240;
+ 
+-/// How many instructions the parts of the planner take, about, and rather too many than too few:
+-/// fitted to what 1,200 wallets needed. Each of them needed 0.73 to 1.25 times the sum, and none of
+-/// those above 600 million more than 1.12 times. Fit them again if you change what the planner does.
++/// How many instructions the parts of the planner take, about, fitted to what 114 wallets needed. Of
++/// the 77 heaviest of 4,200 others, each needed 0.85 to 1.06 times the sum. Fit them again if you change
++/// what the planner does.
+ mod work {
+     /// Reading a UTxO, or a token in one, and all that is worked out about it once a payment.
+-    pub const UTXO: f64 = 4_200.0;
+-    pub const TOKEN: f64 = 460.0;
++    pub const UTXO: f64 = 4_400.0;
++    pub const TOKEN: f64 = 1_050.0;
+     /// The same if the simple rule makes the payment, with the payment itself.
+     pub const SIMPLE_UTXO: f64 = 2_000.0;
+     pub const SIMPLE_TOKEN: f64 = 650.0;
+     /// Pricing the transactions with one set of inputs.
+-    pub const SET: f64 = 64_000.0;
++    pub const SET: f64 = 87_000.0;
+     /// A token in a part of the token change, for each way to cut it.
+-    pub const CUT_TOKEN: f64 = 640.0;
++    pub const CUT_TOKEN: f64 = 560.0;
++    /// The same when it is grouped anew.
++    pub const MOVE_TOKEN: f64 = 370.0;
+     /// Playing the next payments in one way; and in it, choosing a UTxO with tokens to join, for
+     /// each choice and for each UTxO passed over.
+-    pub const WAY: f64 = 1_550.0;
+-    pub const JOIN: f64 = 600.0;
+-    pub const PASSED_OVER: f64 = 25.0;
+-    /// A search with [`QUICK`](super::QUICK) on average, and the most that nearly any search takes.
+-    pub const QUICK: f64 = 1e6;
++    pub const WAY: f64 = 1_110.0;
++    pub const JOIN: f64 = 740.0;
++    pub const PASSED_OVER: f64 = 24.0;
++    /// Less than this is too little for a search with [`FULL`](super::FULL), and what nearly any search
++    /// stays below.
++    pub const LEAST_FULL: f64 = 1.2e6;
+     pub const DEAR_SEARCH: f64 = 10e6;
+ }
+ 
+@@ -127,11 +129,11 @@
+             self.habits = Habits::of(view.utxos.len());
+             self.table = CountTable::new(self.habits.arrivals_per_payment);
+         }
+-        let Some(effort) = self.effort(view) else {
++        let Some((effort, allowance, limit)) = self.effort(view) else {
+             return self.simple.pay(view, payment);
+         };
+         let wallet = self.look(view, payment);
+-        let mut search = Search::new(&wallet, effort);
++        let mut search = Search::new(&wallet, effort, allowance, limit);
+         let tx = search.cheapest();
+         self.work += search.work;
+         let tx = tx?;
+@@ -146,25 +148,26 @@
+ impl Planner {
+     /// How much to search for this payment, so that there are instructions left for all that may
+     /// follow. `None` if there are none to spare: then the simple rule must do. Counts what it takes
+-    /// to look at the wallet.
+-    fn effort(&mut self, view: &View) -> Option<&'static Effort> {
++    /// to look at the wallet. Also gives the instructions that the search should take, about, and those
++    /// that it must not go over.
++    fn effort(&mut self, view: &View) -> Option<(&'static Effort, f64, f64)> {
+         let utxos = view.utxos.len() as f64;
+         let tokens = view.utxos.iter().map(|u| u.assets.len()).sum::<usize>() as f64;
+         let look = work::UTXO * utxos + work::TOKEN * tokens;
+         let simple = work::SIMPLE_UTXO * utxos + work::SIMPLE_TOKEN * tokens;
+-        let left = MOST_WORK - self.work;
+         let to_come = MOST_PAYMENTS.saturating_sub(self.asked) as f64;
+ 
+-        let left = left - look - work::DEAR_SEARCH;
+-        let effort = if left < simple * to_come {
+-            // The simple rule must be able to make every later payment, however many there are.
++        // The simple rule must be able to make every later payment, however many there are. What is
++        // left besides is for this payment and half of those that may come, which is what to expect.
++        let spare = MOST_WORK - self.work - look - simple * to_come;
++        let share = spare / (1.0 + to_come / 2.0);
++        let allowance = share - (look - simple);
++        let effort = if spare < work::DEAR_SEARCH {
+             None
+-        } else if left < (look + work::QUICK) * to_come / 2.0 {
+-            // A quick search should be: it is far better than the simple rule. Half of the payments
+-            // that may come is what to expect, and a full search until then is worth the risk.
+-            Some(&QUICK)
++        } else if allowance < work::LEAST_FULL {
++            Some((&QUICK, allowance, spare))
+         } else {
+-            Some(&FULL)
++            Some((&FULL, allowance, spare))
+         };
+         self.work += if effort.is_some() { look } else { simple };
+         effort
+@@ -178,6 +181,7 @@
+             self.hidden_deposits = 0;
+         }
+ 
++        self.kinds.now = self.asked;
+         let mut bundle = |assets: &Assets| {
+             let tokens = self.kinds.numbered(assets);
+             (!tokens.is_empty()).then(|| self.kinds.bundle(tokens))
+@@ -195,13 +199,15 @@
+         let needed = needed(&mut self.kinds, payment);
+ 
+         let mut holders = vec![0; self.kinds.count()];
++        let mut held_of = vec![0u64; self.kinds.count()];
+         let bundles = self.bundles.iter().map(|(_, bundle)| bundle);
+         let bundles = bundles.chain(&pending).flatten();
+         for token in bundles.flat_map(|b| &b.tokens) {
+             holders[token.kind] += 1;
++            held_of[token.kind] += token.quantity;
+         }
+         let to_come = payments_to_come(self.asked);
+-        self.kinds.learn(self.asked, &needed, holders, to_come);
++        self.kinds.learn(self.asked, &needed, holders, &held_of, to_come);
+ 
+         let coins = view.utxos.iter().map(|u| u.coin);
+         let coins: u64 = coins.chain(view.pending.iter().map(|c| c.coin)).sum();
+diff --git a/src/planner/future.rs b/src/planner/future.rs
+--- a/src/planner/future.rs
++++ b/src/planner/future.rs
+@@ -89,6 +89,11 @@
+         let table = self.0[i] + (useful - i as f64) * (self.0[i + 1] - self.0[i]);
+         BYTE * (table + CountTable::SWEEP * (count as f64 - useful))
+     }
++
++    /// The least that this can be.
++    pub fn least(&self) -> f64 {
++        BYTE * self.0.iter().copied().fold(f64::INFINITY, f64::min)
++    }
+ }
+ 
+ /// What may happen before a payment, and how large the payment is.
+diff --git a/src/planner/inputs.rs b/src/planner/inputs.rs
+--- a/src/planner/inputs.rs
++++ b/src/planner/inputs.rs
+@@ -5,8 +5,9 @@
+ 
+ use super::kinds::{Kind, Token};
+ use super::wallet_now::{Wallet, FREED};
+-use super::{ADA, BYTE};
++use super::{ADA, BYTE, INPUT};
+ use std::collections::BTreeSet;
++use wallet::ledger::{COINS_PER_UTXO_BYTE, FEE_FIXED, MAX_TX_SIZE};
+ 
+ pub type Set = Vec<usize>;
+ 
+@@ -222,10 +223,90 @@
+             }
+             set.sort_unstable();
+             sets.push(set);
++            sets.extend(self.packed(cover));
+         }
+         sets
+     }
+ 
++    /// For a payment of nearly everything in a wallet whose tokens do not all fit in a transaction: the
++    /// UTxOs that free most lovelace for each byte. What one adds to the length depends on those that
++    /// were chosen before: a kind, a policy or a signature that is there already costs nothing more.
++    fn packed(&self, cover: &Set) -> Option<Set> {
++        const LOVELACE: f64 = COINS_PER_UTXO_BYTE as f64;
++        // An output for the tokens, and one more for each 5,000 bytes of them.
++        const OUTPUT: f64 = 65.0;
++        let output_bytes = |tokens: f64| (tokens / 4_900.0).ceil() * OUTPUT;
++        let all: f64 = self.utxos.iter().map(|u| 36.0 + u.bundle.map_or(0, |b| b.bytes) as f64).sum();
++        let empty = self.size.bytes(FEE_FIXED) as f64 + 10.0;
++        let account = if self.account() > 0 { 140.0 } else { 0.0 };
++        let room = MAX_TX_SIZE as f64 - empty - account - 60.0;
++        if all < room {
++            return None;
++        }
++        let mut kinds = vec![false; self.kinds.count()];
++        let mut policies = BTreeSet::new();
++        let mut keys = BTreeSet::new();
++        let mut chosen = vec![false; self.utxos.len()];
++        let (mut inputs, mut tokens) = (0.0, 0.0);
++        let mut coin = (self.account() - self.sends) as f64;
++        let mut set = vec![];
++        let mut next: Vec<usize> = cover.clone();
++        loop {
++            for i in next.drain(..) {
++                let u = &self.utxos[i];
++                inputs += 37.0 + if keys.insert(u.key) { 101.0 } else { 0.0 };
++                for t in u.bundle.iter().flat_map(|b| &b.tokens) {
++                    if !std::mem::replace(&mut kinds[t.kind], true) {
++                        let new = policies.insert(self.kinds.policy(t.kind));
++                        tokens += t.bytes as f64 + if new { 31.0 } else { 0.0 };
++                    }
++                }
++                coin += u.coin as f64;
++                chosen[i] = true;
++                set.push(i);
++            }
++            let outputs = output_bytes(tokens);
++            let locked = LOVELACE * (tokens + outputs + 160.0 * outputs / OUTPUT);
++            let size = inputs + tokens + outputs;
++            // The fee, and a little to put somewhere.
++            if coin - locked >= 160_000.0 + 44.0 * (empty + size) + 60_000.0 {
++                set.sort_unstable();
++                return Some(set);
++            }
++            let left = room - size;
++            let mut best: Vec<(f64, usize, f64)> = vec![];
++            for (i, u) in self.utxos.iter().enumerate().filter(|(i, _)| !chosen[*i]) {
++                let mut own = 37.0 + if keys.contains(&u.key) { 0.0 } else { 101.0 };
++                let mut more = 0.0;
++                let mut last = usize::MAX;
++                for t in u.bundle.iter().flat_map(|b| &b.tokens) {
++                    if !kinds[t.kind] {
++                        let policy = self.kinds.policy(t.kind);
++                        let new = policy != last && !policies.contains(&policy);
++                        last = policy;
++                        more += t.bytes as f64 + if new { 31.0 } else { 0.0 };
++                    }
++                }
++                own += more;
++                let gain = u.coin as f64 - (LOVELACE + 44.0) * more - 44.0 * (own - more);
++                if own <= left && gain > 0.0 {
++                    best.push((gain / own, i, own));
++                }
++            }
++            best.sort_by(|a, b| b.0.total_cmp(&a.0));
++            let mut left = left - OUTPUT;
++            for (_, i, own) in best.iter().take(1 + set.len() / 8) {
++                if *own <= left || next.is_empty() {
++                    left -= own;
++                    next.push(*i);
++                }
++            }
++            if next.is_empty() || set.len() + next.len() > MOST_INPUTS {
++                return None;
++            }
++        }
++    }
++
+     /// Of these UTxOs with tokens, the two whose tokens take the fewest bytes.
+     fn two_shortest(&self, of: impl Iterator<Item = usize>) -> Vec<usize> {
+         let bytes = |i: usize| self.utxos[i].spare.rewriting;
+@@ -241,7 +322,7 @@
+     }
+ 
+     /// Sets close to a good one: with small ADA-only UTxOs of the same keys, which cost no signature
+-    /// now and would cost one later, or without one of its UTxOs.
++    /// now and would cost one later, or without some of its UTxOs.
+     pub fn near(&self, set: &Set) -> Vec<Set> {
+         let keys: BTreeSet<u8> = set.iter().map(|i| self.utxos[*i].key).collect();
+         let mut small = self.ada.clone();
+@@ -252,7 +333,26 @@
+                 sets.push(with(set, small.iter().take(count).copied()));
+             }
+         }
+-        if (2..8).contains(&set.len()) {
++        if set.len() >= 8 {
++            // Of a long set, those that bring least for what they cost.
++            let worth = |i: &usize| {
++                let u = &self.utxos[*i];
++                let coin = match u.bundle {
++                    Some(_) => u.spare.coin + FREED,
++                    None => u.coin as f64,
++                };
++                coin / (u.spare.rewriting + INPUT)
++            };
++            let mut order = set.clone();
++            order.sort_by(|a, b| worth(a).total_cmp(&worth(b)));
++            for count in [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64] {
++                if count < set.len() {
++                    let fewer = set.iter().filter(|i| !order[..count].contains(i));
++                    sets.push(fewer.copied().collect());
++                }
++            }
++        }
++        if (2..16).contains(&set.len()) {
+             for i in 0..set.len() {
+                 let mut fewer = set.clone();
+                 fewer.remove(i);
+diff --git a/src/planner/kinds.rs b/src/planner/kinds.rs
+--- a/src/planner/kinds.rs
++++ b/src/planner/kinds.rs
+@@ -3,6 +3,7 @@
+ use super::BYTE;
+ use crate::math::exp;
+ use crate::traffic::KIND_REPEAT;
++use std::cell::RefCell;
+ use std::collections::BTreeMap;
+ use wallet::ledger::uint_len;
+ use wallet::{AssetId, Assets};
+@@ -16,6 +17,12 @@
+ const PRIOR_KINDS: f64 = 10.0;
+ /// How often a payment takes a kind from every UTxO that has it, not from one of them.
+ const TAKES_ALL: f64 = 0.35;
++/// Of the kinds never sent: how likely one is of which the wallet holds a single unit, against the
++/// others, and the payments after which one that was not sent is half as likely.
++const SINGLE: f64 = 0.2;
++const AGE: f64 = 60.0;
++/// So many kinds never sent, weighted by those two, are usual. With more, more of them are sent.
++const USUAL_UNSENT: f64 = 40.0;
+ /// Bytes that one more token output costs over its life.
+ const ONE_MORE_OUTPUT: f64 = 70.0;
+ /// Bytes of a policy and of the head of its list of names.
+@@ -26,6 +33,7 @@
+ /// A kind of token by its number in [`Kinds`], which is quicker to compare than its name.
+ pub type Kind = usize;
+ 
++#[derive(Clone)]
+ struct KindInfo {
+     id: AssetId,
+     policy: usize,
+@@ -34,10 +42,12 @@
+     /// How many payments asked for it, and which was the first.
+     times_sent: u32,
+     first_sent: u32,
++    /// The payment before which the wallet first had it.
++    first_seen: u32,
+ }
+ 
+ /// Every kind that the wallet has held or was asked for.
+-#[derive(Default)]
++#[derive(Clone, Default)]
+ pub struct Kinds {
+     all: Vec<KindInfo>,
+     /// Those that a payment asked for, in no order, and how many times payments did.
+@@ -50,6 +60,13 @@
+     rate: Vec<f64>,
+     /// How many UTxOs have each kind.
+     holders: Vec<u32>,
++    /// How often a payment opens a UTxO because of each kind: one that is there, and one more.
++    opens_old: Vec<f64>,
++    opens_new: Vec<f64>,
++    /// A place to count the names of each policy, all 0 in between.
++    names: RefCell<Vec<u8>>,
++    /// The number of the payment asked for now.
++    pub now: u32,
+ }
+ 
+ /// An amount of a kind.
+@@ -62,9 +79,10 @@
+ }
+ 
+ /// Tokens that share a UTxO, or will. Their order does not matter here.
++#[derive(Clone)]
+ pub struct Bundle {
+     pub tokens: Vec<Token>,
+-    policies: usize,
++    pub policies: usize,
+     /// What the tokens add to the length of an output.
+     pub bytes: usize,
+ }
+@@ -83,6 +101,7 @@
+                     place: 0,
+                     times_sent: 0,
+                     first_sent: 0,
++                    first_seen: self.now,
+                 });
+             }
+             self.token(kind, *quantity)
+@@ -99,16 +118,40 @@
+         }
+     }
+ 
++    pub fn policy(&self, kind: Kind) -> usize {
++        self.all[kind].policy
++    }
++
+     pub fn count(&self) -> usize {
+         self.all.len()
+     }
+ 
+-    /// The kinds that are sent most first; the ledger's order decides between equals.
++    /// Kinds sent before come first, those sent most at the front. The others stay with their policy,
++    /// and policies go by the mean rate of theirs. The ledger's order decides between equals.
+     pub fn sort_by_rate(&self, tokens: &mut [Token]) {
+-        tokens.sort_unstable_by(|a, b| {
+-            let by_rate = self.rate[b.kind].total_cmp(&self.rate[a.kind]);
+-            by_rate.then_with(|| self.all[a.kind].place.cmp(&self.all[b.kind].place))
++        let mut sums: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
++        for t in tokens.iter().filter(|t| self.all[t.kind].times_sent == 0) {
++            let sum = sums.entry(self.all[t.kind].policy).or_default();
++            sum.0 += self.rate[t.kind];
++            sum.1 += 1.0;
++        }
++        let key = |t: &Token| {
++            let info = &self.all[t.kind];
++            if info.times_sent > 0 {
++                (true, self.rate[t.kind], info.place)
++            } else {
++                let (sum, count) = sums[&info.policy];
++                (false, sum / count, info.place)
++            }
++        };
++        let mut keyed: Vec<_> = tokens.iter().map(|t| (key(t), *t)).collect();
++        keyed.sort_unstable_by(|(a, _), (b, _)| {
++            let by_rate = b.0.cmp(&a.0).then(b.1.total_cmp(&a.1));
++            by_rate.then(a.2.cmp(&b.2))
+         });
++        for (to, (_, from)) in tokens.iter_mut().zip(keyed) {
++            *to = from;
++        }
+     }
+ 
+     /// As an output of a transaction has them.
+@@ -120,26 +163,11 @@
+     }
+ 
+     pub fn bundle(&self, tokens: Vec<Token>) -> Bundle {
+-        // The head of a policy's list of names is a byte longer from this many on.
+-        const MANY: u8 = 24;
+-        // Of each policy. No need to count beyond that: there may be thousands, and small is quick.
+-        let mut names = vec![0u8; self.policies.len()];
+-        let (mut policies, mut bytes) = (0, 0);
+-        for token in &tokens {
+-            let names = &mut names[self.all[token.kind].policy];
+-            *names = names.saturating_add(1);
+-            bytes += token.bytes;
+-            if *names == 1 {
+-                policies += 1;
+-                bytes += POLICY;
+-            } else if *names == MANY {
+-                bytes += 1;
+-            }
+-        }
++        let (policies, bytes) = self.length(&tokens);
+         Bundle {
+             tokens,
+             policies,
+-            bytes: 1 + uint_len(policies as u64) + bytes,
++            bytes,
+         }
+     }
+ 
+@@ -170,12 +198,14 @@
+     }
+ 
+     /// Learns from payment number `now`, which asks for the kinds `sent`, and works out all rates.
+-    /// `holders`: how many UTxOs have each kind. `to_come`: payments still expected.
++    /// `holders`: how many UTxOs have each kind. `held_of`: how much of each there is. `to_come`:
++    /// payments still expected.
+     ///
+     /// The kinds sent before, in order of how often, get the shares of [`KIND_REPEAT`], mixed with
+-    /// this wallet's own counts. The rest is shared evenly by the kinds never sent. Fewer of those
+-    /// appear as time goes on, and only so many that the shares of the kinds before them leave room.
+-    pub fn learn(&mut self, now: u32, sent: &[Token], holders: Vec<u32>, to_come: usize) {
++    /// this wallet's own counts. The rest is for the kinds never sent. Fewer of those appear as time
++    /// goes on, and only so many that the shares of the kinds before them leave room. A kind gets
++    /// less of it if there is a single unit, and the longer the wallet has had it.
++    pub fn learn(&mut self, now: u32, sent: &[Token], holders: Vec<u32>, held_of: &[u64], to_come: usize) {
+         // Only a new kind changes places.
+         if self.rate.len() < self.all.len() {
+             for (place, kind) in self.numbers.values().enumerate() {
+@@ -205,43 +235,95 @@
+         let per_payment = (asked + PRIOR_RATE * PRIOR_PAYMENTS) / (now as f64 + PRIOR_PAYMENTS);
+ 
+         let new_kinds = new_kinds(known.len(), per_payment, to_come);
+-        let held = holders.iter().filter(|n| **n > 0).count();
+-        let known_held = known.iter().filter(|k| holders[**k] > 0).count();
+-        let each = new_kinds / (held - known_held).max(1) as f64;
+         self.rate.clear();
+-        self.rate.resize(all.len(), each);
++        let mut unsent = 0.0;
++        for (k, info) in all.iter().enumerate() {
++            let single = if held_of[k] == 1 { SINGLE } else { 1.0 };
++            let weight = single / (1.0 + (now - info.first_seen) as f64 / AGE);
++            if holders[k] > 0 && info.times_sent == 0 {
++                unsent += weight;
++            }
++            self.rate.push(weight);
++        }
++        let level = (unsent / USUAL_UNSENT).sqrt().sqrt().clamp(0.4, 4.0);
++        let each = level * new_kinds / unsent.max(1.0);
++        self.rate.iter_mut().for_each(|rate| *rate *= each);
+         for (i, kind) in known.iter().enumerate() {
+             let share = match KIND_REPEAT.get(i) {
+                 Some(share) if i < PLACES => *share,
+-                _ => KIND_REPEAT[PLACES] / 10.0,
++                _ => KIND_REPEAT[PLACES] * 0.1,
+             };
+             let count = all[*kind].times_sent as f64 + PRIOR_KINDS * share;
+             self.rate[*kind] = per_payment * count / (asked + PRIOR_KINDS);
+         }
+         self.holders = holders;
++        let opens = |more: f64| {
++            let holders = self.holders.iter().map(move |n| *n as f64 + more);
++            let one = |(rate, holders): (&f64, f64)| {
++                rate * (TAKES_ALL + (1.0 - TAKES_ALL) / holders)
++            };
++            self.rate.iter().zip(holders).map(one).collect()
++        };
++        let (old, new) = (opens(0.0), opens(1.0));
++        self.opens_old = old;
++        self.opens_new = new;
++    }
++
++    /// The place next to `at`, at most `most` away, where these tokens go from one policy to another; `at`
++    /// itself if there is none. To cut a policy in two writes it out twice.
++    pub fn policy_ends(&self, tokens: &[Token], at: usize, most: usize) -> usize {
++        let policy = |i: usize| self.all[tokens[i].kind].policy;
++        let ends = |i: &usize| *i > 0 && *i < tokens.len() && policy(*i - 1) != policy(*i);
++        (0..=most)
++            .flat_map(|d| [at.saturating_sub(d), at + d])
++            .find(ends)
++            .unwrap_or(at)
+     }
+ 
+-    /// Lovelace that it is expected to cost to have these tokens in one UTxO, over `payments`.
+-    /// `is_new`: this UTxO will be made, besides those that have the kinds now.
++    /// How many policies these tokens have, and what the tokens add to the length of an output.
++    pub fn length(&self, tokens: &[Token]) -> (usize, usize) {
++        // The head of a policy's list of names is a byte longer from this many on.
++        const MANY: u8 = 24;
++        // Of each policy. No need to count beyond that: there may be thousands, and small is quick.
++        let mut names = self.names.borrow_mut();
++        if names.len() < self.policies.len() {
++            names.resize(self.policies.len(), 0);
++        }
++        let (mut policies, mut bytes) = (0, 0);
++        for token in tokens {
++            let names = &mut names[self.all[token.kind].policy];
++            *names = names.saturating_add(1);
++            bytes += token.bytes;
++            if *names == 1 {
++                policies += 1;
++                bytes += POLICY;
++            } else if *names == MANY {
++                bytes += 1;
++            }
++        }
++        // All 0 again for the next.
++        tokens.iter().for_each(|t| names[self.all[t.kind].policy] = 0);
++        (policies, 1 + uint_len(policies as u64) + bytes)
++    }
++
++    /// Lovelace that it is expected to cost to have these tokens, of so many policies, in one UTxO, over
++    /// `payments`. `is_new`: this UTxO will be made, besides those that have the kinds now.
+     ///
+     /// When the first of them is sent, all the others are written out again. After that they either
+     /// stay together and are written out each time, or are cut into groups of the best size, at the
+     /// price of [`ONE_MORE_OUTPUT`] for each.
+-    pub fn waiting_cost(&self, bundle: &Bundle, is_new: bool, payments: f64) -> f64 {
+-        let count = bundle.tokens.len();
++    pub fn waiting_cost(&self, tokens: &[Token], policies: usize, is_new: bool, payments: f64) -> f64 {
++        let count = tokens.len();
+         if count < 2 {
+             return 0.0;
+         }
+         // How often a payment opens this UTxO because of each kind.
+-        let opens = |token: &Token| {
+-            let holders = self.holders[token.kind] as f64 + if is_new { 1.0 } else { 0.0 };
+-            self.rate[token.kind] * (TAKES_ALL + (1.0 - TAKES_ALL) / holders)
+-        };
+-        let policies = (POLICY * bundle.policies) as f64;
++        let opens = if is_new { &self.opens_new } else { &self.opens_old };
++        let policies = (POLICY * policies) as f64;
+         // Sums over the tokens: how often they are sent, squared, and the bytes sent with them.
+         let (mut rate, mut squares, mut bytes, mut bytes_sent) = (0.0, 0.0, 0.0, 0.0);
+-        for token in &bundle.tokens {
+-            let r = opens(token);
++        for token in tokens {
++            let r = opens[token.kind];
+             let b = token.bytes as f64;
+             rate += r;
+             squares += r * r;
+@@ -261,8 +343,8 @@
+         let mut the_first_again = 0.0;
+         // Neighbours are often as likely to be sent as each other.
+         let (mut last, mut sent) = (0.0, 0.0);
+-        for token in &bundle.tokens {
+-            let r = opens(token);
++        for token in tokens {
++            let r = opens[token.kind];
+             if r != last {
+                 last = r;
+                 sent = 1.0 - exp(-r * left);
+diff --git a/src/planner/search.rs b/src/planner/search.rs
+--- a/src/planner/search.rs
++++ b/src/planner/search.rs
+@@ -3,8 +3,9 @@
+ use super::future::{add_ada, Start, Sums, WAYS};
+ use super::inputs::{Set, MOST_INPUTS};
+ use super::kinds::{Bundle, Token};
+-use super::wallet_now::{by_yield, Spare, Wallet, TOKEN_UTXO};
++use super::wallet_now::{by_yield, Spare, Wallet};
+ use super::{work, ADA, BYTE, LEAST};
++use std::cell::Cell;
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::ops::Range;
+ use std::rc::Rc;
+@@ -29,15 +30,17 @@
+     rounds: usize,
+     /// Kinds that may get an output of their own.
+     alone: usize,
++    /// Sets of inputs whose token change is grouped anew in the end.
++    regrouped: usize,
+ }
+ 
+-/// To play 30, all of them in every way, would gain 0.1% for three times the instructions. The second
+-/// round is worth 0.2%, and the second and third kind alone 0.4%.
++/// The third round is worth 0.15%, and to group the token change anew 0.25%.
+ pub const FULL: Effort = Effort {
+     played: 20,
+     few_ways: 16,
+-    rounds: 2,
++    rounds: 3,
+     alone: 3,
++    regrouped: 3,
+ };
+ /// For wallets that are so large that all payments with [`FULL`] would take too long. Costs 1% more.
+ pub const QUICK: Effort = Effort {
+@@ -45,14 +48,29 @@
+     few_ways: 8,
+     rounds: 1,
+     alone: 1,
++    regrouped: 0,
+ };
+ 
+-/// Transactions that are kept while the search goes on.
+-const KEPT: usize = 40;
++/// Shares of its allowance after which a search starts no other round, and does not group anew. More
++/// than 1: what a dear search takes, the later ones go without, and they rarely need it. And the share
++/// that grouping one set may take.
++const LAST_ROUND: f64 = 2.0;
++const LAST_REGROUPING: f64 = 2.5;
++const ONE_REGROUPING: f64 = 0.3;
++
+ /// Sets of inputs whose neighbours are looked at.
+ const REFINED: usize = 3;
++/// Transactions that are kept while the search goes on.
++const KEPT: usize = 40;
++/// Parts and outputs of a cut, at most.
++const MOST_PARTS: usize = 45;
++const MOST_GROUPS: usize = 60;
+ /// Ways to cut the token change that are kept for each set of inputs.
+-const CUTS: usize = 4;
++const CUTS: usize = 8;
++/// How far a cut moves so as not to divide a policy, as a share of a part.
++const SNAP: f64 = 0.5;
++/// How often the best cut is changed in one place for a better one, at most.
++const BETTERED: usize = 12;
+ 
+ /// What happens to the ADA that is left over: the parts add up to 1.
+ struct Plan {
+@@ -153,6 +171,7 @@
+ }
+ 
+ /// A set of inputs, and what depends on it alone.
++#[derive(Clone)]
+ struct Spend {
+     inputs: Set,
+     /// Those of them that have tokens.
+@@ -220,10 +239,16 @@
+     pub work: f64,
+     /// Transactions of this price or more are not worth keeping.
+     too_dear: f64,
++    /// The least that the ADA-only UTxOs can cost after any.
++    least_to_come: f64,
++    /// Instructions that this search should take, about, and those after which it must make do with
++    /// what it has found.
++    allowance: f64,
++    limit: f64,
+ }
+ 
+ impl<'a> Search<'a> {
+-    pub fn new(wallet: &'a Wallet<'a>, effort: &'static Effort) -> Search<'a> {
++    pub fn new(wallet: &'a Wallet<'a>, effort: &'static Effort, allowance: f64, limit: f64) -> Search<'a> {
+         Search {
+             effort,
+             wallet,
+@@ -234,6 +259,9 @@
+             found: vec![],
+             work: 0.0,
+             too_dear: f64::INFINITY,
++            least_to_come: wallet.future.counts_now.least(),
++            allowance,
++            limit,
+         }
+     }
+ 
+@@ -241,10 +269,16 @@
+     pub fn cheapest(&mut self) -> Option<Tx> {
+         self.look_at(self.wallet.input_sets());
+         for _ in 0..self.effort.rounds {
+-            for spend in self.best_spends() {
++            if self.work > LAST_ROUND * self.allowance {
++                break;
++            }
++            for spend in self.best_spends(REFINED) {
+                 self.look_at(self.wallet.near(&self.spends[spend].inputs));
+             }
+         }
++        if self.work < LAST_REGROUPING * self.allowance {
++            self.regroup_best();
++        }
+         self.sort_found();
+         self.found.truncate(self.effort.played);
+ 
+@@ -295,7 +329,7 @@
+     /// Keeps a transaction if it is cheap enough, given the price of everything but the ADA-only
+     /// UTxOs.
+     fn add(&mut self, mut new: Candidate, spend: &Spend, price: f64) {
+-        if price >= self.too_dear {
++        if price + self.least_to_come >= self.too_dear {
+             return;
+         }
+         let w = self.wallet;
+@@ -308,17 +342,17 @@
+         if new.price < self.too_dear {
+             self.found.push(new);
+         }
+-        if self.found.len() == 4 * KEPT {
++        if self.found.len() == 2 * KEPT {
+             self.sort_found();
+         }
+     }
+ 
+     /// The sets of inputs of the cheapest transactions so far.
+-    fn best_spends(&mut self) -> Vec<usize> {
++    fn best_spends(&mut self, most: usize) -> Vec<usize> {
+         self.sort_found();
+         let mut best = vec![];
+         for c in &self.found {
+-            if !best.contains(&c.spend) && best.len() < REFINED {
++            if !best.contains(&c.spend) && best.len() < most {
+                 best.push(c.spend);
+             }
+         }
+@@ -327,6 +361,9 @@
+ 
+     fn look_at(&mut self, sets: Vec<Set>) {
+         for inputs in sets {
++            if self.work > self.limit && !self.found.is_empty() {
++                break;
++            }
+             // A few above the usual limit may still fit.
+             let fits = !inputs.is_empty() && inputs.len() <= MOST_INPUTS + 20;
+             if !fits || !self.seen.insert(inputs.clone()) {
+@@ -390,11 +427,10 @@
+     /// hold the tokens to send.
+     ///
+     /// The kinds sent most are likely to be sent again: up to three of them get an output of their
+-    /// own. The others are cut, in order of how often they are sent, into parts of the same size.
++    /// own. The others are cut, in order of how often they are sent, into parts of the same size, but for
++    /// policies, which stay whole if they can. The best of these cuts is then bettered in place.
+     fn cut_tokens(&mut self, inputs: &[usize]) -> Option<Vec<Cut>> {
+         const PARTS: [usize; 14] = [1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25, 32, 40];
+-        const MOST_PARTS: usize = 45;
+-        const MOST_GROUPS: usize = 60;
+         let mut tokens = self.token_change(inputs)?;
+         let w = self.wallet;
+         if tokens.is_empty() {
+@@ -403,62 +439,312 @@
+         w.kinds.sort_by_rate(&mut tokens);
+ 
+         let count = tokens.len();
+-        // Many cuts share a part.
+-        let mut made: BTreeMap<(usize, usize), Vec<Rc<Group>>> = BTreeMap::new();
+-        let mut added = 0.0;
+-        let mut groups = |from: usize, to: usize| -> Vec<Rc<Group>> {
+-            let part = made.entry((from, to)).or_insert_with(|| {
+-                added += work::CUT_TOKEN * (to - from) as f64;
+-                self.groups(&tokens[from..to])
+-            });
+-            part.clone()
++        // Many cuts share a part. What each costs, and in how many outputs it is.
++        let mut made: BTreeMap<(usize, usize), (f64, usize)> = BTreeMap::new();
++        let added = Cell::new(0.0);
++        let left = self.limit - self.work;
++        let mut price = |from: usize, to: usize| -> (f64, usize) {
++            *made.entry((from, to)).or_insert_with(|| {
++                added.set(added.get() + work::CUT_TOKEN * (to - from) as f64);
++                self.price_of(&tokens[from..to])
++            })
+         };
+-        let mut cuts = vec![];
++        // What each costs, and where its parts end.
++        let mut cuts: Vec<(f64, Vec<usize>)> = vec![];
+         for alone in 0..=self.effort.alone.min(count) {
+-            let single: Vec<Rc<Group>> = (0..alone).flat_map(|i| groups(i, i + 1)).collect();
++            let mut single = (0.0, 0);
++            for i in 0..alone {
++                let one = price(i, i + 1);
++                single = (single.0 + one.0, single.1 + one.1);
++            }
+             let others = count - alone;
+             if others == 0 {
+-                cuts.push(Cut::new(single));
++                cuts.push((single.0, (1..=alone).collect()));
+                 continue;
+             }
+             for parts in PARTS {
+-                if parts > others || alone + parts > MOST_PARTS {
++                let enough = added.get() > left && !cuts.is_empty();
++                if enough || parts > others || alone + parts > MOST_PARTS {
+                     break;
+                 }
+-                let mut all = single.clone();
+-                for i in 0..parts {
+-                    all.extend(groups(
+-                        alone + i * others / parts,
+-                        alone + (i + 1) * others / parts,
+-                    ));
++                let mut all = single;
++                let most = (SNAP * others as f64 / parts as f64) as usize;
++                let mut from = alone;
++                let mut marks: Vec<usize> = (1..=alone).collect();
++                for i in 1..=parts {
++                    let mut to = alone + i * others / parts;
++                    if most > 0 && i < parts {
++                        to = w.kinds.policy_ends(&tokens, to, most);
++                    }
++                    if to > from {
++                        let part = price(from, to);
++                        all = (all.0 + part.0, all.1 + part.1);
++                        marks.push(to);
++                        from = to;
++                    }
+                 }
+-                if all.len() > MOST_GROUPS {
++                if all.1 > MOST_GROUPS {
+                     break;
+                 }
+-                let new = Cut::new(all);
+-                let price = new.price();
+                 // Past the best number of parts, more only make it worse.
+-                let worse = parts > 1 && cuts.last().is_some_and(|c| c.price() < price);
+-                let better = cuts.iter().filter(|c| c.price() < price).count();
++                let worse = parts > 1 && cuts.last().is_some_and(|c| c.0 < all.0);
++                let better = cuts.iter().filter(|c| c.0 < all.0).count();
+                 if worse && better >= CUTS {
+                     break;
+                 }
+-                cuts.push(new);
++                cuts.push((all.0, marks));
+             }
+         }
+ 
+-        self.work += added;
++        // Change the best of them in one place at a time.
++        let best = (0..cuts.len()).min_by(|a, b| cuts[*a].0.total_cmp(&cuts[*b].0));
++        if let Some(best) = best.filter(|_| count > 1) {
++            let mut price = |from: usize, to: usize| price(from, to).0;
++            let mut marks = cuts[best].1.clone();
++            let mut changed = false;
++            for _ in 0..BETTERED {
++                if added.get() > left {
++                    break;
++                }
++                let mut most = (1.0, None);
++                for i in 0..marks.len() {
++                    let from = if i == 0 { 0 } else { marks[i - 1] };
++                    let end = marks[i];
++                    let now = price(from, end);
++                    // In two.
++                    if end - from > 1 && marks.len() < MOST_PARTS {
++                        let middle = (from + end) / 2;
++                        let near = w.kinds.policy_ends(&tokens, middle, (end - from) / 2);
++                        for at in [from + 1, near, middle, end - 1] {
++                            if from < at && at < end {
++                                let gain = now - price(from, at) - price(at, end);
++                                if gain > most.0 {
++                                    most = (gain, Some((i, Some(at), false)));
++                                }
++                            }
++                        }
++                    }
++                    let Some(next) = marks.get(i + 1).copied() else {
++                        continue;
++                    };
++                    // With the next, or a border elsewhere.
++                    let now = now + price(end, next);
++                    let gain = now - price(from, next);
++                    if gain > most.0 {
++                        most = (gain, Some((i, None, true)));
++                    }
++                    let before = w.kinds.policy_ends(&tokens, (from + end) / 2, (end - from) / 2);
++                    let after = w.kinds.policy_ends(&tokens, (end + next) / 2, (next - end) / 2);
++                    for at in [end - 1, end + 1, before, after] {
++                        if from < at && at < next && at != end {
++                            let gain = now - price(from, at) - price(at, next);
++                            if gain > most.0 {
++                                most = (gain, Some((i, Some(at), true)));
++                            }
++                        }
++                    }
++                }
++                let Some((i, at, instead)) = most.1 else {
++                    break;
++                };
++                changed = true;
++                match (at, instead) {
++                    (Some(at), true) => marks[i] = at,
++                    (Some(at), false) => marks.insert(i, at),
++                    (None, _) => {
++                        marks.remove(i);
++                    }
++                }
++            }
++            if changed {
++                let mut from = 0;
++                let mut all = 0.0;
++                for to in &marks {
++                    all += price(from, *to);
++                    from = *to;
++                }
++                cuts.push((all, marks));
++            }
++        }
++
++        self.work += added.get();
+ 
+         // The first, all in one output, is the shortest: always keep it.
+         let mut order: Vec<usize> = (0..cuts.len()).collect();
+-        order.sort_by(|a, b| cuts[*a].price().total_cmp(&cuts[*b].price()));
++        order.sort_by(|a, b| cuts[*a].0.total_cmp(&cuts[*b].0));
+         let shortest = order[CUTS.min(order.len())..].contains(&0);
+         order.truncate(CUTS);
+         if shortest {
+             order.push(0);
+         }
+-        let mut cuts: Vec<Option<Cut>> = cuts.into_iter().map(Some).collect();
+-        Some(order.iter().filter_map(|i| cuts[*i].take()).collect())
++        let mut built: BTreeMap<(usize, usize), Vec<Rc<Group>>> = BTreeMap::new();
++        let mut build = |marks: &Vec<usize>| {
++            let mut from = 0;
++            let mut all = vec![];
++            for to in marks {
++                let part = built.entry((from, *to));
++                all.extend_from_slice(part.or_insert_with(|| self.groups(&tokens[from..*to])));
++                from = *to;
++            }
++            Cut::new(all)
++        };
++        Some(order.iter().map(|i| build(&cuts[*i].1)).collect())
++    }
++
++    /// What it costs to put these tokens in an output now, and to have them there. Also how many outputs
++    /// that takes, as the ledger does not allow too many in one.
++    fn price_of(&self, tokens: &[Token]) -> (f64, usize) {
++        let w = self.wallet;
++        let (policies, bytes) = w.kinds.length(tokens);
++        if bytes <= MAX_VALUE_SIZE - 9 {
++            return ((65 + bytes) as f64 * BYTE + w.having(tokens, policies, true), 1);
++        }
++        let all = self.groups(tokens);
++        let price = |g: &Rc<Group>| (65 + g.bundle.bytes) as f64 * BYTE + g.to_come;
++        (all.iter().map(price).sum(), all.len())
++    }
++
++    /// Looks for a better cut of the token change for the inputs of the best transactions so far.
++    fn regroup_best(&mut self) {
++        let mut done: Vec<Set> = vec![];
++        for spend in self.best_spends(3 * self.effort.regrouped) {
++            let old = self.spends[spend].clone();
++            if done.len() >= self.effort.regrouped || self.work > self.allowance {
++                break;
++            }
++            if old.with_tokens.is_empty() {
++                continue;
++            }
++            let new = done.contains(&old.with_tokens);
++            if !new {
++                done.push(old.with_tokens.clone());
++                let best = old.cuts.iter().min_by(|a, b| a.price().total_cmp(&b.price()));
++                let Some(best) = best else {
++                    continue;
++                };
++                let mut parts: Vec<Vec<Token>> =
++                    best.groups.iter().map(|g| g.bundle.tokens.clone()).collect();
++                if parts.iter().map(|p| p.len()).sum::<usize>() < 3 || !self.regroup(&mut parts) {
++                    continue;
++                }
++                let all: Vec<_> = parts.iter().flat_map(|p| self.groups(p)).collect();
++                if all.len() > MOST_GROUPS {
++                    continue;
++                }
++                self.cuts.insert(old.with_tokens.clone(), Some(Rc::new([Cut::new(all)])));
++            }
++            let Some(Some(cuts)) = self.cuts.get(&old.with_tokens) else {
++                continue;
++            };
++            if cuts.len() != 1 || Rc::ptr_eq(cuts, &old.cuts) {
++                continue;
++            }
++            let cuts = cuts.clone();
++            self.spends.push(Rc::new(Spend {
++                cuts,
++                ..(*old).clone()
++            }));
++            self.price_all(self.spends.len() - 1);
++            self.work += work::SET / 4.0;
++        }
++    }
++
++    /// Moves policies, single kinds and whole parts between the parts of a cut, wherever they lie, as long as
++    /// that helps. False if nothing did.
++    fn regroup(&mut self, parts: &mut Vec<Vec<Token>>) -> bool {
++        const PASSES: usize = 6;
++        let w = self.wallet;
++        let added = Cell::new(0.0);
++        let most = ONE_REGROUPING * self.allowance.min(self.limit);
++        let me = &*self;
++        let price = |tokens: &[Token]| -> f64 {
++            added.set(added.get() + work::MOVE_TOKEN * tokens.len() as f64);
++            if tokens.is_empty() {
++                0.0
++            } else {
++                me.price_of(tokens).0
++            }
++        };
++        let mut prices: Vec<f64> = parts.iter().map(|p| price(p)).collect();
++        let mut changed = false;
++        for _ in 0..PASSES {
++            let mut better = false;
++            // What may move: the kinds of a policy in one part, and each kind alone.
++            let mut from = 0;
++            while from < parts.len() {
++                let mut whats: Vec<Vec<usize>> = vec![];
++                let mut by_policy: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
++                for t in &parts[from] {
++                    by_policy.entry(w.kinds.policy(t.kind)).or_default().push(t.kind);
++                }
++                for kinds in by_policy.into_values() {
++                    if kinds.len() > 1 {
++                        whats.extend(kinds.iter().map(|k| vec![*k]));
++                    }
++                    whats.push(kinds);
++                }
++                for what in whats {
++                    if added.get() > most {
++                        break;
++                    }
++                    let (moved, stay): (Vec<Token>, Vec<Token>) =
++                        parts[from].iter().partition(|t| what.contains(&t.kind));
++                    if moved.len() < what.len() || stay.is_empty() {
++                        continue;
++                    }
++                    let saved = prices[from] - price(&stay);
++                    let mut best = (saved - price(&moved), parts.len());
++                    for to in (0..parts.len()).filter(|to| *to != from) {
++                        let mut more = parts[to].clone();
++                        more.extend_from_slice(&moved);
++                        let gain = saved - (price(&more) - prices[to]);
++                        if gain > best.0 {
++                            best = (gain, to);
++                        }
++                    }
++                    if best.0 > 1.0 {
++                        if best.1 == parts.len() {
++                            parts.push(vec![]);
++                            prices.push(0.0);
++                        }
++                        parts[best.1].extend_from_slice(&moved);
++                        prices[best.1] = price(&parts[best.1]);
++                        prices[from] = price(&stay);
++                        parts[from] = stay;
++                        better = true;
++                    }
++                }
++                if added.get() > most {
++                    break;
++                }
++                // All of it.
++                let mut best = (1.0, from);
++                for to in (0..parts.len()).filter(|to| *to != from) {
++                    let mut more = parts[to].clone();
++                    more.extend_from_slice(&parts[from]);
++                    let gain = prices[from] + prices[to] - price(&more);
++                    if gain > best.0 {
++                        best = (gain, to);
++                    }
++                }
++                if best.1 != from {
++                    let all = parts.remove(from);
++                    prices.remove(from);
++                    let to = if best.1 > from { best.1 - 1 } else { best.1 };
++                    parts[to].extend(all);
++                    prices[to] = price(&parts[to]);
++                    better = true;
++                } else {
++                    from += 1;
++                }
++            }
++            changed |= better;
++            if !better || added.get() > most {
++                break;
++            }
++        }
++        self.work += added.get();
++        changed
+     }
+ 
+     /// The tokens in these inputs but for those to send.
+@@ -489,10 +775,9 @@
+         let w = self.wallet;
+         let bundles = w.kinds.bundles(tokens, MAX_VALUE_SIZE - 9);
+         let groups = bundles.into_iter().map(|bundle| {
+-            let waiting = w.kinds.waiting_cost(&bundle, true, w.split_lasts);
+             Rc::new(Group {
+                 min_coin: min_coin_for(bundle.bytes) as i64,
+-                to_come: waiting + TOKEN_UTXO,
++                to_come: w.having(&bundle.tokens, bundle.policies, true),
+                 bundle,
+             })
+         });
+@@ -533,7 +818,7 @@
+                     bytes += WITHDRAWAL + uint_len(*withdraw as u64);
+                 }
+                 let least = min_fee(bytes) as i64;
+-                if over < least || least as f64 + to_come >= self.too_dear {
++                if over < least || least as f64 + to_come + self.least_to_come >= self.too_dear {
+                     continue;
+                 }
+                 let no_withdrawal = *withdraw == 0;
+diff --git a/src/planner/wallet_now.rs b/src/planner/wallet_now.rs
+--- a/src/planner/wallet_now.rs
++++ b/src/planner/wallet_now.rs
+@@ -3,7 +3,7 @@
+ use super::future::Future;
+ use super::kinds::{Bundle, Kinds, Token};
+ use super::{Planner, BYTE, INPUT};
+-use crate::math::power;
++use crate::math::{exp, power};
+ use std::cell::OnceCell;
+ use wallet::ledger::{min_coin_for, Size};
+ use wallet::{Output, View};
+@@ -11,8 +11,13 @@
+ /// How long a split of tokens lasts, in times between two payments of nearly everything. More than
+ /// one, since such a payment does not always join all of them.
+ const SPLIT_LASTS: f64 = 8.0;
+-/// Bytes that a UTxO with tokens will cost, besides what [`Kinds::waiting_cost`] counts.
+-pub const TOKEN_UTXO: f64 = 60.0 * BYTE;
++/// Bytes that a UTxO with tokens will cost, besides what [`Kinds::waiting_cost`] counts: those that it
++/// always does, and those if payments will have to join such UTxOs for their ada.
++const ALWAYS: f64 = 40.0;
++const IF_JOINED: f64 = 25.0;
++/// The share of its waiting cost that is saved when a UTxO with tokens is spent. Not all of it: many
++/// are spent for other reasons before their time.
++const SAVED: f64 = 0.7;
+ /// Minimum of lovelace that comes free when one token UTxO joins another.
+ pub const FREED: f64 = 950_000.0;
+ /// The number of payment sizes that stand for all.
+@@ -64,6 +69,8 @@
+     pub size: Size,
+     /// How many payments a split of tokens will see.
+     pub split_lasts: f64,
++    /// Lovelace that one more UTxO with tokens will cost, whatever they are.
++    pub token_utxo: f64,
+ 
+     /// In the order of `view.utxos`. A number that says which UTxO is a place in this list.
+     pub utxos: Vec<Coin<'a>>,
+@@ -150,7 +157,6 @@
+         let too_large = shares.iter().filter(|s| *s * wealth + 400_000.0 > free);
+         let joins = too_large.count() as f64 / SIZES as f64;
+         let split_lasts = split_lasts(joins, to_come);
+-
+         let mut on_key = vec![0; view.keys as usize];
+         let keys = view.utxos.iter().map(|u| u.key);
+         keys.chain(view.pending.iter().map(|c| c.key))
+@@ -165,6 +171,8 @@
+             needed,
+             size: Size::of_payment(payment),
+             split_lasts,
++            token_utxo: BYTE
++                * (ALWAYS + IF_JOINED * (1.0 - exp(-joins * to_come as f64 ))),
+             utxos,
+             ada,
+             tokens,
+@@ -187,7 +195,15 @@
+         let u = &self.utxos[utxo];
+         let Some(bundle) = u.bundle else { return 0.0 };
+         *u.waiting_cost
+-            .get_or_init(|| TOKEN_UTXO + self.kinds.waiting_cost(bundle, false, self.split_lasts))
++            .get_or_init(|| {
++                let all = self.having(&bundle.tokens, bundle.policies, false);
++                self.token_utxo + SAVED * (all - self.token_utxo)
++            })
++    }
++
++    /// What it is expected to cost to have a UTxO with these tokens. `is_new`: it will be made now.
++    pub fn having(&self, tokens: &[Token], policies: usize, is_new: bool) -> f64 {
++        self.token_utxo + self.kinds.waiting_cost(tokens, policies, is_new, self.split_lasts)
+     }
+ 
+     /// Lovelace in the account that this transaction may withdraw.
