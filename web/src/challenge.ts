@@ -14,14 +14,14 @@
 // and `#next` of a closed challenge with a `closing.toml` (web/closing.ts).
 import { mesh, seed, term } from "./art.ts";
 import { limitRows, login } from "./brief.ts";
-import { recordChart, summary } from "./chart.ts";
+import { comparables, recordChart, summary } from "./chart.ts";
 import { isId, type SiteConfig } from "./config.ts";
 import { ada, adaCost, adaView, displayName, displayTitle as title } from "./data.ts";
 import {
   a, aAttrs, avatar, caption, concat, EMPTY, el, Href, ident, isEmpty, Repo, stackCell, stackCol, stackRow, stackRowHead,
   stackTable, text, untrusted, untrustedPlain, type Html,
 } from "./html.ts";
-import { hasRecord, holder, mini, NO_ONE_YET, people, pill, section as hubSection, timeHtml, times } from "./hub.ts";
+import { hasRecord, holder, mini, NO_ONE_YET, people, pill, section as hubSection, standing, timeHtml, times } from "./hub.ts";
 import { menuItems, page } from "./layout.ts";
 import { arr, asU64, finite, get, set, strOf, type Json } from "./json.ts";
 import * as num from "./num.ts";
@@ -259,8 +259,34 @@ function progress(c: Json, generatedAt: string): Html | null {
   if (narrow === null) return null;
   const note = summary(c);
   if (note === null) return null;
-  const body = concat([el("h2", [["class", "vh"]], text("Progress")), wide, narrow, el("p", [["class", "chart-note"]], text(note))]);
+  const body = concat([el("h2", [["class", "vh"]], text("Progress")), wide, narrow, el("p", [["class", "chart-note"]], text(note)), compared(c) ?? EMPTY]);
   return el("div", [["id", "progress"], ["class", "hero-chart"]], body);
+}
+
+/** Under the chart of a challenge shown in ada: what each comparable `[[targets]]` costs, dearest
+ * first, then the record (or the starting program), as bars from 0 with a number each. The chart's
+ * scale is the records', where most of these would be far off it. null without a target. */
+function compared(c: Json): Html | null {
+  const others = comparables(c).sort((x, y) => y[1] - x[1]);
+  const now = standing(c);
+  if (!num.inAda(c) || others.length === 0 || now === null || !(now > 0)) return null;
+  const record = hasRecord(c);
+  const most = Math.max(others[0]![1], now);
+  const row = (label: Html, v: number, under: Html, cls: string): Html => {
+    const bar = el(
+      "svg",
+      [["class", "vs-bar"], ["aria-hidden", "true"], ["focusable", "false"], ["viewBox", "0 0 1000 12"], ["preserveAspectRatio", "none"]],
+      el("rect", [["x", "0"], ["y", "0"], ["width", barWidth(v, most)], ["height", "12"]], EMPTY),
+    );
+    return el("li", cls === "" ? [] : [["class", cls]], concat([el("span", [["class", "vs-who"]], label), bar, el("span", [["class", "vs-n"]], concat([el("b", [], text(`${rustFixed(v, 1)} ₳`)), mini(under)]))]));
+  };
+  const rows = others.map(([label, v]) => row(untrustedPlain(label), v, text(`${times(v / now)} the ${record ? "record" : "starting program"}`), ""));
+  const by = holder(c);
+  rows.push(row(text(record ? "Record" : "Starting program"), now, by === null ? EMPTY : untrusted(by), "vs-now"));
+  // What the targets' notes say, each once.
+  const notes = [...new Set(arr(get(c, "targets")).map((t) => set(get(t, "note"))).filter((s): s is string => s !== null))];
+  const note = concat([untrustedPlain(metricLabel(c)), text(", lower is better."), ...notes.flatMap((s) => [text(" "), untrustedPlain(s)])]);
+  return el("div", [["class", "vs"]], concat([el("h3", [], text("Compared with existing strategies")), el("ul", [], concat(rows)), el("p", [["class", "chart-note"]], note)]));
 }
 
 /** Rust's `str::lines`: split on `\n`, a trailing `\r` dropped, no empty last line. */

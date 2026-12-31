@@ -76,7 +76,7 @@ export const SHAPE: Shape = obj({
       to_beat: orNull(num),
       to_beat_strict: orNull(bool),
       judging: obj({ statistic: str, runner: str, salted_inputs: bool }),
-      targets: list(obj({ label: str, comparable: str, value: orNull(num) })),
+      targets: list(obj({ label: str, comparable: str, value: orNull(num), note: opt(str) })),
       // null when there is no context.toml.
       context: orNull(
         obj({

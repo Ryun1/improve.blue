@@ -32,3 +32,31 @@ outputs  = [".bin/entry.wasm"]
 
 [inputs]
 salted = true
+
+# Strategies to compare with, never ranked: the site draws them beside the record. Values are in
+# `cost_ratio` units. An edit to the judge's rules or wallets makes them stale (lab/known_rules.rs).
+[[targets]]
+id         = "cip2-random-improve"
+label      = "Random-improve (CIP-2)"
+source     = "The judge's own port of CIP-2 (judge/strategies), scored as bench does by lab/known_rules.rs: the mean of 8 runs of 3,000 wallets, seeds 1 to 8, on 2026-12-31; standard deviation 0.0015"
+status     = "measured-here"
+comparable = "comparable"
+value      = 0.1268
+note       = "CIP-2 was not made for tokens or accounts. Both of its algorithms were extended for this comparison, so their numbers are ours."
+
+[[targets]]
+id         = "cip2-largest-first"
+label      = "Largest-first (CIP-2)"
+source     = "The judge's own port of CIP-2 (judge/strategies), scored as bench does by lab/known_rules.rs: the mean of 8 runs of 3,000 wallets, seeds 1 to 8, on 2026-12-31; standard deviation 0.0039"
+status     = "measured-here"
+comparable = "comparable"
+value      = 0.2599
+note       = "CIP-2 was not made for tokens or accounts. Both of its algorithms were extended for this comparison, so their numbers are ours."
+
+[[targets]]
+id         = "one-big-utxo"
+label      = "One big UTxO (simple rule)"
+source     = "By definition: scores are measured against it (SCORING.md)"
+status     = "derived"
+comparable = "comparable"
+value      = 1.0

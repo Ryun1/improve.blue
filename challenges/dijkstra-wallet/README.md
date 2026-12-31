@@ -88,6 +88,10 @@ lovelace, as the lab does. The score compares class by class, which makes the pl
 -5.8% over twenty runs. The table was made before wallets started with their real account
 balances; that changed little. [lab/RESULTS.md](lab/RESULTS.md) has more.
 
+**On the final wallets, scored as entries are** (2026-12-31, 8 runs of 3,000 wallets,
+[lab/known_rules.rs](lab/known_rules.rs)), largest-first scores 0.260, random-improve 0.127 and
+half and half 0.630. The site shows the first two beside the record.
+
 **The opening record is the planner, but scores are measured against one big UTxO.** So
 the challenge opens at about 1.06, not 1.00, and nobody takes the first record by handing
 in our own code. The rule is the yardstick because it is short and will not change.

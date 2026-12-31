@@ -352,22 +352,27 @@ function textBox(xx: number, yy: number, anchor: string, words: string, size: Ch
   return [left, yy - 0.98 * em, left + wide, yy + 0.27 * em];
 }
 
-/** The `[[targets]]` the chart draws as lines: comparable ones (scored as a program is) with a
- * label and a value above 0, within ten times the baseline either way so that one far target
- * does not flatten the records. Each as [label, value], at most three. */
-function goals(c: Json): [string, number][] {
-  const base = finite(get(c, "baseline", "value"));
-  if (base === null || !(base > 0)) return [];
+/** The comparable `[[targets]]` (scored as a program is) with a label and a value above 0, each as
+ * [label, value]. */
+export function comparables(c: Json): [string, number][] {
   const out: [string, number][] = [];
   for (const t of arr(get(c, "targets"))) {
     if (get(t, "comparable") !== "comparable") continue;
     const label = splitWhitespace(strOf(get(t, "label"))).join(" ");
     const v = finite(get(t, "value"));
-    if (v === null) continue;
-    if (label !== "" && v > 0 && v / base <= 10 && base / v <= 10) out.push([label, v]);
-    if (out.length === 3) break;
+    if (v !== null && label !== "" && v > 0) out.push([label, v]);
   }
   return out;
+}
+
+/** The `comparables` the chart draws as lines, at most three: within ten times the baseline either
+ * way, so that one far target does not flatten the records. In ada within 1.25 times, since small
+ * steps are drawn there and bars under the chart show them all (challenge.ts `compared`). */
+function goals(c: Json): [string, number][] {
+  const base = finite(get(c, "baseline", "value"));
+  if (base === null || !(base > 0)) return [];
+  const far = inAda(c) ? 1.25 : 10;
+  return comparables(c).filter(([, v]) => v / base <= far && base / v <= far).slice(0, 3);
 }
 
 /** The plain words the chart and its note say: baseline, record, the bar, how many records. */

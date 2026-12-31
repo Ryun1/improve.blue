@@ -470,3 +470,35 @@ test("a wallet challenge's page leads with ada and keeps the score beside it", (
   ]) assert.ok(p.includes(s), `${s} in ${p}`);
   assert.ok(!p.includes("per check"));
 });
+
+test("a challenge in ada is compared with the strategies its targets name", () => {
+  const targets = [
+    { label: "One big", comparable: "comparable", value: 1.0 },
+    { label: "Old <way>", comparable: "comparable", value: 0.2, note: "Ported by us." },
+    { label: "Older", comparable: "comparable", value: 0.1, note: "Ported by us." },
+    { label: "A guess", comparable: "different", value: 0.05 },
+  ];
+  const c = (over: object): Json => ({
+    ...(lms as object), metric: "cost_ratio", direction: "maximise", min_improvement_bips: 100, to_beat: 1.2625, budget: [], targets,
+    context: { metrics: [{ key: "cost", label: "Avoidable cost" }] },
+    baseline: { value: 1.0, at: "2026-12-01T00:00:00Z" }, record: { value: 1.25, by: "heidi", at: "2026-12-02T00:00:00Z", submission: "heidi-x" },
+    cost: { unit: "lovelace", per: "1,000 payments", was: 10_000_000, now: 8_000_000 }, ...over,
+  }) as Json;
+  droppedAttrs();
+  const vs = (p: string): string => { const i = p.indexOf('<div class="vs">'); return i < 0 ? "" : p.slice(i, p.indexOf("</div>", i)); };
+  const p = render(c({}));
+  assert.equal(droppedAttrs(), 0);
+  const plain = vs(p).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  assert.equal(
+    plain,
+    "|Compared with existing strategies|Older|100.0 ₳|12.5× the record|Old &lt;way&gt;|50.0 ₳|6.25× the record|One big|10.0 ₳|1.25× the record|Record|8.0 ₳|heidi|Avoidable cost per 1,000 payments, lower is better. Ported by us.|",
+  );
+  assert.ok(vs(p).includes('width="1000.0"') && vs(p).includes('width="80.0"'), vs(p));
+  // Only the near one is a line on the chart: the far ones would flatten the records.
+  assert.ok(p.includes("One big 10.000 ₳") && !p.includes("Older 100.000"));
+  // With no record it is the starting program; without targets, or by score, there is none.
+  const none = vs(render(c({ record: null, attempts: [] })));
+  assert.ok(none.includes("10.0× the starting program") && none.includes(">Starting program<"), none);
+  assert.equal(vs(render(c({ targets: [] }))), "");
+  assert.equal(vs(render(c({ cost: null }))), "");
+});
