@@ -62,6 +62,7 @@ links = [
   { label = "CIP-2: Coin Selection Algorithms", url = "https://cips.cardano.org/cip/CIP-0002", note = "What wallets go by today: largest-first and random-improve." },
   { label = "CPS-9: Coin Selection Including Native Tokens", url = "https://cips.cardano.org/cps/CPS-0009", note = "The problem that the CIP will answer." },
   { label = "CIP-159: accounts", url = "https://cips.cardano.org/cip/CIP-0159", note = "Paying into accounts, and taking out a part." },
+  { label = "The score, worked out", url = "https://github.com/Ryun1/improve.blue/blob/main/challenges/dijkstra-wallet/SCORING.md", note = "An example from one payment to a score, what each number means, and how to benchmark your own strategy." },
   { label = "What is known so far", url = "https://github.com/Ryun1/improve.blue/blob/main/challenges/dijkstra-wallet/README.md", note = "Which ideas are worth how much, and where the data comes from." },
 ]
 judge_note = "Partly. Sizes, fees and limits are the ledger's, checked against cardano-node 12.0.1. The wallets are simulated from mainnet data, and how people will use accounts is a guess."
@@ -70,9 +71,13 @@ judge_note = "Partly. Sizes, fees and limits are the ledger's, checked against c
 formula = "cost_ratio = cost of one big UTxO / cost of the entry, compared in each class of wallet"
 explain = [
   "The cost is in lovelace per payment: fees above the cheapest possible, the price of sweeping up what is left at the end, and 1 ada for each payment not made.",
+  "A fee grows with the length of a transaction, at 44 lovelace a byte. So a strategy saves by adding fewer bytes to a payment: another input costs 1,584 lovelace, change in a new UTxO 2,860, change into the account 1,716, and taking money out of the account 6,116.",
   "Wallets that start with 1 to 5, 6 to 30, and 31 or more UTxOs count a third each: the entry is compared with one big UTxO in each class, and the three are averaged.",
   "How much ada a wallet has does not count, since fees do not depend on it. The cost by ada is measured and shown.",
-  "Every run draws 3,000 fresh wallets, and one big UTxO, a simple rule, plays the same ones.",
+  "Every run draws 3,000 fresh wallets, about 450,000 payments, and one big UTxO, a simple rule, plays the same ones.",
+  "For example, in a run of the starting program its cost was 95.4% of one big UTxO's in small wallets, 92.6% in medium and 94.6% in large ones. The mean is 94.2%, and the score 1 / 0.942 = 1.062.",
+  "A new record must take 1% off the cost. For the first one that was about 80 lovelace a payment, or 2 bytes.",
+  "Instructions are counted, not time, so the same entry on the same wallets scores the same on every machine. They are a limit, not a part of the score.",
 ]
 
 # What bench measures, named for the site; at most twelve. cost_ratio is the score. The others are

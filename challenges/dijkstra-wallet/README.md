@@ -36,7 +36,8 @@ answers with a transaction or with "cannot pay". Own change and deposits can be 
 before anything confirms, as cardano-node allows. Nested transactions (CIP-118) are
 not part of it. [RULES.md](RULES.md) has the rules, and [SCORING.md](SCORING.md)
 the score: fees above the cheapest possible, the cost of sweeping up what is left,
-and 1 ada for each payment not made.
+and 1 ada for each payment not made. It also works out an example, from one payment to a score, and
+says how to benchmark a strategy and read the result.
 
 ## Where the wallets come from
 

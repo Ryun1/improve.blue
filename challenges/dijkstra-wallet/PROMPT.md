@@ -57,7 +57,14 @@ cost_ratio = 1 / mean of the three parts
 
 Both play the same 3,000 fresh wallets: 1,000 that start with 1 to 5 UTxOs,
 1,000 with 6 to 30, 1,000 with 31 or more, each class counting a third. "One
-big UTxO" is a simple rule, not the record. `SCORING.md` has the detail.
+big UTxO" is a simple rule, not the record.
+
+The fee's fixed part cancels out, so what counts is bytes, at 44 lovelace each: another input
+is 36, a signature 101, change in a new UTxO 65, change into the account 39, a
+withdrawal 139. The opening record costs about 8,000 lovelace per payment, so the
+bar of 1% is about 2 bytes a payment. `SCORING.md` has the full list, an example
+worked out from one payment to a score, what each number in `score.json` means, and how to
+tell a real gain from luck.
 
 ## What you may edit
 
