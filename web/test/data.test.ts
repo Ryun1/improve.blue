@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ada, adaCost, costOf, displayName, displayTitle, isCommit, submissionId } from "../src/data.ts";
+import { ada, adaAt, adaCost, adaView, costOf, displayName, displayTitle, isCommit, submissionId } from "../src/data.ts";
+import { targetText, valueText } from "../src/num.ts";
 import type { Json } from "../src/json.ts";
+import { get } from "../src/json.ts";
 
 const j = (x: unknown): Json => x as Json;
 
@@ -44,4 +46,26 @@ test("submission ids and commits", () => {
   assert.equal(isCommit("A".repeat(40)), false);
   assert.equal(isCommit("a".repeat(39)), false);
   assert.equal(isCommit("a".repeat(39) + "\n"), false);
+});
+
+test("a cost of many things turns every value into ada, lower is better", () => {
+  const c = j({
+    slug: "w", metric: "cost_ratio", direction: "maximise", min_improvement_bips: 100, to_beat: 1.1241905765188427,
+    baseline: { value: 1.0622903978102944, at: "a" }, record: { value: 1.1130599767513296, by: "x" },
+    context: { metrics: [{ key: "cost_ratio", label: "Cost ratio" }, { key: "cost", label: "Avoidable cost" }] },
+    cost: { unit: "lovelace", per: "1,000 payments", was: 8551078, now: 7682495 },
+    attempts: [{ status: "promoted", value: 1.1130599767513296 }, { status: "rejected", value: null }],
+  });
+  const v = adaView(c);
+  const at = (...p: (string | number)[]): string => valueText(v, get(v, ...p) as number | null);
+  assert.deepEqual([at("baseline", "value"), at("record", "value"), at("attempts", 0, "value"), at("attempts", 1, "value")], ["8.050 ₳", "7.682 ₳", "7.682 ₳", "–"]);
+  assert.deepEqual([get(v, "attempts", 0, "score"), get(v, "score_to_beat"), get(v, "record", "by")], ["1.1131", "≥ 1.1242", "x"]);
+  // The bar as printed still clears the bar, and the runs are still told to beat the score.
+  assert.equal(targetText(v), "≤ 7.606 ₳");
+  assert.ok(adaAt(c, 1.1241905765188427)! >= 7.606);
+  // One thing ("signature check"), another unit or a minimised score: as it is.
+  for (const over of [{ cost: { unit: "lovelace", per: "signature check", was: 1, now: 1 } }, { cost: { unit: "steps", per: "2 runs", was: 1, now: 1 } }, { cost: null }, { direction: "minimise" }]) {
+    const o = j({ ...(c as object), ...over });
+    assert.equal(adaView(o), o);
+  }
 });

@@ -3,7 +3,7 @@
 // is the submitter's and reaches the page only through `untrustedPlain`.
 import { person, metricLabel, publicRepo } from "./challenge.ts";
 import type { SiteConfig } from "./config.ts";
-import { ada, adaCost, displayName } from "./data.ts";
+import { ada, adaAt, adaCost, adaView, displayName } from "./data.ts";
 import { a, concat, el, Href, text, untrusted, untrustedPlain, type Html } from "./html.ts";
 import { holder, timeHtml, times } from "./hub.ts";
 import { arr, asU64, finite, get, set, strOf, type Json } from "./json.ts";
@@ -168,7 +168,12 @@ export function submissionPage(c: Json, att: Json, patch: string, cfg: SiteConfi
   const stat = (k: string, v: Html, s: Html): Html =>
     el("div", [["class", "stat"]], concat([el("dt", [], text(k)), el("dd", [["class", "v"]], v), el("dd", [["class", "s"]], s)]));
   const v = finite(get(att, "value"));
-  const cost = adaCost(c);
+  const shown = adaView(c);
+  const cost = num.inAda(shown) ? null : adaCost(c);
+  if (num.inAda(shown) && v !== null && v > 0) {
+    const base = num.valueText(shown, finite(get(shown, "baseline", "value")));
+    stats.push(stat(strOf(get(shown, "what")), text(num.valueText(shown, adaAt(c, v))), concat([text("per "), untrustedPlain(strOf(get(shown, "per"))), text(`, started at ${base}`)])));
+  }
   if (cost !== null && v !== null && v > 0) {
     const was = cost[1];
     stats.push(stat("Cheaper", text(times(v)), text("than the starting program")));

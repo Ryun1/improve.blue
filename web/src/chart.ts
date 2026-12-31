@@ -13,7 +13,7 @@ import { chain, meanRatio, recordAt } from "./chain.ts";
 import { ada, adaCost, isCommit } from "./data.ts";
 import { aAttrs, concat, EMPTY, el, Href, svgAvatar, text, untrustedPlain, type Html } from "./html.ts";
 import { arr, asU64, finite, get, strOf, type Json } from "./json.ts";
-import { barFor, epoch, minus, outcome, ratioNeeded, recordIsBaseline, stepPct, targetText, utc, valueText, ymd } from "./num.ts";
+import { barFor, epoch, inAda, minus, outcome, ratioNeeded, recordIsBaseline, stepPct, suffix, targetText, utc, valueText, ymd } from "./num.ts";
 import { rustExp, rustFixed } from "./rustfmt.ts";
 import { rustTrim, splitWhitespace } from "./text.ts";
 
@@ -441,7 +441,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
   // The baseline's cost per check, when the chart has an ada axis.
   const ac = adaCost(c);
   const was = ac === null ? null : ac[1];
-  const [w, full, l, r, top] =
+  const [w, full, left, r, top] =
     size === "wide"
       ? was === null
         ? [720, 260, 64, 24, 16]
@@ -449,10 +449,11 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
       : was === null
         ? [360, 300, 48, 12, 14]
         : [360, 300, 48, 58, 14];
+  // A value in ada is longer than a score.
+  const l = size === "narrow" && inAda(c) ? 60 : left;
   const bottom = full - 62; // the plot's floor; dates, then the failure band if any, below it
   const h = s.fails.length > 0 ? full : bottom + 24;
   const maxi = isMax(c);
-  const speedup = vt(c, 1).endsWith("×");
   const closed = get(c, "state") === "closed";
 
   const vals: number[] = [...s.records.map((p) => p.v), ...s.tries.map((p) => p.v)];
@@ -565,7 +566,7 @@ export function recordChart(c: Json, generatedAt: string, size: ChartSize): Html
     const yy = y(v);
     if (!(yy >= top - 0.5 && yy <= bottom + 0.5)) continue;
     grid.push(line("", l, w - r, yy, yy, EMPTY));
-    const t = minus(ys.label(v)) + (speedup ? "×" : "");
+    const t = minus(ys.label(v)) + suffix(c);
     labels.push(labelAt("", l - 8, yy + 4, "end", t));
     if (was !== null && v > 0) adaLabels.push(labelAt("", w - r + 8, yy + 4, "start", ada(was / v)));
   }

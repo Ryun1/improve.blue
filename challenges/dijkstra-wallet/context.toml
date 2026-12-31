@@ -70,6 +70,7 @@ judge_note = "Partly. Sizes, fees and limits are the ledger's, checked against c
 [scoring]
 formula = "cost_ratio = cost of one big UTxO / cost of the entry, compared in each class of wallet"
 explain = [
+  "The ada on the site is the score in other words: about 8.551 ada, what one big UTxO costs for 1,000 payments, divided by the score. It is only the part of the cost that a strategy can avoid; the cheapest possible fees come on top.",
   "The cost is in lovelace per payment: fees above the cheapest possible, the price of sweeping up what is left at the end, and 1 ada for each payment not made.",
   "A fee grows with the length of a transaction, at 44 lovelace a byte. So a strategy saves by adding fewer bytes to a payment: another input costs 1,584 lovelace, change in a new UTxO 2,860, change into the account 1,716, and taking money out of the account 6,116.",
   "Wallets that start with 1 to 5, 6 to 30, and 31 or more UTxOs count a third each: the entry is compared with one big UTxO in each class, and the three are averaged.",
@@ -82,6 +83,16 @@ explain = [
 
 # What bench measures, named for the site; at most twelve. cost_ratio is the score. The others are
 # in SCORING.md.
+# What the site shows in place of the score: ada = baseline / score. 8,551 lovelace a payment is the
+# mean of `cost_reference` over the first eight runs on main (the opening run's two and three
+# promotions' two each, 2026-12-30 and 31): what one big UTxO, which scores 1.00, costs. Fixed, so
+# that the ada moves only with the score; a run's own `cost` moves with its wallets too. `per`
+# starts with a number: the site then shows ada first, everywhere (web/src/data.ts, adaView).
+[cost]
+baseline = 8551078
+unit = "lovelace"
+per = "1,000 payments"
+
 [[metrics]]
 key = "cost_ratio"
 label = "Cost ratio"
@@ -91,7 +102,7 @@ note = "What one big UTxO costs the wallets of the run, over what the entry cost
 
 [[metrics]]
 key = "cost"
-label = "Cost"
+label = "Avoidable cost"
 unit = "lovelace"
 better = "lower"
 note = "Per payment; the mean of the three classes of wallet. It moves with the wallets of a run."

@@ -32,9 +32,19 @@ function isSpeedup(c: Json): boolean {
   return get(c, "direction") === "maximise" && typeof m === "string" && m.replace(/[A-Z]/g, (ch) => ch.toLowerCase()).includes("speedup");
 }
 
-/** 3 for a maximised "speedup" metric; else 4 if any baseline/record/to_beat/attempt value is not whole; else 0. */
+/** A challenge whose values `adaView` (data.ts) turned into ada: shown as `7.683 ₳`. */
+export function inAda(c: Json): boolean {
+  return get(c, "in_ada") === true;
+}
+
+/** What follows a printed value: `×` for a speedup, ` ₳` for ada. */
+export function suffix(c: Json): string {
+  return isSpeedup(c) ? "×" : inAda(c) ? " ₳" : "";
+}
+
+/** 3 for a maximised "speedup" metric or values in ada; else 4 if any baseline/record/to_beat/attempt value is not whole; else 0. */
 export function decimals(c: Json): number {
-  if (isSpeedup(c)) return 3;
+  if (isSpeedup(c) || inAda(c)) return 3;
   const vals: Json[] = [get(c, "baseline", "value"), get(c, "record", "value"), get(c, "to_beat")];
   for (const a of arr(get(c, "attempts"))) vals.push(get(a, "value"));
   const fractional = vals.some((v) => typeof v === "number" && Number.isFinite(v) && fract(v) !== 0);
@@ -147,11 +157,10 @@ function fmt(v: number, dec: number): string {
   return render(v, layout(v, dec));
 }
 
-/** "1.3418", "1.607×" (speedup), "41" (whole). "–" for null, NaN or an infinity. */
+/** "1.3418", "1.607×" (speedup), "7.683 ₳" (ada), "41" (whole). "–" for null, NaN or an infinity. */
 export function valueText(c: Json, v: number | null): string {
   if (v === null || !Number.isFinite(v)) return "–";
-  const t = fmt(v, decimals(c));
-  return isSpeedup(c) ? t + "×" : t;
+  return fmt(v, decimals(c)) + suffix(c);
 }
 
 /** `t` as printed in `t`'s layout, rounded away from the record: up when `up`, else down. */
@@ -177,8 +186,8 @@ export function valueByBar(c: Json, v: number | null): string {
   if (v === null || !Number.isFinite(v) || b === null) return s;
   const maxi = get(c, "direction") === "maximise";
   const side = clears(maxi, v, b);
-  const x = isSpeedup(c) ? "×" : "";
-  const printed = (t: string): number | null => parse(t.replace(/×+$/, ""));
+  const x = suffix(c);
+  const printed = (t: string): number | null => parse(t.replace(/(×+| ₳)$/, ""));
   const p0 = printed(s);
   if (p0 === null || clears(maxi, p0, b) === side) return s;
   for (let d = Math.max(decimals(c), 1) + 1; d <= 17; d++) {
@@ -246,7 +255,9 @@ function pairedPromotions(c: Json): boolean {
 export function pairedBarNote(c: Json): string | null {
   if (get(c, "state") === "closed" || challengeBar(c) === null || !pairedPromotions(c)) return null;
   const bips = asU64(get(c, "min_improvement_bips")) ?? 0;
-  return `At the pull request a claim must reach this; on main both runs must measure ${ratioNeeded(get(c, "direction") === "maximise", bips)} the record on the same samples.`;
+  // The runs compare scores, and only a maximised score is shown in ada.
+  const [maxi, what] = inAda(c) ? [true, "the record's score"] : [get(c, "direction") === "maximise", "the record"];
+  return `At the pull request a claim must reach this; on main both runs must measure ${ratioNeeded(maxi, bips)} ${what} on the same samples.`;
 }
 
 /** Whether `x` clears the bar `[t, strict]` in the challenge's direction. */
@@ -277,7 +288,7 @@ function barText(c: Json, [t, strict]: [number, boolean]): string | null {
   const op = maxi ? (strict ? ">" : "≥") : strict ? "<" : "≤";
   const b = bar(t, decimals(c), maxi);
   if (b === null) return null;
-  return `${op} ${b}${isSpeedup(c) ? "×" : ""}`;
+  return `${op} ${b}${suffix(c)}`;
 }
 
 /** "+34.18%" / "−2.00%" / "±0.00%" (better-signed). */

@@ -451,3 +451,22 @@ test("people in the board and the records link to their GitHub profiles", () => 
   assert.ok(rows[1]!.includes('<a href="https://github.com/bob" class="person"') && !rows[1]!.includes("♛"), rows[1]);
   assert.ok(rows[2]!.includes('<span class="person"><bdi>bad login!</bdi></span>'), rows[2]);
 });
+
+test("a wallet challenge's page leads with ada and keeps the score beside it", () => {
+  const entry = { by: "heidi", stage: "promotion", status: "promoted", submission: "heidi-x", at: "2026-12-02T00:00:00Z", value: 1.25, runs: [{ paired_ratio: 1.2 }] };
+  const p = render({
+    ...(lms as object), metric: "cost_ratio", direction: "maximise", min_improvement_bips: 100, to_beat: 1.2625, to_beat_strict: false, budget: [],
+    context: { metrics: [{ key: "cost", label: "Avoidable cost" }] },
+    baseline: { value: 1.0, at: "2026-12-01T00:00:00Z" }, record: { value: 1.25, by: "heidi", at: "2026-12-02T00:00:00Z", submission: "heidi-x" },
+    cost: { unit: "lovelace", per: "1,000 payments", was: 10_000_000, now: 8_000_000 }, attempts: [entry],
+  } as Json);
+  for (const s of [
+    '<span class="big-n">8.000 ₳</span> <span class="big-u big-label">Avoidable cost per 1,000 payments, lower is better</span>',
+    '<p class="big-x">1.25× cheaper</p><p class="big-sub">was 10.000 ₳</p>',
+    '<dd class="v-take">≤ 7.920 ₳</dd><dd class="s">score ≥ 1.2625, 1% past the record</dd>',
+    "both runs must measure at least 1.0100× the record&#39;s score",
+    "1.25× cheaper · score 1.2500",
+    "Baseline 10.000 ₳; record 8.000 ₳; to set a record: ≤ 7.920 ₳",
+  ]) assert.ok(p.includes(s), `${s} in ${p}`);
+  assert.ok(!p.includes("per check"));
+});

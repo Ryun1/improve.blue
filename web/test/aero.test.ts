@@ -86,3 +86,19 @@ test("a card per challenge with its own figures", () => {
   assert.ok(!hb.includes("<script>") && !hb.includes("<b>x"), hb);
   assert.equal(droppedAttrs(), 0);
 });
+
+test("a card says how much better the record is, in words that fit the score", () => {
+  const form = Href.propose(Repo.parse("o/r")!);
+  const card = (over: { [k: string]: Json }): string =>
+    htmlStr(cards([ch("x", { direction: "maximise", cost: null, record: { value: 3, by: "a", status: "promoted" }, ...over })], [], form));
+  const more = card({ metric: "est_cycles", baseline: { value: 2 } });
+  assert.ok(more.includes('<p class="cc-x"><b>1.50× more</b> · was 2</p>'), more);
+  const less = card({ metric: "bytes", direction: "minimise", baseline: { value: 6 } });
+  assert.ok(less.includes("<b>2.00× less</b> · was 6"), less);
+  const faster = card({ metric: "speedup", baseline: { value: 1 } });
+  assert.ok(faster.includes('3.000×</span> faster</p><p class="cc-x">was 1.000×</p>'), faster);
+  const wallet = card({ metric: "r", baseline: { value: 1.5 }, cost: { unit: "lovelace", per: "1,000 payments", was: 9e6, now: 3e6 } });
+  assert.ok(wallet.includes("3.000 ₳</span> cost per 1,000 payments") && wallet.includes("<b>2.00× cheaper</b> · was 6.000 ₳"), wallet);
+  const none = card({ metric: "bytes", baseline: { value: 3 }, record: null });
+  assert.ok(none.includes("the starting program") && !none.includes("was 3"), none);
+});

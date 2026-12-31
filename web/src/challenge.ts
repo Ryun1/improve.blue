@@ -16,7 +16,7 @@ import { mesh, seed, term } from "./art.ts";
 import { limitRows, login } from "./brief.ts";
 import { recordChart, summary } from "./chart.ts";
 import { isId, type SiteConfig } from "./config.ts";
-import { ada, adaCost, displayName, displayTitle as title } from "./data.ts";
+import { ada, adaCost, adaView, displayName, displayTitle as title } from "./data.ts";
 import {
   a, aAttrs, avatar, caption, concat, EMPTY, el, Href, ident, isEmpty, Repo, stackCell, stackCol, stackRow, stackRowHead,
   stackTable, text, untrusted, untrustedPlain, type Html,
@@ -209,6 +209,10 @@ function board(c: Json): Html {
     big = vt(c, rec ?? base);
     unit = concat([untrustedPlain(metricLabel(c)), text(`, ${betterWords(c)}`)]);
     sub = standsLead(c);
+    if (num.inAda(c) && rec !== null && rec > 0) {
+      cheaper = `${times(base / rec)} cheaper`;
+      sub = text(`was ${vt(c, base)}`);
+    }
   }
   const unitClass = cost !== null ? "big-u" : "big-u big-label";
   // A long number gets a smaller size, so that it stays on one line.
@@ -234,7 +238,8 @@ function board(c: Json): Html {
   stats.push(stat("v-holder", "Record holder", who, since));
   if (state !== "closed") {
     const t = num.targetText(c);
-    if (t !== null) stats.push(stat("v-take", "To take the crown", text(num.minus(t)), text(num.minStep(c))));
+    const score = set(get(c, "score_to_beat"));
+    if (t !== null) stats.push(stat("v-take", "To take the crown", text(num.minus(t)), text(score === null ? num.minStep(c) : `score ${num.minus(score)}, ${num.minStep(c)}`)));
   }
   body.push(el("dl", [["class", "stats"]], concat(stats)));
   if (state !== "closed") {
@@ -380,7 +385,12 @@ function recordRow(c: Json, r: Json, crowned: boolean, repo: Repo | null, patch?
       mini(text(`${times(v)} cheaper · score ${scoreText}`)),
     ]);
   } else {
-    score = text(scoreText);
+    const own = set(get(r, "score"));
+    const base = finite(get(c, "baseline", "value"));
+    score =
+      num.inAda(c) && own !== null && v !== null && v > 0 && base !== null
+        ? concat([el("b", [["class", "now"]], text(scoreText)), mini(text(`${times(base / v)} cheaper · score ${num.minus(own)}`))])
+        : text(scoreText);
   }
   if (isEmpty(score)) score = text("–");
   const links: Html[] = [];
@@ -847,13 +857,14 @@ export function challengePage(
 ): Html {
   const slug = strOf(get(c, "slug"));
   const exported = rec !== null && isSlug(slug) ? recordExportSection(slug, baseUrl, rec) : null;
-  const main = [hero(c, generatedAt, closing)];
+  const shown = adaView(c);
+  const main = [hero(shown, generatedAt, closing)];
   if (closing !== null) {
     const repo = publicRepo(cfg);
-    main.push(resultsSection(c, closing, repo === null ? null : repo[0]), nextSection(c, closing, exported !== null));
+    main.push(resultsSection(shown, closing, repo === null ? null : repo[0]), nextSection(c, closing, exported !== null));
     if (exported !== null) main.push(exported);
   }
-  main.push(recordsSection(c, cfg));
+  main.push(recordsSection(shown, cfg));
   if (rounds.length > 0) main.push(roundsSection(rounds, cfg));
   const b = budgetSection(c);
   if (b !== null) main.push(b);

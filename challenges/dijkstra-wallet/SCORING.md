@@ -197,6 +197,10 @@ from the same run of the baseline as above.
   lovelace and the score compares class by class.
 - **Do not compare `cost` between runs.** It moves with the wallets that were drawn;
   `cost_ratio` moves much less, because one big UTxO played the same ones.
+- **The ada on the site is the score in other words**: 8.551 / `cost_ratio`, in ada for 1,000
+  payments. 8,551 lovelace a payment is what one big UTxO cost on average over the first eight runs
+  on `main`. It is fixed, so the ada moves only with the score. It is not a run's `cost`, and the
+  cheapest possible fees come on top.
 - **Where to look for savings:** 93% of the planner's cost is fees, 6% the sweep and 1% payments not
   made.
 

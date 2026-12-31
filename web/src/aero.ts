@@ -5,11 +5,11 @@
 // Names, logins and costs are data: names go in through `untrustedPlain`, logins through
 // `untrusted`, costs as `cb` formats them. No class or id is derived from data.
 import { person } from "./challenge.ts";
-import { ada, adaCost, displayName } from "./data.ts";
+import { ada, adaCost, adaView, displayName } from "./data.ts";
 import { a, aAttrs, concat, EMPTY, el, Href, text, untrustedPlain, type Html } from "./html.ts";
-import { get, type Json } from "./json.ts";
+import { finite, get, strOf, type Json } from "./json.ts";
 import { hasRecord, holder, NO_ONE_YET, people, standing, times } from "./hub.ts";
-import { minus, valueText } from "./num.ts";
+import { inAda, minus, suffix, valueText } from "./num.ts";
 import { rustTrim } from "./text.ts";
 
 /** A window's title-bar icon: `home` (a small blue screen, the Welcome window) or `folder` (a
@@ -86,8 +86,8 @@ function strField(v: Json): string | null {
 }
 
 /** One challenge's card: its name and state, its headline, its own figures (with a `[cost]` in
- * ada: the cost per check now, how many times cheaper and the cost at the start; else the
- * standing score), who holds the crown (or that no one does yet), how many people, and a button
+ * ada: the cost per check now, how many times cheaper and the cost at the start; for a cost of many
+ * things, `adaView`; else the standing score, how much better it is and the score at the start), who holds the crown (or that no one does yet), how many people, and a button
  * to its page, which a closed challenge with `results` to show says it opens. */
 function challengeCard(c: Json, results: boolean): Html {
   const rawState = get(c, "state");
@@ -107,7 +107,7 @@ function challengeCard(c: Json, results: boolean): Html {
   ];
   const headline = strField(get(c, "display", "headline"));
   if (headline !== null) body.push(el("p", [["class", "cc-l"]], untrustedPlain(headline)));
-  const cost = adaCost(c);
+  const cost = inAda(adaView(c)) ? null : adaCost(c);
   if (cost !== null) {
     const [now, was] = cost;
     body.push(el("p", [["class", "cc-fig"]], concat([el("span", [["class", "cc-n"]], text(ada(now))), text(" per check")])));
@@ -116,10 +116,24 @@ function challengeCard(c: Json, results: boolean): Html {
       : text("the starting program");
     body.push(el("p", [["class", "cc-x"]], x));
   } else {
-    const v = standing(c);
+    const shown = adaView(c);
+    const v = standing(shown);
     if (v !== null) {
-      const n = el("span", [["class", "cc-n"]], text(minus(valueText(c, v))));
-      body.push(el("p", [["class", "cc-fig"]], n));
+      const n = el("span", [["class", "cc-n"]], text(minus(valueText(shown, v))));
+      const speedup = suffix(shown) === "×";
+      const maxi = get(shown, "direction") === "maximise";
+      const unit = inAda(shown)
+        ? concat([text(" "), untrustedPlain(strOf(get(shown, "what")).toLowerCase()), text(" per "), untrustedPlain(strOf(get(shown, "per")))])
+        : speedup && hasRecord(c) ? text(" faster") : EMPTY;
+      body.push(el("p", [["class", "cc-fig"]], concat([n, unit])));
+      const was = finite(get(shown, "baseline", "value"));
+      if (!hasRecord(c)) body.push(el("p", [["class", "cc-x"]], text("the starting program")));
+      else if (was !== null && was > 0 && v > 0) {
+        const wasText = text(`was ${minus(valueText(shown, was))}`);
+        // A speedup is its own "times": it is not said twice.
+        const x = `${times(maxi ? v / was : was / v)} ${inAda(shown) ? "cheaper" : maxi ? "more" : "less"}`;
+        body.push(el("p", [["class", "cc-x"]], speedup ? wasText : concat([el("b", [], text(x)), text(" · "), wasText])));
+      }
     }
   }
   const foot: Html[] = [];

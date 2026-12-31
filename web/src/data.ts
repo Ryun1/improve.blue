@@ -1,7 +1,8 @@
 // The page-side helpers of cb 0.6.3 pages/data.rs: names, costs and submission ids. (The
 // build-side half of data.rs reads results.jsonl and candidates, which web/ never does.)
 import { isId } from "./config.ts";
-import { get, set, strOf, type Json } from "./json.ts";
+import { arr, get, set, strOf, type Json } from "./json.ts";
+import { targetText, valueByBar } from "./num.ts";
 import { rustExp, rustFixed } from "./rustfmt.ts";
 import { rustTrim } from "./text.ts";
 
@@ -20,6 +21,44 @@ export function costOf(c: Json): [number, number] | null {
 /** `costOf` for a `[cost]` in lovelace, the only unit the site shows in ada. */
 export function adaCost(c: Json): [number, number] | null {
   return get(c, "cost", "unit") === "lovelace" ? costOf(c) : null;
+}
+
+/** What a score of `v` costs in ada, by `c`'s `[cost]` in lovelace; else null. */
+export function adaAt(c: Json, v: Json): number | null {
+  const one = get(c, "cost", "unit") === "lovelace" ? positive(get(c, "cost", "was")) : null;
+  const s = positive(v);
+  return one === null || s === null ? null : one / s / 1e6;
+}
+
+/** `c` as its pages show it. When its `[cost]` is in lovelace and `per` starts with a number ("1,000
+ * payments"), the score says little by itself, so every value becomes ada: the cost at a score of 1
+ * (`cost.was`) divided by the score, where lower is better. `in_ada` marks it, `per` is the unit,
+ * `what` says which cost it is, `score_to_beat` and each attempt's `score` keep the score's own text, and the metric is named by
+ * the label of the metric `cost`. Any other challenge is returned as it is. The feeds, the briefs
+ * and the judge use the score: give them `c`, never this. */
+export function adaView(c: Json): Json {
+  const per = set(get(c, "cost", "per"));
+  if (per === null || adaAt(c, 1) === null || !/^[0-9]/.test(per) || get(c, "direction") !== "maximise") return c;
+  const fields = (v: Json): { [k: string]: Json } => (typeof v === "object" && v !== null && !Array.isArray(v) ? v : {});
+  const inAda = (v: Json): Json => adaAt(c, v);
+  const valued = (v: Json): Json => (v === null ? null : { ...fields(v), value: inAda(get(v, "value")) });
+  const metrics = arr(get(c, "context", "metrics"));
+  const what = set(get(metrics.find((m) => get(m, "key") === "cost") ?? null, "label")) ?? "Cost";
+  return {
+    ...fields(c),
+    in_ada: true,
+    per,
+    what,
+    cost: null,
+    direction: "minimise",
+    score_to_beat: targetText(c),
+    to_beat: inAda(get(c, "to_beat")),
+    baseline: valued(get(c, "baseline")),
+    record: valued(get(c, "record")),
+    targets: arr(get(c, "targets")).map(valued),
+    attempts: arr(get(c, "attempts")).map((a) => ({ ...fields(valued(a)), score: valueByBar(c, positive(get(a, "value"))) })),
+    context: { ...fields(get(c, "context")), metrics: [{ key: get(c, "metric"), label: `${what} per ${per}` }] },
+  };
 }
 
 /** The challenge's name: `display.name` when it is not blank, else its slug. */

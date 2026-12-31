@@ -8,7 +8,7 @@ import * as art from "./art.ts";
 import { login } from "./brief.ts";
 import { person } from "./challenge.ts";
 import type { SiteConfig } from "./config.ts";
-import { displayName } from "./data.ts";
+import { adaAt, adaView, displayName } from "./data.ts";
 import {
   a, aAttrs, caption, concat, el, Href, stackCell, stackCol, stackRow, stackTable, text, untrusted, untrustedPlain, visible,
   type Html,
@@ -189,7 +189,8 @@ function row(p: Person, challenges: Json[], rounds: Rounds): Html {
     best = el("div", [], concat([text(num.minus(num.valueText(r?.c ?? null, p.best[1]))), mini(under)]));
   } else if (p.best !== null) {
     const c = find(challenges, p.best[0]) ?? null;
-    best = el("div", [], concat([text(num.minus(num.valueText(c, p.best[1]))), mini(untrustedPlain(displayName(c)))]));
+    const shown = adaView(c);
+    best = el("div", [], concat([text(num.minus(num.inAda(shown) ? num.valueText(shown, adaAt(c, p.best[1])) : num.valueText(c, p.best[1]))), mini(untrustedPlain(displayName(c)))]));
   } else {
     best = text("–");
   }

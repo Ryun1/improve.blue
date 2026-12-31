@@ -7,7 +7,7 @@
 import * as art from "./art.ts";
 import { betterWords, codeText, metricLabel, publicRepo } from "./challenge.ts";
 import type { SiteConfig } from "./config.ts";
-import { ada, adaCost, displayName } from "./data.ts";
+import { ada, adaCost, adaView, displayName } from "./data.ts";
 import {
   a, caption, concat, EMPTY, el, Href, isEmpty, stackCell, stackCol, stackRow, stackRowHead, stackTable, text, untrustedPlain,
   type Html,
@@ -108,7 +108,18 @@ const formula: Own = (c) => {
 const score: Own = (c) => {
   const out: Html[] = [p(concat([text("The score is the "), untrustedPlain(metricLabel(c)), text(`, and ${betterWords(c)}.`)]))];
   const cost = adaCost(c);
-  if (cost !== null) {
+  const shown = adaView(c);
+  if (num.inAda(shown)) {
+    // The score at which the cost is `[cost].baseline` is 1, not the starting program's.
+    const at = (k: "baseline" | "record"): string =>
+      `${num.minus(num.valueText(c, asF64(get(c, k, "value"))))} is about ${num.valueText(shown, asF64(get(shown, k, "value")))}`;
+    const parts: Html[] = [
+      text("The site shows the score in ada: "), untrustedPlain(strOf(get(shown, "what")).toLowerCase()), text(" per "),
+      untrustedPlain(strOf(get(shown, "per"))), text(`, about ${ada(cost?.[1] ?? 0)} at a score of 1, divided by the score.`),
+    ];
+    if (asF64(get(c, "baseline", "value")) !== null) parts.push(text(` The starting program's ${at("baseline")}`), text(hasRecord(c) ? ` and the record's ${at("record")}.` : "."));
+    out.push(p(concat(parts)));
+  } else if (cost !== null) {
     const [now, was] = cost;
     const perText = set(get(c, "cost", "per"));
     const per = perText === null ? text("check") : untrustedPlain(perText);
