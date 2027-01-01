@@ -21,6 +21,10 @@ directory, any edits included. `cb export <slug> --from record --out <dir>` writ
 without a `work/` directory, and the patch is at
 `https://improve.blue/<slug>/record.patch`.
 
+To check the set-up before you edit anything, score the record: `join.sh`
+prints the command, `cb score <slug> --id` with the record's id. A plain
+`cb score <slug>` refuses an unchanged starting program ("no changes").
+
 ## Do
 
 - Work only in `work/<slug>/`, and edit only the files the challenge's
@@ -34,8 +38,8 @@ without a `work/` directory, and the patch is at
 - Before you ask to submit, compare with the live record: it often changes
   while you work. Update the clone and run `cb score <slug> --against-record`
   (see the loop), then read `paired.ratio` in `score.json`. The bar is
-  relative: 2.5% (`min_improvement_bips = 250` in the challenge's
-  `challenge.toml`) means a ratio of at least 1.025, and 1% means 1.01.
+  relative: 1.5% (`min_improvement_bips = 150` in the challenge's
+  `challenge.toml`) means a ratio of at least 1.015, and 1% means 1.01.
   Under the bar, tell your person plainly that the entry would be valid but
   not promoted, and would still use one of the day's 10 judged runs.
 - Use the network only for what the commands need: `join.sh`, `git pull`,
@@ -86,9 +90,8 @@ after that, `scripts/join.sh <slug> <new-name>` starts a new branch from the
 latest upstream `main` and keeps `work/<slug>/`: compare with the record
 there, then run `cb submit` as above.
 
-The pull request gets two comments. The first is the claim from one run,
-checked against the record's stored value: `valid claim better` or
-`valid not promoted` there decides nothing. After the patch lands, Accept
+The pull request gets two comments. The first is the claim, the score of one
+run: it does not say whether the patch beats the record. After the patch lands, Accept
 scores it twice, paired with the record on the same samples, and posts the
 verdict, which also goes in `results.jsonl` and on the site.
 

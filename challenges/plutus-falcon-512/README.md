@@ -325,16 +325,12 @@ whose s2 does not fit 625 bytes (all 100 fit, at 609 to 619 bytes).
 candidate's (see "Scoring" below): per run, the execution fee plus 15
 lovelace per byte of the program wrapped once as a CBOR bytestring. The
 reference is the baseline. A submission must beat the record by at least
-2.5% (`min_improvement_bips = 250`). In the maker's measurements over ten
-seeds (1000 to 1009, 32 cases each), the baseline against a one-change
-variant (lazy reduction in the NTT, `fee_ratio` about 1.017) varied by
-about 1 bip, so five times that is 5 bips. A model of two programs with
-cheap hashing, one with the work around the hashes 5% cheaper, varies by at
-most 3 bips, so five times that is 15. Both are below the 250-bip floor, so
-the floor is the bar. Only one modelled pair goes above it: the first entry
-with a cheap Keccak against the baseline varies by about 53 bips (five
-times that, about 267), but that step itself gains about 815 to 873 bips,
-far past either.
+1.5% (`min_improvement_bips = 150`). The bar is five times what chance
+moves the ratio of two programs near the record. Over ten seeds (1000 to
+1009, 32 cases each), the ratio of each of the last three records to the
+one before it ranged over 21, 28 and 12 bips; five times the widest is 141,
+rounded up to 150. Until 1 January 2027 the bar was 2.5%, a floor set
+before there were records to measure.
 `fits_tx` and `checks_per_tx` are reported, never ranked.
 
 ### The evaluation cap
@@ -644,7 +640,7 @@ brackets), which `cb preflight` (from `cb` 0.2.0) reports as a placeholder.
 
 | Path | What it is | Who edits it |
 |---|---|---|
-| `challenge.toml` | Patch mode, `family = "resource"`, `kit = "uplc"`, objective `fee_ratio` (maximise), `min_improvement_bips = 250`, five `[[targets]]` reference points for the site | the maker (slug, status) |
+| `challenge.toml` | Patch mode, `family = "resource"`, `kit = "uplc"`, objective `fee_ratio` (maximise), `min_improvement_bips = 150`, five `[[targets]]` reference points for the site | the maker (slug, status) |
 | `README.md` | This file | the maker |
 | `SUBMITTING.md` | How to submit (patch mode, `scripts/join.sh`, `cb score`, `cb submit`) | the maker |
 | `RULES.md`, `SCORING.md`, `SAFETY.md` | The rules, the scoring and the safety case in short, for participants | the maker |

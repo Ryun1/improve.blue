@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks every challenge (CI's challenges job; run it locally before a PR that touches one).
 #
-#   scripts/ci/check-challenges.sh [--shard I/N]
+#   scripts/ci/check-challenges.sh [--shard I/N] [--changed-since REV]
 #
 # A challenge's judge is one of two kinds. With judge/Cargo.toml it is Rust (that wins when there
 # are both). With an executable judge/test.sh and no Cargo.toml it is not: from the repository
@@ -34,6 +34,12 @@
 # one per I, so together they check every challenge, a new one included, with no list to keep.
 # A leg that gets no challenge passes.
 #
+# --changed-since REV checks only the challenges that the commits from REV to HEAD can affect (CI
+# passes a pull request's base). A file in challenges/<slug>/ affects that challenge alone: none
+# reads another's files. The site, the documents and outcomes/ (READ_BY_NONE below) affect none.
+# Any other file affects them all: scripts/, .github/, the pins, and whatever is not thought of
+# here. A push to main checks every challenge.
+#
 # Stops at the first failure. Needs the pinned cb (CB_BIN, or cb on PATH: scripts/get-cb.sh), for
 # a Rust judge rustup and cargo, and for another what its setup.sh and test.sh need.
 set -euo pipefail
@@ -41,12 +47,13 @@ here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
 . "$here/lib.sh"
 usage() {
-  echo "usage: scripts/ci/check-challenges.sh [--shard I/N]" >&2
+  echo "usage: scripts/ci/check-challenges.sh [--shard I/N] [--changed-since REV]" >&2
   exit 2
 }
 shard_i=1
 shard_n=1
 sharded=false
+since=''
 while [ "$#" -gt 0 ]; do
   [ "$#" -ge 2 ] || usage
   case $1 in
@@ -56,6 +63,11 @@ while [ "$#" -gt 0 ]; do
       shard_n=${2#*/}
       [ "$shard_i" -le "$shard_n" ] || usage
       sharded=true
+      ;;
+    --changed-since)
+      # A commit, or HEAD's parents: never an option or a range for git.
+      [ -z "$since" ] && valid "$2" '^(HEAD(\^[12]?)?|[0-9a-f]{40})$' || usage
+      since=$2
       ;;
     *) usage ;;
   esac
@@ -98,6 +110,34 @@ for dir in challenges/*/; do
   if valid "$slug" "$RE_SLUG"; then preflight_mode "$slug"; fi
 done
 
+# affected <slug>: the changes since $since can affect it (always, without --changed-since).
+# READ_BY_NONE: the files outside challenges/ that no judge, baseline or preflight reads.
+READ_BY_NONE='^(web/.+|docs/.+|outcomes/.+|[A-Za-z]+\.md|LICENSE|NOTICE|site\.toml)$'
+RE_IN_CHALLENGE='^challenges/([a-z0-9][a-z0-9-]{0,62})/.'
+everything=true
+touched=' '
+if [ -n "$since" ]; then
+  everything=false
+  # Without renames, so that a file that moved counts in both places. With quotepath, a name that
+  # is not plain ASCII is quoted: it matches nothing below, and affects everything.
+  changed=$(git -c core.quotepath=true diff --name-only --no-renames "$since" HEAD --) ||
+    die "check-challenges.sh: cannot tell what changed since $since"
+  while IFS= read -r file; do
+    if [[ $file =~ $RE_IN_CHALLENGE ]]; then
+      touched="$touched${BASH_REMATCH[1]} "
+    elif [ -n "$file" ] && ! [[ $file =~ $READ_BY_NONE ]]; then
+      everything=true
+      # The name, quoted, on stdout after other text: never the start of a workflow command.
+      printf 'every challenge is checked: %q can affect them all\n' "$file"
+      break
+    fi
+  done <<<"$changed"
+fi
+affected() {
+  $everything && return 0
+  case $touched in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+
 n=0
 pos=-1
 for dir in challenges/*/; do
@@ -111,6 +151,10 @@ for dir in challenges/*/; do
   pos=$((pos + 1))
   if [ $((pos % shard_n)) -ne $((shard_i - 1)) ]; then
     echo "=== $slug: in another shard (--shard $shard_i/$shard_n)"
+    continue
+  fi
+  if ! affected "$slug"; then
+    echo "=== $slug: not checked, nothing that it reads has changed (--changed-since $since)"
     continue
   fi
   judge=challenges/$slug/judge

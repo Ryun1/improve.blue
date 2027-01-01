@@ -4,7 +4,7 @@ Verify Falcon-512 signatures (original Falcon, round 3) in a Plutus V3 script (r
 
 Record: 43.0662 by ramosn (patch id `ramosn-falcon-weave`)
 To set a record: fee_ratio ≥ 44.1430 (higher is better)
-At the pull request a claim must reach this; on main both runs must measure at least 1.0250× the record on the same samples.
+Every valid claim lands. Two runs on main then decide: both must measure at least 1.0250× the record on the same samples.
 
 ## Enter
 

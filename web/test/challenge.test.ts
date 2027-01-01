@@ -464,7 +464,7 @@ test("a wallet challenge's page leads with ada and keeps the score beside it", (
     '<span class="big-n">8.000 ₳</span> <span class="big-u big-label">Avoidable cost per 1,000 payments, lower is better</span>',
     '<p class="big-x">1.25× cheaper</p><p class="big-sub">was 10.000 ₳</p>',
     '<dd class="v-take">≤ 7.920 ₳</dd><dd class="s">score ≥ 1.2625, 1% past the record</dd>',
-    "both runs must measure at least 1.0100× the record&#39;s score",
+    "both must measure at least 1.0100× the record&#39;s score",
     "1.25× cheaper · score 1.2500",
     "Baseline 10.000 ₳; record 8.000 ₳; to set a record: ≤ 7.920 ₳",
   ]) assert.ok(p.includes(s), `${s} in ${p}`);

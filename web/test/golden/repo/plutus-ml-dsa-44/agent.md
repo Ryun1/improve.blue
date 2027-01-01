@@ -4,7 +4,7 @@ Verify ML-DSA-44 (FIPS 204) signatures in a Plutus V3 script (raw UPLC, on-chain
 
 Record: 68.9700 by colll78 (patch id `colll78-v8-20261218`)
 To set a record: fee_ratio ≥ 70.6942 (higher is better)
-At the pull request a claim must reach this; on main both runs must measure at least 1.0250× the record on the same samples.
+Every valid claim lands. Two runs on main then decide: both must measure at least 1.0250× the record on the same samples.
 
 ## Enter
 

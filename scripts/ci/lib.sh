@@ -124,11 +124,44 @@ cpu_has() {
 # is_timed <challenge.toml>: its score is a measured time (a [perf] table), not a count.
 is_timed() { grep -qE '^[[:space:]]*\[perf\][[:space:]]*(#.*)?$' "$1"; }
 
+# cpu_name <cpuinfo file>: the CPU's model, nothing if the file does not say.
+cpu_name() { sed -nE '/^model name[[:space:]]*:/{s/^[^:]*:[[:space:]]*//p;q;}' "$1" 2>/dev/null; }
+
+# scoring_cpu <cpuinfo file>: this is the one CPU model that timed challenges are scored on, so that
+# every entry's value and margin is measured on the same one. To change it, see MAINTAINING.md,
+# "The scoring CPU".
+SCORING_CPU='Xeon 6975P-C'
+scoring_cpu() {
+  local model
+  model=$(cpu_name "$1") || return 1
+  # As cpuinfo writes it: Intel(R) Xeon(R) 6975P-C.
+  case " ${model//(R)/} " in *" $SCORING_CPU "*) return 0 ;; *) return 1 ;; esac
+}
+
+# The lanes of a timed challenge's score: 1 to 20, over its two rounds of jobs.
+RE_LANE='^([1-9]|1[0-9]|20)$'
+: "$RE_LANE"
+# lanes_on_cpu <json>...: the lanes that found the scoring CPU, in order, one per line. Each argument
+# is the outputs of a round of jobs (scoring-cpu.sh's, as toJSON prints them), or empty for a round
+# that did not run. The order is the lanes' own, fixed before anything is scored: which runs count
+# never depends on what they measured.
+lanes_on_cpu() {
+  local round
+  for round in "$@"; do
+    [ -n "$round" ] || continue
+    jq -er '(. // {}) | if type == "object" then . else error("not an object") end
+      | to_entries[] | select(.value == "true") | .key
+      | if test("^lane_([1-9]|1[0-9]|20)$") then .[5:] else error("not a lane") end' <<<"$round" ||
+      # jq -e exits 4 when it printed nothing: a round in which no lane found the CPU.
+      [ $? = 4 ] || return 1
+  done | sort -n
+}
+
 # noisy_cpu <cpuinfo file>: prints the CPU's model and succeeds if timings on it are too noisy for
 # a bar of 1%. The list is measured: MAINTAINING.md, "Noisy CPUs".
 noisy_cpu() {
   local model
-  model=$(sed -nE '/^model name[[:space:]]*:/{s/^[^:]*:[[:space:]]*//p;q;}' "$1" 2>/dev/null) || return 1
+  model=$(cpu_name "$1") || return 1
   case " $model " in
     *' EPYC 9V45 '* | *' 6973P-C '*) printf '%s\n' "$model" ;;
     *) return 1 ;;

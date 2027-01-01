@@ -1,4 +1,4 @@
-# the challenges' own tests (eight legs side by side), the end-to-end rehearsal (which runs
+# the challenges' own tests (nine legs side by side), the end-to-end rehearsal (which runs
 # cb preflight, R01), mldsa44-verify's unranked aarch64 check, and outcomes/.
 # A fork PR's CI runs the PR's own copy of these files with a read-only token and no secrets:
 # that is the standard pull_request model, and it is why CI may run PR code. A submission PR
@@ -66,6 +66,9 @@ jobs:
   # up to nine challenges each leg has at most one, and CI takes as long as the slowest judge,
   # not all of them. There are nine now: with a tenth, one leg has two (the script takes at
   # most nine legs).
+  # A pull request checks only the challenges that it can affect: HEAD is GitHub's merge of it
+  # into main, so HEAD^1 is main without it. A push to main checks them all: CI cancels a run that
+  # a newer push overtakes, so the newest run answers for every push before it.
   challenges:
     strategy:
       fail-fast: false
@@ -76,10 +79,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - run: scripts/get-cb.sh --github-path
       # A challenge's ci.toml says when its cb preflight runs elsewhere, and why.
-      - run: scripts/ci/check-challenges.sh --shard "$SHARD/9"
+      - if: github.event_name == 'pull_request'
+        run: scripts/ci/check-challenges.sh --shard "$SHARD/9" --changed-since HEAD^1
+        env:
+          SHARD: ${{ matrix.shard }}
+      - if: github.event_name != 'pull_request'
+        run: scripts/ci/check-challenges.sh --shard "$SHARD/9"
         env:
           SHARD: ${{ matrix.shard }}
   # mldsa44-verify on aarch64 (its src/aarch64/ backend natively, under Valgrind and the

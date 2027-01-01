@@ -133,7 +133,7 @@ faster one to judge, but not always: the budget does not bound real time
 ## 4. Submit
 
 Submit when `cb score` says `valid` and the program beats the live record by
-the bar: `paired.ratio` in `score.json` must be at least 1.025 (2.5%). The
+the bar: `paired.ratio` in `score.json` must be at least 1.015 (1.5%). The
 record often changes while you work, so update the clone, then compare:
 
 ```sh
@@ -171,7 +171,7 @@ The bar is the current record, not the baseline: the last line of
 `challenges/plutus-falcon-512/results.jsonl` whose `status` is `promoted`
 (or the `baseline` line if there is none). Its `value` is `fee_ratio`
 against the baseline, which is also what `cb score` reports. A submission
-becomes the record only if Accept measures it at least 1.025 times the
+becomes the record only if Accept measures it at least 1.015 times the
 record on the same samples. Whether any submission has reached the secondary
 goal is in the same file: a valid row with `fits_tx` true.
 

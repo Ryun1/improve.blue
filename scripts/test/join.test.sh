@@ -123,6 +123,10 @@ want=$(printf '%s\n' \
 if [ "$(tail -n 3 "$BASE/out1")" = "$want" ]; then ok "first run: the closing lines"; else
   fail "first run: closing lines" "$(tail -n 3 "$BASE/out1")"
 fi
+# No record yet: the set-up check scores the baseline.
+if grep -qxF 'to check your set-up before you edit: cb score aiken-lms --baseline' "$BASE/out1"; then ok "first run: the set-up check is the baseline"; else
+  fail "first run: set-up check" "$(cat "$BASE/out1")"
+fi
 # .cb/env puts the cb get-cb.sh fetched first on PATH.
 got=$(cd "$CLONE" && env -i HOME="$BASE" PATH=/usr/bin:/bin bash -c '. .cb/env && command -v cb') || true
 if [ "$got" = "$CLONE/.cb/bin/cb" ]; then ok ".cb/env: cb on PATH"; else fail ".cb/env" "got '$got': $(cat "$CLONE/.cb/env" 2>/dev/null)"; fi
@@ -395,7 +399,29 @@ else
   fail "not a git clone" "rc=$RC: $(cat "$BASE/out8")"
 fi
 
-# 9. Static checks.
+# 9. The set-up check scores the last promoted patch; an id that is not one, or whose patch is
+# gone, is never printed.
+RECORDS="$BASE/records"
+git clone -q "$FORK" "$RECORDS"
+mkdir -p "$RECORDS/challenges/aiken-lms/submissions"
+echo p >"$RECORDS/challenges/aiken-lms/submissions/bob-second.patch"
+checked() { # checked <what> <results.jsonl text> <dir> <want>
+  printf '%s\n' "$2" >"$RECORDS/challenges/aiken-lms/results.jsonl"
+  git -C "$RECORDS" add -A
+  git -C "$RECORDS" commit -q -m "$1"
+  git clone -q "$RECORDS" "$BASE/check-$3"
+  (cd "$BASE/check-$3" && CB_BIN="$CLONE/.cb/bin/cb" PATH="$P" bash scripts/join.sh aiken-lms c) >"$BASE/out9" 2>&1 || true
+  if grep -qxF "to check your set-up before you edit: cb score aiken-lms $4" "$BASE/out9"; then ok "set-up check: $1"; else
+    fail "set-up check: $1" "$(cat "$BASE/out9")"
+  fi
+}
+checked "the last promoted patch" '{"status":"promoted","submission":"amy-first"}
+{"status":"promoted","submission":"bob-second"}
+{"status":"valid_not_promoted","submission":"cat-third"}' a '--id bob-second'
+checked "a record whose patch is gone" '{"status":"promoted","submission":"amy-first"}' b '--baseline'
+checked "an id that is not one" '{"status":"promoted","submission":"x; echo hi"}' c '--baseline'
+
+# 10. Static checks.
 if bash -n "$JOIN" 2>/dev/null; then ok "bash -n"; else fail "bash -n" "syntax error in $JOIN"; fi
 if ! command -v shellcheck >/dev/null 2>&1; then
   fail shellcheck "not on PATH"

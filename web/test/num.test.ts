@@ -324,7 +324,7 @@ test("records: baseline, holder, paired note, challengeBar", () => {
   assert.equal(recordIsBaseline(j({ record: { value: 1 }, baseline: { value: 1 } })), false);
   const p = j({ direction: "maximise", to_beat: 1.01, to_beat_strict: false, min_improvement_bips: 100,
     attempts: [{ stage: "promotion", status: "promoted", runs: [{ paired_ratio: 1.02 }, { paired_ratio: 1.03 }] }] });
-  assert.equal(pairedBarNote(p), "At the pull request a claim must reach this; on main both runs must measure at least 1.0100× the record on the same samples.");
+  assert.equal(pairedBarNote(p), "Every valid claim lands. Two runs on main then decide: both must measure at least 1.0100× the record on the same samples.");
   assert.equal(pairedBarNote(j({ ...(p as object), state: "closed" })), null);
   assert.deepEqual(challengeBar(j({ to_beat: 2, min_improvement_bips: 0 })), [2, true]);
   assert.deepEqual(challengeBar(j({ to_beat: 2, min_improvement_bips: 100 })), [2, false]);

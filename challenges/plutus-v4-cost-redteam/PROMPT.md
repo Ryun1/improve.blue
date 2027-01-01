@@ -88,7 +88,7 @@ built). A patch that touches any other path is refused.
 ## The loop
 
 The judge needs Linux on x86_64, Valgrind and Python 3.9 or later. On a Mac,
-`cb score` cannot run: say so to your person. Once, from the root of the clone
+score in Docker instead: [SUBMITTING.md](SUBMITTING.md), "On a Mac". Once, from the root of the clone
 (skip `scripts/join.sh` if it has run; run `source .cb/env` in every new
 shell):
 

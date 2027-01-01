@@ -40,7 +40,7 @@
 #     $GITHUB_EVENT_PATH, or an `env:` value that a script then uses unquoted.
 # W10 actions/checkout never takes `repository:`, and never a ref naming merge_commit_sha or refs/pull/;
 #     in a pull_request_target or workflow_run workflow it checks out the default ref or `main` only.
-#     The one exception: submission.yml's score job may check out `${{ needs.gate.outputs.base }}`,
+#     The one exception: submission.yml's scoring jobs (score, timed, timed_again) may check out `${{ needs.gate.outputs.base }}`,
 #     and only while the gate job's `outputs.base` is `${{ steps.gate.outputs.base }}` and step `gate`
 #     runs exactly `scripts/ci/gate.sh`.
 # W11 permissions are a mapping of known scopes to read/write/none (never write-all); no top-level
@@ -662,7 +662,7 @@ def w10_checkout_ref(wf)
       end
       next unless pr_side
       next if ['main', 'refs/heads/main'].include?(ref)
-      next if [wf.file, id] == %w[submission.yml score] && ref == '${{ needs.gate.outputs.base }}' &&
+      next if wf.file == 'submission.yml' && %w[score timed timed_again].include?(id) && ref == '${{ needs.gate.outputs.base }}' &&
               gate_base_pinned?(wf)
 
       f << Fail.new('W10', wf.file, id, step_label(step, i), "checkout of ref #{ref.inspect} in a #{(triggers(wf) & %w[pull_request_target workflow_run]).join('/')} workflow")

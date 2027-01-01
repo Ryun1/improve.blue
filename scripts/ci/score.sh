@@ -5,10 +5,12 @@
 #   score.sh baseline SLUG ['']   the baseline (Accept, baseline run)
 #   score.sh promotion SLUG ID    a landed patch against the record (Accept)
 #
-# Sandboxed (--sandbox: as nobody, no network) on Linux. In baseline and promotion mode an
-# infra_failed claim is scored once more from scratch (one infrastructure failure should not
-# decide a drain); a PR's claim is not. Prints {status, value, reason}. Exits non-zero only
-# when there is no score.json: a rejection is a claim like any other (cb score exits 0 for it).
+# Sandboxed (--sandbox: as nobody, no network) on Linux. An infra_failed claim is scored once more
+# from scratch: one infrastructure failure should not decide a drain, nor cost a participant
+# another of the day's runs. A PR's claim is not, if its first run took over PR_RETRY_SECS: two
+# such runs may not fit in Submission's 45 minutes, and then there is no claim at all.
+# Prints {status, value, reason}. Exits non-zero only when there is no score.json: a rejection is
+# a claim like any other (cb score exits 0 for it).
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/ci/lib.sh
@@ -47,6 +49,8 @@ fi
 # a line `score.sh: +<secs>s <names>` is printed whenever that set changes, and `+<secs>s done`
 # when scoring ends. It reads process names only, and stops with the script.
 timeline_start=$SECONDS
+PR_RETRY_SECS=${PR_RETRY_SECS:-900} # overridden in tests only
+valid "$PR_RETRY_SECS" '^(0|[1-9][0-9]{0,4}|-1)$' || die "score.sh: PR_RETRY_SECS is malformed"
 timeline() {
   local start=$timeline_start last='' now
   while sleep 5; do
@@ -79,7 +83,9 @@ timeline_pid=$!
 "$here/get-judge.sh" "$slug" # the pinned prebuilt judge, if there is one; else setup.sh builds
 "$here/get-toolchain.sh" "$slug" # and a Haskell challenge's pinned toolchain, likewise
 score
-if [ "$mode" != pr ] && [ -f score.json ] && [ "$(jq -r '.status' score.json)" = infra_failed ]; then
+retry=true
+if [ "$mode" = pr ] && [ "$((SECONDS - timeline_start))" -gt "$PR_RETRY_SECS" ]; then retry=false; fi
+if $retry && [ -f score.json ] && [ "$(jq -r '.status' score.json)" = infra_failed ]; then
   warn "infra_failed; scoring once more from scratch"
   jq -c '{status, value, reason}' score.json || true
   mv score.json score-infra.json

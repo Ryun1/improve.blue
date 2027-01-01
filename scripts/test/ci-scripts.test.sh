@@ -21,7 +21,7 @@ trap 'rm -rf "$BASE"' EXIT
 
 # Nothing from the caller's environment steers the scripts under test.
 unset GITHUB_ACTIONS GITHUB_OUTPUT GITHUB_STEP_SUMMARY RUNNER_TEMP CB_REHEARSAL CB_UPLC_CACHE CB_PQV_CACHE STUB_DIR FAKE \
-  NOISY_CPUINFO JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO TOOLCHAINS_PIN TOOLCHAINS_URL_BASE \
+  NOISY_CPUINFO SCORING_CPUINFO TIMED LANES LANES_AGAIN JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO TOOLCHAINS_PIN TOOLCHAINS_URL_BASE \
   TOOLCHAINS_PLATFORM TOOLCHAINS_CPUINFO TOOLCHAINS_HOME TOOLCHAINS_MAX_BYTES TOOLCHAINS_STALL_SECS \
   BASELINE PR HEAD_SHA AUTHOR LOGIN LOGIN_ID ARTIFACTS CONCLUSION SLUG ID STAGE LANDING BY \
   BY_ID RUNS DIFFERENTIAL SHA REPO HEAD_OWNER HEAD_BRANCH BASE_REF ACTOR CAP
@@ -797,6 +797,7 @@ test_gate_outputs_ok_slug_base() {
   base=$(git -C job rev-parse HEAD)
   expect "ok=true" has job/outputs.env '^ok=true$'
   expect "slug=toy" has job/outputs.env '^slug=toy$'
+  expect "timed=false" has job/outputs.env '^timed=false$'
   expect "base=main's tip" has job/outputs.env "^base=$base\$"
   expect "cb gate on main's tip with --actor" has fake/cb.log \
     "^gate --base $base --head $PRHEAD --actor alice --out submission --json gate.json\$"
@@ -894,7 +895,13 @@ test_score_retries_infra_failed_once() {
   rm fake/score-1.json fake/score-2.json
   mkdir -p gate/submission
   "$CI/score.sh" pr toy gate/submission >log 2>&1
-  expect "a PR score is not retried" test "$(cat fake/score-calls)" = 1
+  expect "a PR score is retried, once" test "$(cat fake/score-calls)" = 2
+  echo 0 >fake/score-calls
+  PR_RETRY_SECS=-1 "$CI/score.sh" pr toy gate/submission >log 2>&1
+  expect "but not after a long first run" test "$(cat fake/score-calls)" = 1
+  echo 0 >fake/score-calls
+  PR_RETRY_SECS=-1 "$CI/score.sh" promotion toy alice-x >log 2>&1
+  expect "a promotion is, however long it took" test "$(cat fake/score-calls)" = 2
 }
 
 test_score_fails_only_without_score_json() {
@@ -1877,7 +1884,9 @@ test_land_lands_a_verified_patch() {
   expect "the results line is in the same commit" test "$(git --git-dir=origin.git diff --name-only main~1 main | tr '\n' ' ')" = "challenges/toy/results.jsonl challenges/toy/submissions/alice-x.patch "
   expect "re-gated on main's tip with --actor" has fake/cb.log "--head $PRHEAD --actor alice --out "
   expect "recorded at stage pr" has fake/cb.log "^record toy --stage pr --gate .* --commit $PRHEAD --by alice --by-id 7 --pr 5 --at "
-  expect "the score comment has the entry" has stub/comment-5-2.md '--entry'
+  expect "the score comment has the claim" has stub/comment-5-2.md '^BODY --gate .* --score '
+  expect "but not the entry, whose status is a guess" hasnt stub/comment-5-2.md '--entry'
+  expect "the score comment says the verdict is to come" has stub/comment-5-2.md '^\*\*Valid, and the verdict is still to come\.\*\*'
   expect "the score comment says the verdict will be posted" has stub/comment-5-2.md 'Its verdict will be posted on this pull request\.$'
   expect "only two comments" test ! -e stub/comment-5-3.md
   local short
@@ -1926,7 +1935,7 @@ test_land_a_failed_close_after_the_push_is_a_warning() {
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "a warning that it DID land and to close the PR by hand" \
     has log "^::warning::PR #5: toy/alice-x DID land on main as $short, but closing the PR failed: close it by hand"
-  expect "the score comment is still posted" has stub/comment-5-2.md '--entry'
+  expect "the score comment is still posted" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
   expect "the close tried 4 times" test "$(grep -c 'closing it: failed (attempt' log)/$(grep -c 'closing it: failed 4 times; giving up' log)" = 3/1
 }
 
@@ -1941,6 +1950,18 @@ test_land_records_a_rejected_attempt_without_landing() {
     return 1
   fi
   expect "a comment" test -e stub/comment-5-1.md
+  expect "it has the entry" has stub/comment-5-1.md '--entry'
+  expect "it says what to do next" has stub/comment-5-1.md '^Nothing landed\. .* submit your fix under a new id\.'
+  expect "it promises no verdict" hasnt stub/comment-5-1.md 'verdict'
+  expect "not closed" test ! -e stub/closed-5
+}
+
+test_land_says_how_to_rerun_an_infra_failure() {
+  land_repo
+  echo '{"entry":{"status":"infra_failed"},"remove":null}' >fake/decision.json
+  expect "exit 0" run_land
+  expect "not a rejection" has stub/comment-5-1.md '^\*\*This is not a rejection\.\*\*'
+  expect "close and reopen" has stub/comment-5-1.md 'close this pull request and reopen it'
   expect "not closed" test ! -e stub/closed-5
 }
 
@@ -2134,7 +2155,7 @@ test_land_retries_a_failed_close() {
   expect "a warning for the failed attempt" has log '^::warning::PR #5: closing it: failed (attempt 1 of 4); trying again in 0 s$'
   expect "no close-by-hand warning" hasnt log 'close it by hand'
   expect "the Landed comment" has stub/comment-5-1.md "^Landed on main as $short\\."
-  expect "the score comment" has stub/comment-5-2.md '--entry'
+  expect "the score comment" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
 }
 
 test_land_retries_a_failed_comment() {
@@ -2144,7 +2165,7 @@ test_land_retries_a_failed_comment() {
   run_land_failing || rc=$?
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "the Landed comment" has stub/comment-5-1.md '^Landed on main'
-  expect "the score comment" has stub/comment-5-2.md '--entry'
+  expect "the score comment" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
   expect "two comments" test ! -e stub/comment-5-3.md
   expect "looked for the comment before each retry" \
     test "$(grep -c '^gh api --paginate repos/{owner}/{repo}/issues/5/comments --jq ' stub/gh.log)" = 2
@@ -2161,7 +2182,7 @@ test_land_a_comment_whose_answer_was_lost_is_not_posted_twice() {
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "the Landed comment" has stub/comment-5-1.md '^Landed on main'
   expect "its hidden marker" has stub/comment-5-1.md '^<!-- cb:post [a-z0-9]* post\.[A-Za-z0-9]* -->$'
-  expect "the score comment next, not the Landed one again" has stub/comment-5-2.md '--entry'
+  expect "the score comment next, not the Landed one again" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
   expect "two comments" test ! -e stub/comment-5-3.md
   expect "says so" has log 'posting a comment: the failed attempt took effect after all; not repeating it'
   expect "the two markers differ" test "$(grep -h '^<!-- cb:post' stub/comment-5-*.md | sort -u | wc -l | tr -d ' ')" = 2
@@ -2277,6 +2298,7 @@ test_plan_picks_the_first_pending_id() {
   local landing
   landing=$(git -C job log --format=%H -1 -- challenges/toy/submissions/alice-x.patch)
   expect "slug" has job/outputs.env '^slug=toy$'
+  expect "not timed" has job/outputs.env '^timed=false$'
   expect "id" has job/outputs.env '^id=alice-x$'
   expect "stage" has job/outputs.env '^stage=promotion$'
   expect "landing" has job/outputs.env "^landing=$landing\$"
@@ -2430,7 +2452,7 @@ record_repo() {
 run_record() { # run_record <stage>
   local id=alice-x
   [ "$1" = promotion ] || id=''
-  (cd job && SLUG=toy ID=$id STAGE=$1 LANDING=$LANDING BY=alice BY_ID=7 PR=5 RUNS=$PWD/../runs \
+  (cd job && SLUG=toy ID=$id STAGE=$1 LANDING=$LANDING BY=alice BY_ID=7 PR=5 TIMED=${TIMED:-false} RUNS=$PWD/../runs \
     DIFFERENTIAL=$PWD/../diff/differential.json SHA=$(git rev-parse HEAD) SCORE_RESULT=success \
     DIFFERENTIAL_RESULT=success "$CI/accept-record.sh") >log 2>&1
 }
@@ -2564,6 +2586,40 @@ test_record_accepts_not_applicable_only_without_a_differential() {
 
 # A differential that could not run (no differential.json, or no outcome it knows) records nothing:
 # the job fails with an error, nothing is pushed, and the id stays pending.
+# A timed challenge: the claims of the first two lanes that had the scoring CPU, by number.
+test_record_takes_the_first_two_lanes_of_a_timed_challenge() {
+  record_repo
+  mkdir runs/score-3 runs/score-12 runs/score-14
+  mv runs/score-1/score.json runs/score-3/score.json
+  mv runs/score-2/score.json runs/score-12/score.json
+  export TIMED=true LANES='{"lane_3":"true","lane_4":"false"}' LANES_AGAIN='{"lane_14":"true","lane_12":"true"}'
+  run_record promotion || { cat log; return 1; }
+  expect "both claims were found" hasnt log 'failed or timed out'
+  expect "recorded" has fake/cb.log '^record'
+}
+test_record_a_lane_that_left_no_claim_is_an_infra_failure() {
+  record_repo
+  mkdir runs/score-3 runs/score-5
+  mv runs/score-1/score.json runs/score-3/score.json
+  mv runs/score-2/score.json runs/score-5/score.json
+  export TIMED=true LANES='{"lane_3":"true","lane_4":"true","lane_5":"true"}'
+  run_record promotion || { cat log; return 1; }
+  expect "lane 4 counts, and lane 5 does not stand in for it" has log 'score job 2 failed or timed out'
+}
+test_record_too_few_lanes_records_nothing() {
+  record_repo
+  local before rc
+  before=$(origin_log %H)
+  export TIMED=true LANES='{"lane_1":"true","lane_2":"false"}' LANES_AGAIN='{"lane_12":"false"}'
+  set +e
+  run_record promotion
+  rc=$?
+  set -e
+  expect "exit 1 (got $rc)" test "$rc" = 1
+  expect "cb record never ran" hasnt fake/cb.log '^record'
+  expect "nothing pushed" test "$(origin_log %H)" = "$before"
+  expect "says that it stays pending" has log '^::error::fewer than two runners had the scoring CPU'
+}
 record_could_not_run() { # record_could_not_run <what>
   local before rc
   before=$(origin_log %H)
@@ -2609,7 +2665,7 @@ test_record_rehearsal_exception() {
   echo '{"outcome":"not_run","ran":false,"ok":null,"detail":"not run"}' >diff/differential.json
   (
     cd job && CB_REHEARSAL=1 SLUG=toy ID=alice-x STAGE=promotion LANDING=$LANDING BY=alice BY_ID=7 PR=5 \
-      RUNS=$PWD/../runs DIFFERENTIAL=$PWD/../diff/differential.json SHA=$(git rev-parse HEAD) \
+      TIMED=${TIMED:-false} RUNS=$PWD/../runs DIFFERENTIAL=$PWD/../diff/differential.json SHA=$(git rev-parse HEAD) \
       "$CI/accept-record.sh"
   ) >log 2>&1 || rc=$?
   if [ "$(uname -s)" = Darwin ]; then
@@ -2652,12 +2708,12 @@ test_record_refuses_to_remove_another_path() {
 test_record_refuses_malformed_env() {
   record_repo
   if (cd job && SLUG=toy ID=alice-x STAGE=promotion LANDING=$LANDING BY='a b' BY_ID=7 PR=5 \
-    RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
+    TIMED=${TIMED:-false} RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
     echo "BY with a space accepted"
     return 1
   fi
   if (cd job && SLUG=toy ID=alice-x STAGE=accept LANDING=$LANDING BY=alice BY_ID=7 PR=5 \
-    RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
+    TIMED=${TIMED:-false} RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
     echo "STAGE=accept accepted"
     return 1
   fi
@@ -3636,8 +3692,8 @@ test_rehearsal_setup_from_an_already_pristine_main() {
   expect "open: origin is the commit itself" has log '^rehearsal: origin is .* (live: open)$'
 }
 
-# check-challenges.sh takes at most one `--shard I/N` with 1 <= I <= N <= 9 (where a challenge's
-# cb preflight runs is its ci.toml's to say). Anything else is a usage error before any rustup or
+# check-challenges.sh takes at most one `--shard I/N` with 1 <= I <= N <= 9 and one
+# `--changed-since REV` (where a challenge's cb preflight runs is its ci.toml's to say). Anything else is a usage error before any rustup or
 # cargo runs.
 test_check_challenges_refuses_unknown_arguments() {
   mkdir bin
@@ -3648,14 +3704,16 @@ test_check_challenges_refuses_unknown_arguments() {
   local args rc
   for args in --bogus '--bogus x' '--skip-preflight aiken-lms' '--shard 1/3 --bogus x' \
     --shard '--shard 0/3' '--shard 4/3' '--shard 1/0' '--shard 1/10' '--shard 1' '--shard 1/3/3' \
-    '--shard a/b' '--shard 1/3 --shard 2/3' '--shard 1/3 extra'; do
+    '--shard a/b' '--shard 1/3 --shard 2/3' '--shard 1/3 extra' --changed-since '--changed-since main' \
+    '--changed-since --output=x' '--changed-since HEAD^1..HEAD' '--changed-since HEAD^3' \
+    '--changed-since HEAD^1 --changed-since HEAD^1'; do
     set +e
     # shellcheck disable=SC2086 # the words of $args are the arguments
     PATH=$PWD/bin:$PATH "$ROOT/scripts/ci/check-challenges.sh" $args >out 2>err
     rc=$?
     set -e
     expect "$args: exit 2 (got $rc)" test "$rc" = 2
-    expect "$args: usage on stderr" has err '^usage: scripts/ci/check-challenges.sh \[--shard I/N\]$'
+    expect "$args: usage on stderr" has err '^usage: scripts/ci/check-challenges.sh \[--shard I/N\] \[--changed-since REV\]$'
   done
   # A newline: a line-wise check would accept the first line.
   set +e
@@ -3946,6 +4004,90 @@ test_check_challenges_shards_cover_every_challenge_once() {
   fi
 }
 
+# --changed-since REV checks the challenges that the commits since REV can affect, and all of them
+# when a changed file is not known to affect fewer.
+test_check_challenges_checks_what_changed() {
+  challenges_copy
+  local all first second rc file
+  all=$(copy_slugs | LC_ALL=C sort)
+  first=$(printf '%s\n' "$all" | sed -n 1p)
+  second=$(printf '%s\n' "$all" | sed -n 2p)
+  (cd repo && git init -q && git add -A && git commit -q -m base)
+  # change <file>...: one commit on top of the base that writes them, merged as GitHub merges a
+  # pull request (HEAD^1 is the base); then the script. Sets rc; the slugs checked are in ./checked.
+  change() {
+    (
+      cd repo
+      git checkout -q -B pr base
+      for file in "$@"; do
+        mkdir -p "$(dirname "$file")"
+        echo "# changed" >>"$file"
+      done
+      git add -A
+      git commit -q -m change
+      git checkout -q -B merged base
+      git merge -q --no-ff -m merge pr
+    )
+    since HEAD^1
+  }
+  since() {
+    : >calls
+    set +e
+    PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb repo/scripts/ci/check-challenges.sh --changed-since "$1" >out 2>&1
+    rc=$?
+    set -e
+    sed -n 's/^=== \([a-z0-9-]*\): judge$/\1/p' out | LC_ALL=C sort >checked
+  }
+  (cd repo && git branch base)
+
+  change "challenges/$first/README.md"
+  expect "one challenge: passes (got $rc)" test "$rc" = 0
+  expect "one challenge: it alone" test "$(cat checked)" = "$first"
+  expect "the others say why not" has out "^=== $second: not checked, nothing that it reads has changed"
+  change "challenges/$first/judge/a" "challenges/$second/judge/b" web/a.ts
+  expect "two challenges" test "$(cat checked)" = "$(printf '%s\n' "$first" "$second")"
+  change web/a.ts docs/a/b.md outcomes/x/y README.md MAINTAINING.md site.toml LICENSE NOTICE
+  expect "the site and the documents: passes (got $rc)" test "$rc" = 0
+  expect "the site and the documents: none" test ! -s checked
+  expect "and nothing ran" test ! -s calls
+  for file in judges.pin toolchains.pin cb.pin scripts/ci/lib.sh scripts/new.sh .github/workflows/ci.yml \
+    .gitattributes challenges/a-file new-directory/README.md new.txt 'web2/a' 'README.md.sh' $'web\nx/y' $'docs/\303\251'; do
+    change "$file" "challenges/$first/README.md"
+    expect "$file: passes (got $rc)" test "$rc" = 0
+    expect "$file: every challenge" test "$(cat checked)" = "$all"
+    expect "$file: says so" has out '^every challenge is checked: '
+  done
+
+  # A file that moves from one challenge to another counts in both.
+  (
+    cd repo
+    seq 1 50 >"challenges/$first/moving"
+    git checkout -q -B pr base
+    git add -A && git commit -q -m a
+    git mv "challenges/$first/moving" "challenges/$second/moving"
+    git commit -q -m b
+  )
+  since HEAD^1
+  expect "a move: both" test "$(cat checked)" = "$(printf '%s\n' "$first" "$second")"
+
+  (cd repo && git checkout -q base)
+  since "$(printf '0%.0s' $(seq 40))"
+  expect "a commit that is not there: fails (got $rc)" test "$rc" = 1
+  expect "and says so" has out '^::error::check-challenges.sh: cannot tell what changed since '
+  expect "and checks none" test ! -s calls
+}
+
+# CI passes the base of a pull request, which needs the merge's parent, and nothing on a push.
+test_ci_checks_what_a_pull_request_changed() {
+  local yml=$ROOT/.github/workflows/ci.yml
+  sed -n '/^  challenges:/,/^  arm:/p' "$yml" >job
+  expect "the merge's parent is fetched" has job '^          fetch-depth: 2$'
+  expect "a pull request" test "$(grep -A1 "if: github.event_name == 'pull_request'$" job | tail -n 1)" = \
+    '        run: scripts/ci/check-challenges.sh --shard "$SHARD/9" --changed-since HEAD^1'
+  expect "a push" test "$(grep -A1 "if: github.event_name != 'pull_request'$" job | tail -n 1)" = \
+    '        run: scripts/ci/check-challenges.sh --shard "$SHARD/9"'
+}
+
 # check-arm.sh runs a challenge's own setup, build, verify and bench, in that order, in a copy
 # whose candidate/ is the baseline, with CB_SEED=1 for verify and bench; it fails on a non-zero
 # exit or a verify that is not ok, and refuses a bad slug or a challenge that is not patch mode.
@@ -4016,24 +4158,15 @@ test_check_arm_runs_the_challenge_commands_on_the_baseline() {
 # cpu_model <model>: ./cpuinfo of a machine with two of that CPU.
 cpu_model() { printf 'processor\t: 0\nmodel name\t: %s\nflags\t\t: fpu\n\nmodel name\t: %s\n' "$1" "$1" >cpuinfo; }
 
-# noisy-cpu.sh moves a run only for a timed challenge ([perf]) on a CPU of the list.
-test_noisy_cpu_moves_timed_runs_only() {
-  mkdir -p challenges/timed challenges/counted
-  printf '[challenge]\nslug = "timed"\n[perf] # wall time\nblocks = 12\n' >challenges/timed/challenge.toml
-  printf '# [perf] is for others\n[challenge]\nslug = "counted"\n' >challenges/counted/challenge.toml
-  export NOISY_CPUINFO=$PWD/cpuinfo
-  local model want slug n moved
+# noisy_cpu (lib.sh) knows the CPUs of its list, by whole words.
+test_noisy_cpu_knows_its_list() {
+  local model want got
   while IFS='|' read -r want model; do
     cpu_model "$model"
-    for slug in timed counted; do
-      for n in 1 2; do
-        : >outputs.env
-        "$CI/noisy-cpu.sh" "$slug" "$n" >log 2>&1 || { cat log; return 1; }
-        moved=$want
-        [ "$slug" = timed ] || moved=false
-        expect "$model, $slug, run $n" test "$(cat outputs.env)" = "moved_$n=$moved"
-      done
-    done
+    got=false
+    if (. "$CI/lib.sh" && noisy_cpu cpuinfo) >said; then got=true; fi
+    expect "$model" test "$got" = "$want"
+    [ "$want" = false ] || expect "$model: named" test "$(cat said)" = "$model"
   done <<'EOF'
 true|AMD EPYC 9V45 96-Core Processor
 true|Intel(R) Xeon(R) 6973P-C
@@ -4043,19 +4176,99 @@ false|AMD EPYC 7763 64-Core Processor
 false|INTEL(R) XEON(R) PLATINUM 8573C
 false|AMD EPYC 9V455 96-Core Processor
 EOF
+  expect "an unknown CPU is not noisy" test "$( (. "$CI/lib.sh" && noisy_cpu absent) || echo no)" = no
+}
+
+# scoring-cpu.sh: a lane scores on the one CPU model, and on nothing that only looks like it.
+test_scoring_cpu_is_one_model() {
+  export SCORING_CPUINFO=$PWD/cpuinfo
+  local model want args
+  while IFS='|' read -r want model; do
+    cpu_model "$model"
+    : >outputs.env
+    "$CI/scoring-cpu.sh" 7 >log 2>&1 || { cat log; return 1; }
+    expect "$model" test "$(cat outputs.env)" = "lane_7=$want"
+  done <<'EOF'
+true|Intel(R) Xeon(R) 6975P-C
+true|Intel(R) Xeon(R) 6975P-C CPU @ 2.00GHz
+false|Intel(R) Xeon(R) 6973P-C
+false|Intel(R) Xeon(R) 6975P-CX
+false|Intel(R) Xeon(R) 16975P-C
+false|INTEL(R) XEON(R) PLATINUM 8573C
+false|AMD EPYC 9V74 80-Core Processor
+false|::error::x
+EOF
+  expect "a model is never a workflow command" hasnt log '^::'
   : >outputs.env
-  NOISY_CPUINFO=$PWD/absent "$CI/noisy-cpu.sh" timed 1 >log 2>&1
-  expect "an unknown CPU is not noisy" test "$(cat outputs.env)" = moved_1=false
+  SCORING_CPUINFO=$PWD/absent "$CI/scoring-cpu.sh" 20 >log 2>&1
+  expect "an unknown CPU is not it" test "$(cat outputs.env)" = lane_20=false
   : >outputs.env
-  local args
-  for args in 'timed' 'timed 3' 'Timed 1' 'absent 1' 'timed 1 2'; do
+  for args in '' 0 21 01 x '1 2'; do
     # shellcheck disable=SC2086 # split on purpose
-    if "$CI/noisy-cpu.sh" $args >log 2>&1; then
+    if "$CI/scoring-cpu.sh" $args >log 2>&1; then
       echo "accepted: $args"
       return 1
     fi
   done
   expect "no output for the refusals" test ! -s outputs.env
+}
+
+test_pick_lanes_counts_the_lanes_on_the_cpu() {
+  local want enough lanes
+  while IFS='|' read -r want enough lanes; do
+    : >outputs.env
+    LANES=$lanes "$CI/pick-lanes.sh" "$want" >log 2>&1 || { cat log; return 1; }
+    expect "$want of $lanes" test "$(cat outputs.env)" = "enough=$enough"
+  done <<'EOF'
+2|true|{"lane_1":"false","lane_3":"true","lane_10":"true"}
+2|true|{"lane_1":"true","lane_2":"true","lane_3":"true"}
+2|false|{"lane_1":"false","lane_3":"true"}
+1|true|{"lane_1":"false","lane_3":"true"}
+1|false|{"lane_1":"false","lane_3":""}
+1|false|{}
+1|false|null
+1|false|
+EOF
+  : >outputs.env
+  for lanes in '[]' '"true"' 'x' '{"lane_0":"true"}' '{"lane_21":"true"}' '{"other":"true"}' '{"lane_1\n::x":"true"}'; do
+    if LANES=$lanes "$CI/pick-lanes.sh" 1 >log 2>&1; then
+      echo "accepted: $lanes"
+      return 1
+    fi
+  done
+  for want in '' 0 3; do
+    if LANES='{}' "$CI/pick-lanes.sh" "$want" >log 2>&1; then
+      echo "accepted: want $want"
+      return 1
+    fi
+  done
+  expect "no output for the refusals" test ! -s outputs.env
+}
+
+# claim.sh: the first lane by number, whatever the others measured; no claim without one.
+test_claim_is_the_first_lane() {
+  mkdir -p runs/score-3 runs/score-10 runs/score-12
+  echo '{"value":3}' >runs/score-3/score.json
+  echo '{"value":10}' >runs/score-10/score.json
+  echo '{"value":12}' >runs/score-12/score.json
+  export RUNS=$PWD/runs
+  LANES='{"lane_10":"true","lane_3":"true","lane_2":"false"}' "$CI/claim.sh" >log 2>&1 || { cat log; return 1; }
+  expect "lane 3 before lane 10" test "$(cat score.json)" = '{"value":3}'
+  LANES='{"lane_3":"false"}' LANES_AGAIN='{"lane_12":"true"}' "$CI/claim.sh" >log 2>&1 || { cat log; return 1; }
+  expect "the second round" test "$(cat score.json)" = '{"value":12}'
+  unlink score.json
+  # claim_fails <what> <line in the log>
+  claim_fails() {
+    if "$CI/claim.sh" >log 2>&1; then
+      echo "passed: $1"
+      return 1
+    fi
+    expect "$1: says so" has log "$2"
+    expect "$1: no claim" test ! -e score.json
+  }
+  LANES='{"lane_3":"false"}' LANES_AGAIN='{}' claim_fails "no lane" '^::error::no runner had the scoring CPU'
+  LANES='{"lane_4":"true","lane_10":"true"}' claim_fails "the first lane left nothing" '^::error::lane 4 left no score.json'
+  LANES='[]' claim_fails "not outputs" '^::error::claim.sh: LANES'
 }
 
 # The challenges with a [perf] table are the timed ones, as is_timed reads them.

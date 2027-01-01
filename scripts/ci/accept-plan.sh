@@ -4,7 +4,7 @@
 # Env: BASELINE, SLUG (workflow_dispatch inputs; either may be empty, not both set).
 # Working directory: a full-history checkout of main (cb pending reads landing order from git).
 #
-# With BASELINE: that challenge's baseline, once. Outputs slug, stage=baseline, sha.
+# With BASELINE: that challenge's baseline, once. Outputs slug, stage=baseline, timed, sha.
 # With SLUG: the first pending landed patch of that challenge only. Accept runs one drain per
 # challenge (concurrency group accept-<slug>), so challenges are decided side by side.
 # With neither (off a runner): the first pending landed patch, over the patch-mode challenges
@@ -12,7 +12,7 @@
 # Its author, their id and the PR come from the landing commit's trailers, which only
 # Comment's land.sh writes. The landing commit is the newest commit that added the patch and has
 # one valid trailer of each: an id can land again once its round is archived, and a file put back
-# by hand carries no trailers. Outputs slug id stage=promotion landing by by_id pr sha.
+# by hand carries no trailers. Outputs slug id stage=promotion timed landing by by_id pr sha.
 # Nothing to do: no outputs (the other jobs are skipped).
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -27,6 +27,12 @@ valid "$sha" "$RE_SHA" || die "cannot read HEAD"
 if [ -n "${BASELINE:-}" ] && [ -n "${SLUG:-}" ]; then
   die "baseline and slug are both set; give one"
 fi
+# out_timed <challenge.toml>: whether its runs must be on the scoring CPU.
+out_timed() {
+  local timed=false
+  if is_timed "$1"; then timed=true; fi
+  out timed "$RE_FLAG" "$timed"
+}
 only=''
 if [ -n "${SLUG:-}" ]; then
   valid "$SLUG" "$RE_SLUG" || die "slug: not a challenge slug"
@@ -48,6 +54,7 @@ if [ -n "${BASELINE:-}" ]; then
   fi
   out slug "$RE_SLUG" "$slug"
   out stage "$RE_STAGE" baseline
+  out_timed "$toml"
   out sha "$RE_SHA" "$sha"
   note "recording the baseline of $slug at $sha"
   exit 0
@@ -98,6 +105,7 @@ for toml in challenges/*/challenge.toml; do
     out slug "$RE_SLUG" "$slug"
     out id "$RE_ID" "$id"
     out stage "$RE_STAGE" promotion
+    out_timed "$toml"
     out landing "$RE_SHA" "$landing"
     out by "$RE_LOGIN" "$by"
     out by_id "$RE_NUM" "$by_id"

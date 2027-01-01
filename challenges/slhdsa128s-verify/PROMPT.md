@@ -171,8 +171,8 @@ When your person asks you to submit:
 cb submit slhdsa128s-verify --summary "what you changed"
 ```
 
-The pull request then gets the claim from one run (`valid claim better` or
-`valid not promoted`, which decides nothing). After the patch lands, Accept
+The pull request then gets the score of one run, which does not say whether
+it beats the record. After the patch lands, Accept
 scores it twice, paired with the record, and its verdict is posted on the
 pull request, in `results.jsonl` and on the site.
 
@@ -187,8 +187,8 @@ overhead: minutes per run. Read `status`, `reason` and `metrics` in
 `score.json`: `speedup` ranks; `us_per_verify`, `portable_speedup`, `guard`,
 `instr`, `hash_calls` and `implied_cpu_units` are reported. A build failure
 names the file and line. Your own machine's `speedup` will differ from the
-runner's: CPU models differ, and code placement can move a tight loop by
-several percent.
+runner's, which is always an Intel Xeon 6975P-C: CPU models differ, and code
+placement can move a tight loop by several percent.
 
 ## Where the time goes
 

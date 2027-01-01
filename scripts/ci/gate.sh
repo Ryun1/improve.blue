@@ -45,10 +45,14 @@ slug=''
 if [ "$ok" = true ]; then
   slug=$(jq -r '.slug // ""' gate.json)
   valid "$slug" "$RE_SLUG" || die "gate.json: the slug is malformed"
+  # Main's own challenge.toml (the working directory), not the pull request's.
+  timed=false
+  if is_timed "challenges/$slug/challenge.toml"; then timed=true; fi
 fi
 # Every value is checked before the first output is written.
 out base "$RE_SHA" "$base"
 out ok "$RE_FLAG" "$ok"
 if [ "$ok" = true ]; then
   out slug "$RE_SLUG" "$slug"
+  out timed "$RE_FLAG" "$timed"
 fi

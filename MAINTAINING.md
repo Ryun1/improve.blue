@@ -102,12 +102,42 @@ since the id has landed. The participant can also close and reopen the
 pull request, which starts a new Submission run and counts toward their
 daily limit.
 
+## The scoring CPU
+
+A timed challenge (one with a `[perf]` table) is scored on one CPU model,
+the Intel Xeon 6975P-C: `SCORING_CPU`, in `lib.sh` under `scripts/ci/`. An
+entry's `speedup` depends on the CPU far more than on anything else. Up to
+1 January 2027, when any CPU would do, one entry's speedups on two CPU
+models differed by up to 68%, and its margin over the record moved too
+(`lisicky-sha-ahead`: 9.5% on an AMD EPYC 7763, 18.3% on an Intel Xeon
+Platinum 8573C). On the Xeon 6975P-C alone, five jobs scored that entry 2.714
+to 2.718, and two scored `cardanobikes-shake-events` 3.329 and 3.333
+(1 January 2027).
+
+A runner's CPU cannot be chosen, so Submission and Accept start lanes:
+jobs that each look at their CPU (`scoring-cpu.sh`) and score only on that
+one. On 1 January 2027, 9 of 32 jobs had it.
+
+- Accept needs two lanes of 10, and a pull request's score one of 8. When a
+  round finds too few, a second one runs (`timed_again`). With 9 in 32, both
+  rounds of Accept find too few about once in 80 runs, and a pull request's
+  about once in 200.
+- The first lanes by number count, never by value. More lanes may score than
+  are needed; theirs are not read.
+- Without enough lanes Accept records nothing and its `record` job fails.
+  The patch stays pending for the daily run, or dispatch Accept with its
+  slug. A pull request's run fails too: re-run it.
+
+If that CPU becomes rare, these failures say so. Then choose another: it
+must be common, quiet ("Noisy CPUs", below) and able to run the judges (AVX2, BMI2, ADX,
+SHA). Change `SCORING_CPU`, its test and the `SCORING.md` of each timed
+challenge. Values from before and after do not compare.
+
 ## Noisy CPUs
 
-A runner's CPU cannot be chosen, and on two models identical programs can
-differ by more than the 1% bar of the timed challenges (those with a
-`[perf]` table). The no-change speedups of 129 preflights in CI, up to
-30 December 2026:
+CI's `challenges` jobs and the Preflight workflow take any CPU. On two
+models, identical programs can differ by more than the 1% bar. The no-change
+speedups of 129 preflights in CI, up to 30 December 2026:
 
 | CPU | Preflights | Bench `unstable` | A/A band failed | Largest offset |
 |---|---|---|---|---|
@@ -115,19 +145,12 @@ differ by more than the 1% bar of the timed challenges (those with a
 | Intel Xeon 6973P-C | 4 | 4 | 1 | 1.47% |
 | The other five | 106 | 1 | 0 | 0.59% |
 
-The function `noisy_cpu`, in `lib.sh` under `scripts/ci/`, names the two. On
-them, for a timed challenge only:
-
-- Accept's `score` job times nothing. `score_again` does that run on a new
-  runner and takes whatever CPU it gets, so about 1 run in 30 is still timed
-  on a noisy one; the judge's `unstable` guard applies there as before.
-- CI reports a preflight that failed the A/A band, and nothing else, as a
-  warning. Any other failure still fails the job.
-
-The Preflight workflow and a pull request's own score are as they were: run
-them again. To add a model or take one off, measure it as above (the
-`A/A band` and `wall-time guard` lines of CI's `challenges` jobs) and edit
-`noisy_cpu` and its test.
+The function `noisy_cpu`, also in `lib.sh`, names the two. There, CI reports
+a timed challenge's preflight that failed the A/A band, and nothing else, as
+a warning. Any other failure still fails the job. Run a failed Preflight
+again. To add a model or take one off, measure it as above (the `A/A band`
+and `wall-time guard` lines of CI's `challenges` jobs) and edit `noisy_cpu`
+and its test.
 
 ## Changing a judge file after results exist
 
@@ -153,7 +176,8 @@ reference it runs) decides scores. A change:
   run (dispatch it) judges it with the new judge.
 
 Run `scripts/ci/check-challenges.sh` before the pull request (CI's
-challenges job runs it in nine legs, `--shard 1/9` to `--shard 9/9`), and
+challenges job runs it in nine legs, `--shard 1/9` to `--shard 9/9`, and
+for a pull request only on the challenges that it can affect), and
 dispatch Preflight after the merge. A challenge's `ci.toml` says when its
 `cb preflight` runs elsewhere, and why: `preflight = "rehearsal"`
 (aiken-lms: the rehearsal's R01 runs it in the same CI run) or `"manual"`
@@ -534,7 +558,12 @@ is shared, or still written for one challenge:
   plutus-slh-dsa in one leg (21 minutes), and with four legs
   plutus-falcon-512's arrival would have done the same: add a leg to the
   matrix whenever a new challenge would make a leg check two slow
-  judges. The docs test runs in a job of its own. CI's `arm` job
+  judges. For a pull request each leg also passes `--changed-since HEAD^1`
+  (the base): a challenge is checked only when a file of its own changed, or
+  a file outside `challenges/` that is not the site, a document or
+  `outcomes/` (the list is `READ_BY_NONE` in the script; a file it does not
+  know counts for every challenge). A push to `main` checks them all, so a
+  wrong entry in that list shows there. The docs test runs in a job of its own. CI's `arm` job
   (`ubuntu-24.04-arm`, the one job on another image: workflows.test.sh's
   W4 allows it by name) runs `scripts/ci/check-arm.sh mldsa44-verify`:
   setup, build, verify and bench of the baseline on aarch64, without cb
