@@ -153,7 +153,8 @@ reference it runs) decides scores. A change:
   run (dispatch it) judges it with the new judge.
 
 Run `scripts/ci/check-challenges.sh` before the pull request (CI's
-challenges job runs it in nine legs, `--shard 1/9` to `--shard 9/9`), and
+challenges job runs it in nine legs, `--shard 1/9` to `--shard 9/9`, and
+for a pull request only on the challenges that it can affect), and
 dispatch Preflight after the merge. A challenge's `ci.toml` says when its
 `cb preflight` runs elsewhere, and why: `preflight = "rehearsal"`
 (aiken-lms: the rehearsal's R01 runs it in the same CI run) or `"manual"`
@@ -534,7 +535,12 @@ is shared, or still written for one challenge:
   plutus-slh-dsa in one leg (21 minutes), and with four legs
   plutus-falcon-512's arrival would have done the same: add a leg to the
   matrix whenever a new challenge would make a leg check two slow
-  judges. The docs test runs in a job of its own. CI's `arm` job
+  judges. For a pull request each leg also passes `--changed-since HEAD^1`
+  (the base): a challenge is checked only when a file of its own changed, or
+  a file outside `challenges/` that is not the site, a document or
+  `outcomes/` (the list is `READ_BY_NONE` in the script; a file it does not
+  know counts for every challenge). A push to `main` checks them all, so a
+  wrong entry in that list shows there. The docs test runs in a job of its own. CI's `arm` job
   (`ubuntu-24.04-arm`, the one job on another image: workflows.test.sh's
   W4 allows it by name) runs `scripts/ci/check-arm.sh mldsa44-verify`:
   setup, build, verify and bench of the baseline on aarch64, without cb

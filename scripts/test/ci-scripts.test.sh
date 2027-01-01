@@ -3636,8 +3636,8 @@ test_rehearsal_setup_from_an_already_pristine_main() {
   expect "open: origin is the commit itself" has log '^rehearsal: origin is .* (live: open)$'
 }
 
-# check-challenges.sh takes at most one `--shard I/N` with 1 <= I <= N <= 9 (where a challenge's
-# cb preflight runs is its ci.toml's to say). Anything else is a usage error before any rustup or
+# check-challenges.sh takes at most one `--shard I/N` with 1 <= I <= N <= 9 and one
+# `--changed-since REV` (where a challenge's cb preflight runs is its ci.toml's to say). Anything else is a usage error before any rustup or
 # cargo runs.
 test_check_challenges_refuses_unknown_arguments() {
   mkdir bin
@@ -3648,14 +3648,16 @@ test_check_challenges_refuses_unknown_arguments() {
   local args rc
   for args in --bogus '--bogus x' '--skip-preflight aiken-lms' '--shard 1/3 --bogus x' \
     --shard '--shard 0/3' '--shard 4/3' '--shard 1/0' '--shard 1/10' '--shard 1' '--shard 1/3/3' \
-    '--shard a/b' '--shard 1/3 --shard 2/3' '--shard 1/3 extra'; do
+    '--shard a/b' '--shard 1/3 --shard 2/3' '--shard 1/3 extra' --changed-since '--changed-since main' \
+    '--changed-since --output=x' '--changed-since HEAD^1..HEAD' '--changed-since HEAD^3' \
+    '--changed-since HEAD^1 --changed-since HEAD^1'; do
     set +e
     # shellcheck disable=SC2086 # the words of $args are the arguments
     PATH=$PWD/bin:$PATH "$ROOT/scripts/ci/check-challenges.sh" $args >out 2>err
     rc=$?
     set -e
     expect "$args: exit 2 (got $rc)" test "$rc" = 2
-    expect "$args: usage on stderr" has err '^usage: scripts/ci/check-challenges.sh \[--shard I/N\]$'
+    expect "$args: usage on stderr" has err '^usage: scripts/ci/check-challenges.sh \[--shard I/N\] \[--changed-since REV\]$'
   done
   # A newline: a line-wise check would accept the first line.
   set +e
@@ -3944,6 +3946,90 @@ test_check_challenges_shards_cover_every_challenge_once() {
     expect "9/9: nothing ran" test ! -s calls
     expect "9/9: passes with none" has out '^check-challenges.sh: 0 challenge(s) passed (shard 9/9)$'
   fi
+}
+
+# --changed-since REV checks the challenges that the commits since REV can affect, and all of them
+# when a changed file is not known to affect fewer.
+test_check_challenges_checks_what_changed() {
+  challenges_copy
+  local all first second rc file
+  all=$(copy_slugs | LC_ALL=C sort)
+  first=$(printf '%s\n' "$all" | sed -n 1p)
+  second=$(printf '%s\n' "$all" | sed -n 2p)
+  (cd repo && git init -q && git add -A && git commit -q -m base)
+  # change <file>...: one commit on top of the base that writes them, merged as GitHub merges a
+  # pull request (HEAD^1 is the base); then the script. Sets rc; the slugs checked are in ./checked.
+  change() {
+    (
+      cd repo
+      git checkout -q -B pr base
+      for file in "$@"; do
+        mkdir -p "$(dirname "$file")"
+        echo "# changed" >>"$file"
+      done
+      git add -A
+      git commit -q -m change
+      git checkout -q -B merged base
+      git merge -q --no-ff -m merge pr
+    )
+    since HEAD^1
+  }
+  since() {
+    : >calls
+    set +e
+    PATH=$PWD/bin:$PATH CB_BIN=$PWD/bin/cb repo/scripts/ci/check-challenges.sh --changed-since "$1" >out 2>&1
+    rc=$?
+    set -e
+    sed -n 's/^=== \([a-z0-9-]*\): judge$/\1/p' out | LC_ALL=C sort >checked
+  }
+  (cd repo && git branch base)
+
+  change "challenges/$first/README.md"
+  expect "one challenge: passes (got $rc)" test "$rc" = 0
+  expect "one challenge: it alone" test "$(cat checked)" = "$first"
+  expect "the others say why not" has out "^=== $second: not checked, nothing that it reads has changed"
+  change "challenges/$first/judge/a" "challenges/$second/judge/b" web/a.ts
+  expect "two challenges" test "$(cat checked)" = "$(printf '%s\n' "$first" "$second")"
+  change web/a.ts docs/a/b.md outcomes/x/y README.md MAINTAINING.md site.toml LICENSE NOTICE
+  expect "the site and the documents: passes (got $rc)" test "$rc" = 0
+  expect "the site and the documents: none" test ! -s checked
+  expect "and nothing ran" test ! -s calls
+  for file in judges.pin toolchains.pin cb.pin scripts/ci/lib.sh scripts/new.sh .github/workflows/ci.yml \
+    .gitattributes challenges/a-file new-directory/README.md new.txt 'web2/a' 'README.md.sh' $'web\nx/y' $'docs/\303\251'; do
+    change "$file" "challenges/$first/README.md"
+    expect "$file: passes (got $rc)" test "$rc" = 0
+    expect "$file: every challenge" test "$(cat checked)" = "$all"
+    expect "$file: says so" has out '^every challenge is checked: '
+  done
+
+  # A file that moves from one challenge to another counts in both.
+  (
+    cd repo
+    seq 1 50 >"challenges/$first/moving"
+    git checkout -q -B pr base
+    git add -A && git commit -q -m a
+    git mv "challenges/$first/moving" "challenges/$second/moving"
+    git commit -q -m b
+  )
+  since HEAD^1
+  expect "a move: both" test "$(cat checked)" = "$(printf '%s\n' "$first" "$second")"
+
+  (cd repo && git checkout -q base)
+  since "$(printf '0%.0s' $(seq 40))"
+  expect "a commit that is not there: fails (got $rc)" test "$rc" = 1
+  expect "and says so" has out '^::error::check-challenges.sh: cannot tell what changed since '
+  expect "and checks none" test ! -s calls
+}
+
+# CI passes the base of a pull request, which needs the merge's parent, and nothing on a push.
+test_ci_checks_what_a_pull_request_changed() {
+  local yml=$ROOT/.github/workflows/ci.yml
+  sed -n '/^  challenges:/,/^  arm:/p' "$yml" >job
+  expect "the merge's parent is fetched" has job '^          fetch-depth: 2$'
+  expect "a pull request" test "$(grep -A1 "if: github.event_name == 'pull_request'$" job | tail -n 1)" = \
+    '        run: scripts/ci/check-challenges.sh --shard "$SHARD/9" --changed-since HEAD^1'
+  expect "a push" test "$(grep -A1 "if: github.event_name != 'pull_request'$" job | tail -n 1)" = \
+    '        run: scripts/ci/check-challenges.sh --shard "$SHARD/9"'
 }
 
 # check-arm.sh runs a challenge's own setup, build, verify and bench, in that order, in a copy
