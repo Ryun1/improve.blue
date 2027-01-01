@@ -17,7 +17,7 @@ The division is rounded down, and the score to the nearest 10,000.
   cache (`I1mr` for instructions, `D1mr` and `D1mw` for reads and writes of
   data).
 - **`program`** is your script, run within a transaction's budget.
-- **`control`** is the same script, decoded and never run. It takes off the
+- **`control`** is the same script with no budget: decoded and never run. It takes off the
   work of starting the evaluator and of decoding the script (below).
 - **`ex_cpu`** is all the ExCPU the script used, and **`new_cpu`** the part
   of it spent on the five new builtins. ExCPU spent on anything else counts
@@ -51,13 +51,13 @@ The work is counted, not timed, so a busy machine does not change it.
 ## The control
 
 Decoding a script is not in its budget, so it must not be in its score. The
-judge wraps the script so that it is decoded in the same way and never run:
+judge runs the same file again with a budget of 0: the evaluator decodes the
+script in the same way, and stops before the first step. It counts that run as
+it counts the script's, and subtracts it.
 
-```text
-[(lam d (delay (delay (error)))) (delay PROGRAM)]
-```
-
-It counts that run as it counts the script's, and subtracts it.
+Saying that the budget is spent costs the evaluator a little more than printing
+`(con unit ())`, the same for every script: about 0.5% of the baseline's score,
+which each score is lower for it.
 
 **All of a script is decoded before any of it runs.** Plutus's own `uplc`
 decodes a script and then converts its variables' names, and it leaves some of

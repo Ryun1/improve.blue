@@ -19,7 +19,7 @@ sys.path.insert(0, str(TESTS.parent))
 
 import judge
 import test_rules
-from judge import Infra, Reject, callgrind, collections, control, cost, est_cycles, parse_callgrind, parse_collections
+from judge import Infra, Reject, callgrind, collections, cost, est_cycles, parse_callgrind, parse_collections
 from test_binaries import CON, UNI_APPLY, UNI_ARRAY, UNI_INTEGER, UNIT_SCRIPT, type_bits
 from test_rules import NOT_IN_PUBLIC, PRIVATE, Fakes, RunScript, Scripts, needs_binaries
 
@@ -43,9 +43,10 @@ def gc_report(collections):
     return f' [("bytes allocated", "39194720")\n ,("num_GCs", "{collections}")\n ,("major_gcs", "1")\n ]\n'
 
 
-class Control(unittest.TestCase):
-    def test_control_keeps_byte_alignment(self):
-        self.assertEqual(control(bytes.fromhex("0101004981")), bytes.fromhex("0101003211614981"))
+# What uplc prints for a script that has no budget.
+NO_BUDGET_OUT = "CPU budget:    -100\nMemory budget: -100\n"
+NO_BUDGET_ERR = ("An error has occurred:\nThe machine terminated part way through evaluation due to overspending the budget.\n"
+                 "The budget when the machine terminated was:\n({cpu: -100\n| mem: -100})\n")
 
 
 class Cost(unittest.TestCase):
@@ -112,17 +113,18 @@ class GarbageCollectionsReport(unittest.TestCase):
                 parse_collections(bad)
 
 
-# How the fakes tell the control from the script, in the directory of both.
-WHAT = "size=$(/usr/bin/wc -c <program.flat); what=program; [ $size -eq 5 ] || what=control\n"
+# How the fakes tell the control from the script: by its budget. The control ends as uplc's does.
+WHAT = "what=program; case \" $* \" in *' 00000000000:00000000 '*) what=control ;; esac\n"
+END = f"[ $what = program ] || {{ printf '{NO_BUDGET_OUT}'; printf '%s' \"{NO_BUDGET_ERR}\" >&2; exit 1; }}\n"
 
 
 class FakeValgrind:
-    """A valgrind that knows the control by its size, and copies a canned report for each."""
+    """A valgrind that knows the control by its budget, and copies a canned report for each."""
 
     def fake_valgrind(self, program, decode, then=""):
         self.fake("valgrind", then=(
             f"for a; do case $a in --callgrind-out-file=*) out=${{a#*=}} ;; esac; done\n"
-            f"{WHAT}echo $what \"$@\" >>'{self.dir}/calls'\n{then}\n/bin/cat '{self.bin}/'$what.report >\"$out\""
+            f"{WHAT}echo $what \"$@\" >>'{self.dir}/calls'\n{then}\n/bin/cat '{self.bin}/'$what.report >\"$out\"\n{END}"
         ))
         (self.bin / "program.report").write_text(out_file(program))
         (self.bin / "control.report").write_text(out_file(decode))
@@ -151,6 +153,21 @@ class Callgrind(FakeValgrind, Fakes):
             f"{self.bin}/uplc evaluate --if flat -i program.flat --builtin-semantics-variant G "
             "--restricting 10000000000:16500000 +RTS -V0 -A1g -RTS".split(),
         )
+
+    def test_the_controls_command_differs_only_in_the_budget_and_not_in_its_length(self):
+        self.fake_valgrind(events(9), events(1))
+        callgrind(self.flat)
+        self.assertEqual(callgrind(self.flat, control=True), events(1))
+        program, decode = (self.dir / "calls").read_text().splitlines()
+        self.assertEqual(decode, program.replace("program", "control", 1).replace("10000000000:16500000", "00000000000:00000000"))
+
+    def test_a_control_that_ends_any_other_way_is_a_refusal(self):
+        # score makes the judge's failure of it.
+        for kw in (dict(), dict(code=1), dict(code=1, out=NO_BUDGET_OUT, err="An error has occurred:\nother\n"),
+                   dict(code=1, out="(con unit ())\n" + NO_BUDGET_OUT, err=NO_BUDGET_ERR), dict(out=NO_BUDGET_OUT, err=NO_BUDGET_ERR)):
+            self.fake("valgrind", then="", **kw)
+            with self.assertRaises(Reject, msg=kw):
+                callgrind(self.flat, control=True)
 
     def test_the_caches_that_count_have_no_sets(self):
         # With sets, where data lies would decide what is evicted.
@@ -225,7 +242,7 @@ class BenchRun(FakeValgrind, RunScript):
         super().setUp()
         self.fake_uplc({"Policies": (99_000_000, 5)})
         uplc = self.bin / "uplc.sh"
-        uplc.write_text(f"case \" $* \" in *' --machine-readable '*) {WHAT}/bin/cat '{self.bin}/'$what.gc >gc.out; exit 0 ;; esac\n"
+        uplc.write_text(f"case \" $* \" in *' --machine-readable '*) {WHAT}/bin/cat '{self.bin}/'$what.gc >gc.out; {END} exit 0 ;; esac\n"
                         + uplc.read_text())
         self.fake_collections(program=1, decode=1)
         self.fake_valgrind(events(50_123_456, d1mw=2_010, dlmw=3), events(10_000_000, d1mw=10, dlmw=1))
@@ -276,7 +293,7 @@ class BenchRun(FakeValgrind, RunScript):
     def test_the_control_runs_first_at_the_same_path(self):
         self.score()
         control_call, program_call = (self.dir / "calls").read_text().splitlines()
-        self.assertEqual(control_call.replace("control", "program", 1), program_call)
+        self.assertEqual(control_call.replace("control", "program", 1).replace("00000000000:00000000", "10000000000:16500000"), program_call)
 
     def test_a_script_that_fails_verify_is_not_run_under_callgrind(self):
         self.fake_uplc({"UnionValue": (99_000_000, 5)})
@@ -370,17 +387,17 @@ class RealCallgrind(Scripts):
         return self.net_cost_of(self.convert(term).read_bytes())
 
     def net_cost_of(self, flat):
-        def counted(name, program):
+        def counted(name, control=False):
             directory = self.dir / name
             directory.mkdir()
-            (directory / "program.flat").write_bytes(program)
-            self.assertEqual(collections(directory / "program.flat"), 0)
-            return cost(callgrind(directory / "program.flat"))
+            (directory / "program.flat").write_bytes(flat)
+            self.assertEqual(collections(directory / "program.flat", control), 0)
+            return cost(callgrind(directory / "program.flat", control))
 
         name = f"{len(list(self.dir.iterdir()))}"
         with ThreadPoolExecutor(2) as pool:
-            decode = pool.submit(counted, name + "c", control(flat))
-            program = pool.submit(counted, name + "p", flat).result()
+            decode = pool.submit(counted, name + "c", True)
+            program = pool.submit(counted, name + "p").result()
             self.decode = decode.result()
         return program - self.decode
 
@@ -414,6 +431,19 @@ class RealCallgrind(Scripts):
             padded = self.net_cost(script(f"({name} " * count + "(error)" + ")" * count))
             self.assertAlmostEqual(padded / alone, 1, delta=0.005, msg=name)
             self.assertLessEqual(self.flat.stat().st_size, judge.MAX_BYTES)
+
+    def test_how_deep_code_that_never_runs_goes_is_not_scored(self):
+        # GHC's stack grows a chunk at a time. At some depths each small part of the code makes it grow and
+        # shrink again, which costs thousands of cycles. When the control wrapped the script, the two were at
+        # different depths, and these scored from -0.9% to +0.6% of the baseline's score on arm64.
+        leaf = "(force " * 26 + "(error)" + ")" * 26
+        for _ in range(8):
+            leaf = f"[{leaf} {leaf}]"
+        costs = []
+        for depth in range(634, 652, 2):
+            body = "(force " * depth + leaf + ")" * depth
+            costs.append(self.net_cost(f"[(lam z (con unit ())) (delay {body})]"))
+        self.assertLess(max(costs) - min(costs), 20_000, costs)
 
     def test_lambdas_that_never_run_are_not_scored(self):
         # Nested lambdas allocate the most, for their size, when they are decoded. No garbage may be

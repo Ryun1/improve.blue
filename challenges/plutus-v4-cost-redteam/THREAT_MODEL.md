@@ -6,7 +6,7 @@ Answer every question. "N/A" needs a reason.
 ## How could a wrong answer pass the verifier?
 
 - Finite or reusable inputs (is the input set fresh per run? how many?): N/A. The program is the whole input, and it takes no arguments, so there are no cases to learn. `salted = false`.
-- Caching or precomputation (can a table or memo pay off without knowing the seed?): N/A. A program is not asked for an answer: it must return `(con unit ())`, and what counts is the work it makes the evaluator do. Constants in the program are allowed and take part of its 16,384 bytes. Decoding them is not scored: the score subtracts a control, which decodes the same program and never runs it.
+- Caching or precomputation (can a table or memo pay off without knowing the seed?): N/A. A program is not asked for an answer: it must return `(con unit ())`, and what counts is the work it makes the evaluator do. Constants in the program are allowed and take part of its 16,384 bytes. Decoding them is not scored: the score subtracts a control, the same program with no budget, which is decoded and never run.
 - Reading the reference, oracle, seed or expected output: Not possible. There are none, and a Plutus program has no I/O. The judge never builds, runs or reads `src/`.
 - Timing tricks (detecting the benchmark, doing less work when measured): Not possible. The score is counted by Callgrind with a simulated cache, not timed, and the program cannot tell which evaluation it is in.
 - Writing the score file directly, or editing anything outside the editable paths: Not possible. A submission is one patch that may touch only `program.flat.hex` and `src/` in the baseline tree; the gate refuses anything else, and the patched tree is scored by the trusted `judge/`.
@@ -50,6 +50,8 @@ The scores are not rounded, and are recomputed from the Intel run's counts by th
 **How exact is the control?** Until January 2027 it missed what the evaluator decodes late. `uplc` decodes a script and then converts its variables from indices to names and back. Both leave the branches of a `case` until the `case` is reached, and the control reaches none, so that work was in the score at no ExCPU: about 370 cycles for a branch that is not taken, which two records used and said so, and more for code that never runs inside a branch that is taken. We first tried to take the instructions from a second run of the decoded script. The cache misses of late decoding were still left, and were worth 1.5% of a score.
 
 So the judge's `uplc` is changed: `evaluate` forces the whole script, decoded and converted, just before it starts the machine, as Plutus's own `uplc time` does. All of that work is then in the control too. Forcing it before the conversion does not help: most of the work is the conversion's. The machine itself is not changed.
+
+The control was the script inside a `delay` that is never forced. That put the decoder a few steps deeper than in the script's own run, and GHC's stack grows a chunk at a time: code that never runs, as deep as makes each of its parts cross into a new chunk, could cost thousands of cycles more in one of the two runs. It scored 1.7% and more. The control is now the same file with a budget of 0, so the two runs decode the same bytes in the same way, and such code is worth 0.01%. Each score is about 0.5% of the baseline's lower, since the control prints an error.
 
 The table below is from before that change. Decoding also decides where a program's data lies. Measured on arm64, unrounded, each against the same program without the change:
 

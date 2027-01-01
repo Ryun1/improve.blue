@@ -18,7 +18,8 @@ A script that runs out of time, or that kills a binary, is refused: that is a fi
 script, not a fault of the judge.
 
 score does the same, then counts what the script costs to run, in estimated cycles: Callgrind's
-count for the script less its count for a control, which decodes the script and does not run it.
+count for the script less its count for a control, the same script with no budget: uplc decodes it
+all in either run (judge/haskell/uplc-decode-first.patch), and the control stops before the first step.
 Decoding is not in a script's budget, so it must not be in its score. A script that has garbage
 collected in either run is refused, since that would count, and so is one whose control costs too
 much, since it would take minutes to score. ExCPU spent on anything but the new builtins counts
@@ -224,6 +225,8 @@ def admit(flat: Path) -> None:
 
 
 IN_BUDGET = ("--restricting", f"{MAX_CPU}:{MAX_MEM}")
+# For the control, in as many characters: the arguments are in memory too.
+NO_BUDGET = ("--restricting", f"{0:0{len(str(MAX_CPU))}}:{0:0{len(str(MAX_MEM))}}")
 
 
 def uplc(flat: Path, *mode: str, rts: tuple[str, ...] = ()) -> list[str]:
@@ -361,15 +364,22 @@ def check_new_builtins(costs: dict[str, int], ex_cpu: int) -> float:
 # The score
 
 
-# Flat for (lam d (delay (delay (error)))) applied to (delay ...): with these after its version, a
-# program is decoded and never run. They are whole bytes, so the rest of it is decoded the same
-# way: Flat pads some constants to the next byte.
-CONTROL = bytes.fromhex("321161")
+# The control is the script itself, from the same file, with no budget. Nothing about how it is decoded
+# can differ then. It was the script inside a delay that is never forced: that is a few steps deeper for
+# the decoder, whose stack grows a chunk at a time, so a script could be as deep as makes it grow and shrink
+# over and over in one of the two runs alone. That scored 1.7% and more.
+#
+# What uplc prints when the machine starts and has no budget for it. Printing that costs more than printing
+# (con unit ()), the same for every script: each scores about 0.5% of the baseline less for it.
+OUT_OF_BUDGET = (
+    "An error has occurred:\nThe machine terminated part way through evaluation due to overspending the budget.\n"
+)
 
 
-def control(flat: bytes) -> bytes:
-    """The program inside a delay that is never forced."""
-    return flat[:3] + CONTROL + flat[3:]
+def stopped_at_the_start(r: Run) -> bool:
+    """Whether this is how a control ends."""
+    left = re.fullmatch(BUDGET, r.out)
+    return r.code == 1 and r.err.startswith(OUT_OF_BUDGET) and bool(left) and int(left[1]) < 0 and int(left[2]) < 0
 
 
 # A simulated cache, so the machine's own does not matter: 32 KiB for instructions and 32 KiB for
@@ -401,8 +411,8 @@ def parse_callgrind(report: str) -> dict[str, int]:
     return {name: int(value) for name, value in zip(names, values)}
 
 
-def callgrind(flat: Path) -> dict[str, int]:
-    """Callgrind's counts for a run of the script, by event.
+def callgrind(flat: Path, control: bool = False) -> dict[str, int]:
+    """Callgrind's counts for a run of the script, or of its control, by event.
 
     A run that fails is the script's failure here: score runs the control first, so by then
     Callgrind works.
@@ -413,11 +423,11 @@ def callgrind(flat: Path) -> dict[str, int]:
     # The names of the files are on uplc's stack, so they are the same, and short, in every run.
     out = flat.with_name("callgrind.out")
     out.unlink(missing_ok=True)
-    script = uplc(Path(flat.name), *IN_BUDGET, rts=SCORED_RTS)
+    script = uplc(Path(flat.name), *(NO_BUDGET if control else IN_BUDGET), rts=SCORED_RTS)
     r = run([valgrind, *CALLGRIND, f"--callgrind-out-file={out.name}", *script], CALLGRIND_SECONDS, flat.parent)
     if r.timed_out:
         raise OutOfTime(f"the script takes over {CALLGRIND_SECONDS} s under Callgrind. {PRIVATE}")
-    if r.code != 0:
+    if not (stopped_at_the_start(r) if control else r.code == 0):
         raise Reject(f"the script passes, but not under Callgrind ({how_it_ended(r)}). {PRIVATE}")
     try:
         return parse_callgrind(out.read_text(encoding="utf-8", errors="replace"))
@@ -433,7 +443,7 @@ def parse_collections(report: str) -> int:
     return int(counts[0]) - 1
 
 
-def collections(flat: Path) -> int:
+def collections(flat: Path, control: bool = False) -> int:
     """How many times garbage is collected before the end of the run that callgrind counts.
 
     What uplc allocates does not change from run to run, and GHC's report has times in it, whose
@@ -442,10 +452,10 @@ def collections(flat: Path) -> int:
     out = flat.with_name("gc.out")
     out.unlink(missing_ok=True)
     rts = (*SCORED_RTS, f"-t{out.name}", "--machine-readable")
-    r = run(uplc(Path(flat.name), *IN_BUDGET, rts=rts), COLLECTIONS_SECONDS, flat.parent)
+    r = run(uplc(Path(flat.name), *(NO_BUDGET if control else IN_BUDGET), rts=rts), COLLECTIONS_SECONDS, flat.parent)
     if r.timed_out or crashed(r):
         raise died("uplc", r, "evaluated")
-    if r.code != 0:
+    if not (stopped_at_the_start(r) if control else r.code == 0):
         raise Infra(f"uplc failed while its garbage collections were counted ({how_it_ended(r)}): {excerpt(r.err)}")
     try:
         return parse_collections(out.read_text(encoding="utf-8", errors="replace"))
@@ -535,9 +545,8 @@ def verify(scratch: Path) -> dict:
 
 def score(scratch: Path) -> dict:
     c = check(scratch)
-    c.path.write_bytes(control(c.flat))
     try:
-        decode, decode_collections = callgrind(c.path), collections(c.path)
+        decode, decode_collections = callgrind(c.path, control=True), collections(c.path, control=True)
     except OutOfTime as exc:
         raise Reject(
             f"decoding the script takes over {CALLGRIND_SECONDS} s under Callgrind: make the script cheaper to decode"
@@ -553,7 +562,6 @@ def score(scratch: Path) -> dict:
             f"{MAX_CONTROL_CYCLES}: make the script cheaper to decode"
         )
     check_collections(decode_collections, "decodes")
-    c.path.write_bytes(c.flat)
     program, program_collections = callgrind(c.path), collections(c.path)
     print(f"judge.py: script: {program_collections} garbage collections", file=sys.stderr)
     check_collections(program_collections, "runs")
