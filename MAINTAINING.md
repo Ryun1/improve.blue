@@ -110,7 +110,9 @@ entry's `speedup` depends on the CPU far more than on anything else. Up to
 1 January 2027, when any CPU would do, one entry's speedups on two CPU
 models differed by up to 68%, and its margin over the record moved too
 (`lisicky-sha-ahead`: 9.5% on an AMD EPYC 7763, 18.3% on an Intel Xeon
-Platinum 8573C).
+Platinum 8573C). On the Xeon 6975P-C alone, five jobs scored that entry 2.714
+to 2.718, and two scored `cardanobikes-shake-events` 3.329 and 3.333
+(1 January 2027).
 
 A runner's CPU cannot be chosen, so Submission and Accept start lanes:
 jobs that each look at their CPU (`scoring-cpu.sh`) and score only on that
