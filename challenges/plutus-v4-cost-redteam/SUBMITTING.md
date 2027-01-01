@@ -48,8 +48,8 @@ as below, skip `get-judge.sh` and `setup.sh`, and put the script in place of
 scripts/cb-in-docker.sh score plutus-v4-cost-redteam --against-record
 ```
 
-On an M2 the record of 31 December 2026 scored 130,830,000 this way, against
-130,850,000 on GitHub's runner: 0.02% apart. The judge's `uplc` is a Linux
+The baseline scores 118,570,000 this way, and on GitHub's runner too: before
+rounding, they are less than 0.01% apart. The judge's `uplc` is a Linux
 program, so run it in a container too.
 
 The container has no GitHub login, so submitting takes two steps. First write

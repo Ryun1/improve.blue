@@ -79,7 +79,7 @@ Partly. A program is evaluated by `uplc` of IntersectMBO/plutus at a pinned comm
 
 No bound is known for the challenge as a whole, but little room is known. The baseline is a simple script that keeps a whole transaction busy on one new builtin, `multiIndexArray`, and it is already strong:
 
-- The best script that we found before the opening is the same kind of loop, tuned further. It scores 1.2% more than the baseline on x86_64 (120,570,000) and 1.3% more on arm64.
+- The best script that we found before the opening is the same kind of loop, tuned further. It scores 1.2% more than the baseline on x86_64 (119,980,000) and 1.3% more on arm64.
 - By the builtin's price, and with the baseline's own cost around each call, one budget pays for at most 2.2% more reads than the baseline makes. A larger gain needs more work in each read, or another way to use the new builtins. In our tests `keepPolicies`, `dropPolicies` and `policies` scored far lower (the table above).
 
 The bar was 2% when the challenge opened, over the best script known. It was lowered to 1% on 2026-12-30, before any entry. If no script gets far past the baseline, that is a result too: it is some evidence that the prices hold.

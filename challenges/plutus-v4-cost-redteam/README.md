@@ -7,7 +7,8 @@ submission is a Plutus V4 program, flat-encoded, as hex text in
 within a transaction's budget, checks which builtins it spends that budget
 on, and counts the work with Callgrind.
 
-**Status: paused.** Not open for submissions while the scoring is changed.
+**Status: open.** The scoring was corrected on 1 January 2027, and the
+landed scripts were measured again.
 
 The challenge and its scaffold are by
 [Cerkoryn](https://github.com/Cerkoryn), who proposed it in
