@@ -104,7 +104,7 @@ tests, and `preflight/broken/` holds seven programs that it must refuse.
 The verifier prints the program's size, its ExCPU and ExMemory, and the new
 builtins' share. The bench prints the metrics listed in
 [SCORING.md](SCORING.md), and on stderr `est_cycles` and `instructions`
-before rounding, the control's cost, and how many times each run collected
+before rounding, the control's cost, and how many times the runs collected
 garbage.
 
 ## The baseline

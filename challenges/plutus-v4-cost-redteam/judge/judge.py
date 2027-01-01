@@ -17,12 +17,14 @@ or 2 (the judge failed, "infra": true). verify prints {"ok": ..., "detail": ...}
 A script that runs out of time, or that kills a binary, is refused: that is a finding about the
 script, not a fault of the judge.
 
-score does the same, then counts what the script costs to run, in estimated cycles: Callgrind's
-count for the script less its count for a control, which decodes the script and does not run it.
-Decoding is not in a script's budget, so it must not be in its score. A script that has garbage
-collected in either run is refused, since that would count, and so is one whose control costs too
-much, since it would take minutes to score. ExCPU spent on anything but the new builtins counts
-against the score.
+score does the same, then counts what the script costs to run, in estimated cycles, with Callgrind.
+Decoding is not in a script's budget, so it must not be in its score. Its instructions are those of
+decoding the script and running it twice, less those of decoding it and running it once: the
+evaluator puts off some of the decoding until the script runs. Its cache misses are those of the
+script's own run less those of a control, which decodes the script and does not run it. A script
+that has garbage collected in any of these runs is refused, since that would count, and so is one
+whose control costs too much, since it would take minutes to score. ExCPU spent on anything but the
+new builtins counts against the score.
 
 setup.sh puts the two binaries in judge/bin. uplc has the cost model built in; judge/cost-model
 has copies of it and of the limits, to read. The tests check that they agree.
@@ -224,6 +226,8 @@ def admit(flat: Path) -> None:
 
 
 IN_BUDGET = ("--restricting", f"{MAX_CPU}:{MAX_MEM}")
+# For the programs that run the script once and twice, with room for the few steps around it.
+IN_BUDGET_TWICE = ("--restricting", f"{3 * MAX_CPU}:{3 * MAX_MEM}")
 
 
 def uplc(flat: Path, *mode: str, rts: tuple[str, ...] = ()) -> list[str]:
@@ -372,15 +376,32 @@ def control(flat: bytes) -> bytes:
     return flat[:3] + CONTROL + flat[3:]
 
 
+# The evaluator does not decode all of a script before it runs it: the branches of a case, for one, are
+# decoded when the case is first reached. The control does not see that work. A script's second run has
+# none of it left, and these two programs differ by a second run. Both are
+# [(lam p [(lam a BODY) (delay (delay (error)))]) (delay PROGRAM)], in whole bytes again, where BODY is
+# (force p), and [(lam b (force p)) (force p)].
+ONCE = bytes.fromhex("323250021161")
+TWICE = bytes.fromhex("323232500350021161")
+
+
+def once(flat: bytes) -> bytes:
+    """A program that runs the program once."""
+    return flat[:3] + ONCE + flat[3:]
+
+
+def twice(flat: bytes) -> bytes:
+    """A program that runs the program twice, decoded once."""
+    return flat[:3] + TWICE + flat[3:]
+
+
 # A simulated cache, so the machine's own does not matter: 32 KiB for instructions and 32 KiB for
 # data, in lines of 64 bytes. Each is a single set of 512 lines, so a miss says how much a script uses
 # in turn, and not which addresses that has. Callgrind wants a last level too, whose misses do not
 # count (cost). No options from files, and no debugger's pipes, which a run that is killed would leave
 # in /tmp.
-CALLGRIND = (
-    "--tool=callgrind", "--command-line-only=yes", "--vgdb=no", "--quiet", "--cache-sim=yes",
-    "--I1=32768,512,64", "--D1=32768,512,64", "--LL=33554432,16,64",
-)
+CALLGRIND = ("--tool=callgrind", "--command-line-only=yes", "--vgdb=no", "--quiet")
+CACHES = ("--cache-sim=yes", "--I1=32768,512,64", "--D1=32768,512,64", "--LL=33554432,16,64")
 # GHC collects garbage each time it has allocated this much, and each time copies what the script
 # decoded, which would then be in the score. No script of 16,384 bytes was found that allocates over
 # 430 MB (THREAT_MODEL.md), most of it to be decoded, so none should be collected; score reads GHC's
@@ -401,8 +422,11 @@ def parse_callgrind(report: str) -> dict[str, int]:
     return {name: int(value) for name, value in zip(names, values)}
 
 
-def callgrind(flat: Path) -> dict[str, int]:
+def callgrind(flat: Path, twice: bool = False) -> dict[str, int]:
     """Callgrind's counts for a run of the script, by event.
+
+    twice is for the programs that run it once and twice: with the budget for that, and without the
+    caches, since only their instructions count.
 
     A run that fails is the script's failure here: score runs the control first, so by then
     Callgrind works.
@@ -413,8 +437,8 @@ def callgrind(flat: Path) -> dict[str, int]:
     # The names of the files are on uplc's stack, so they are the same, and short, in every run.
     out = flat.with_name("callgrind.out")
     out.unlink(missing_ok=True)
-    script = uplc(Path(flat.name), *IN_BUDGET, rts=SCORED_RTS)
-    r = run([valgrind, *CALLGRIND, f"--callgrind-out-file={out.name}", *script], CALLGRIND_SECONDS, flat.parent)
+    script = uplc(Path(flat.name), *(IN_BUDGET_TWICE if twice else IN_BUDGET), rts=SCORED_RTS)
+    r = run([valgrind, *CALLGRIND, *(() if twice else CACHES), f"--callgrind-out-file={out.name}", *script], CALLGRIND_SECONDS, flat.parent)
     if r.timed_out:
         raise OutOfTime(f"the script takes over {CALLGRIND_SECONDS} s under Callgrind. {PRIVATE}")
     if r.code != 0:
@@ -433,7 +457,7 @@ def parse_collections(report: str) -> int:
     return int(counts[0]) - 1
 
 
-def collections(flat: Path) -> int:
+def collections(flat: Path, twice: bool = False) -> int:
     """How many times garbage is collected before the end of the run that callgrind counts.
 
     What uplc allocates does not change from run to run, and GHC's report has times in it, whose
@@ -442,7 +466,7 @@ def collections(flat: Path) -> int:
     out = flat.with_name("gc.out")
     out.unlink(missing_ok=True)
     rts = (*SCORED_RTS, f"-t{out.name}", "--machine-readable")
-    r = run(uplc(Path(flat.name), *IN_BUDGET, rts=rts), COLLECTIONS_SECONDS, flat.parent)
+    r = run(uplc(Path(flat.name), *(IN_BUDGET_TWICE if twice else IN_BUDGET), rts=rts), COLLECTIONS_SECONDS, flat.parent)
     if r.timed_out or crashed(r):
         raise died("uplc", r, "evaluated")
     if r.code != 0:
@@ -456,18 +480,28 @@ def collections(flat: Path) -> int:
 CACHE_MISSES = ("I1mr", "D1mr", "D1mw")
 
 
-def cost(events: dict[str, int]) -> int:
-    """Estimated cycles: one for an instruction and 10 for a miss of a first-level cache.
+def count(events: dict[str, int], *names: str) -> int:
+    """The sum of these events."""
+    missing = [name for name in names if name not in events]
+    if missing:
+        raise Infra(f"Callgrind's report has no {', '.join(missing)}")
+    return sum(events[name] for name in names)
+
+
+def miss_cycles(events: dict[str, int]) -> int:
+    """Estimated cycles of the misses: 10 for a miss of a first-level cache.
 
     KCachegrind's estimate, without its 100 for a miss of the last level. A last level large enough for
     all that a script allocates misses only where memory is touched for the first time. That is
     allocation, which a processor does not wait for, or the evaluator's own code and data, and
     which of those the control has touched already depends on where the script's data lies.
     """
-    missing = [name for name in ("Ir", *CACHE_MISSES) if name not in events]
-    if missing:
-        raise Infra(f"Callgrind's report has no {', '.join(missing)}")
-    return events["Ir"] + 10 * sum(events[name] for name in CACHE_MISSES)
+    return 10 * count(events, *CACHE_MISSES)
+
+
+def cost(events: dict[str, int]) -> int:
+    """Estimated cycles of a run: one for an instruction, and its misses."""
+    return count(events, "Ir") + miss_cycles(events)
 
 
 # ExCPU spent on anything but the new builtins counts against the score, a cycle for every 8: the
@@ -475,10 +509,16 @@ def cost(events: dict[str, int]) -> int:
 OTHER_EX_CPU_PER_CYCLE = 8
 
 
-def est_cycles(program: dict[str, int], decode: dict[str, int], ex_cpu: int, new_cpu: int) -> int:
-    """The score, from Callgrind's counts for the script and its control, and the script's ExCPU, all
-    of it and the new builtins' part."""
-    return cost(program) - cost(decode) - (ex_cpu - new_cpu) // OTHER_EX_CPU_PER_CYCLE
+def est_cycles(program: dict[str, int], decode: dict[str, int], instructions: int, ex_cpu: int, new_cpu: int) -> int:
+    """The score, from Callgrind's counts for the script and its control, the instructions of a second
+    run, and the script's ExCPU, all of it and the new builtins' part.
+
+    The misses are not a second run's: that finds the script decoded, so what it allocates lies
+    elsewhere in the lines of the cache than in a node's one run, and how often a list's cells lie
+    across two lines changed by up to 15,000,000 cycles. So the misses of what is decoded late still
+    count: about 30 cycles for a branch that is not taken, where its instructions were 330.
+    """
+    return instructions + miss_cycles(program) - miss_cycles(decode) - (ex_cpu - new_cpu) // OTHER_EX_CPU_PER_CYCLE
 
 
 # This bounds how long a score takes. A script at the limit takes about 20 s, the dearest to decode
@@ -557,8 +597,14 @@ def score(scratch: Path) -> dict:
     program, program_collections = callgrind(c.path), collections(c.path)
     print(f"judge.py: script: {program_collections} garbage collections", file=sys.stderr)
     check_collections(program_collections, "runs")
-    exact_cycles = est_cycles(program, decode, c.ex_cpu, c.new_cpu)
-    exact_instructions = program["Ir"] - decode["Ir"]
+    c.path.write_bytes(once(c.flat))
+    one = callgrind(c.path, twice=True)
+    c.path.write_bytes(twice(c.flat))
+    two, two_collections = callgrind(c.path, twice=True), collections(c.path, twice=True)
+    print(f"judge.py: script twice: {two_collections} garbage collections", file=sys.stderr)
+    check_collections(two_collections, "runs twice")  # one in the first run would be one here too
+    exact_instructions = count(two, "Ir") - count(one, "Ir")
+    exact_cycles = est_cycles(program, decode, exact_instructions, c.ex_cpu, c.new_cpu)
     print(f"judge.py: before rounding, est_cycles {exact_cycles}, instructions {exact_instructions}", file=sys.stderr)
     cycles = round(exact_cycles, COUNTED_DIGITS)
     if cycles <= 0:

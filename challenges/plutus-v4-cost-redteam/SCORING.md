@@ -6,19 +6,23 @@ evaluator do, in estimated cycles. Higher is better.
 ## The formula
 
 ```text
-cost(run)  = Ir + 10 × (I1mr + D1mr + D1mw)
-est_cycles = cost(program) − cost(control) − (ex_cpu − new_cpu) ÷ 8
+misses(run) = I1mr + D1mr + D1mw
+est_cycles  = Ir(twice) − Ir(once)
+              + 10 × (misses(program) − misses(control))
+              − (ex_cpu − new_cpu) ÷ 8
 ```
 
 The division is rounded down, and the score to the nearest 10,000.
 
-- **`cost`** is an estimate of cycles from Callgrind's counts for one run of
-  the evaluator: 1 for each instruction (`Ir`), and 10 for each miss of a
-  cache (`I1mr` for instructions, `D1mr` and `D1mw` for reads and writes of
-  data).
+The counts are Callgrind's, for four runs of the evaluator. An instruction
+(`Ir`) is 1 cycle, and a miss of a cache 10 (`I1mr` for instructions, `D1mr`
+and `D1mw` for reads and writes of data).
+
 - **`program`** is your script, run within a transaction's budget.
-- **`control`** is the same script, decoded and never run. It takes off the
-  work of starting the evaluator and of decoding the script (below).
+- **`control`** is the same script, decoded and never run.
+- **`once`** and **`twice`** decode the script once, and run it once and
+  twice. What is between them is one run of the script and no decoding
+  (below).
 - **`ex_cpu`** is all the ExCPU the script used, and **`new_cpu`** the part
   of it spent on the five new builtins. ExCPU spent on anything else counts
   against the score, because the challenge is about the new builtins.
@@ -34,8 +38,9 @@ for data, both in lines of 64 bytes.
 
 **Any line can stand anywhere in them** (they are fully associative), which is
 not so in a processor. What a cache still holds then depends on how much was
-used since, and hardly on where it lies in memory: a score is for the work of
-the builtins, not for a choice of addresses
+used since, and not on which addresses that has. One thing about where data
+lies does count: a cache holds whole lines, so a list whose cells each lie
+across two of them costs two misses a cell
 ([THREAT_MODEL.md](THREAT_MODEL.md) has the measurements).
 
 **There is no second or last level in the score.** A node has them, and data
@@ -56,7 +61,24 @@ judge wraps the script so that it is decoded in the same way and never run:
 [(lam d (delay (delay (error)))) (delay PROGRAM)]
 ```
 
-It counts that run as it counts the script's, and subtracts it.
+It subtracts that run's misses from the script's own.
+
+**The instructions need more than that.** The evaluator puts off some of the
+decoding until it runs the script: the branches of a `case` are decoded when
+the `case` is first reached, taken or not. The control never gets there, so
+until January 2027 that work was in the score, about 370 cycles for each
+branch. Now the judge runs the script once and twice in one evaluation, with
+twice the budget, and takes the difference in instructions. By the second run
+everything is decoded:
+
+```text
+once:  [(lam p [(lam a (force p)) (delay (delay (error)))]) (delay PROGRAM)]
+twice: [(lam p [(lam a [(lam b (force p)) (force p)]) (delay (delay (error)))]) (delay PROGRAM)]
+```
+
+The misses still come from the script's own run, because a second run's data
+lies elsewhere. So the misses of decoding such a branch still count, about 30
+cycles for each.
 
 **A script whose control costs over 250,000,000 estimated cycles is refused**,
 and has to be made cheaper to decode: it would take minutes to score. The
@@ -68,8 +90,9 @@ baseline's control costs about 32,000,000 on arm64, and less on x86_64
 - **Garbage collection is not counted.** The scored runs give the evaluator
   1 GiB for new memory (`+RTS -V0 -A1g`), over twice what any script found
   makes it allocate. The judge does not take that for granted: it reads the
-  evaluator's own count, from a run of its own, and refuses a script if
-  garbage was collected in its run, or in its control's, before the end.
+  evaluator's own count, from runs of its own, and refuses a script if
+  garbage was collected before the end when it runs once, when it runs twice,
+  or in its control.
 - `est_cycles` is an estimate made to compare scripts with each other. It is
   not a node's time.
 - **The price of the work is not in the score.** `est_cycles` counts work, not
@@ -113,8 +136,8 @@ Checked in this order:
 
 ## Shown, never ranked
 
-- `instructions`: the script's instructions less the control's, rounded to
-  the nearest 10,000.
+- `instructions`: those of one run of the script, `Ir(twice) − Ir(once)`,
+  rounded to the nearest 10,000.
 - `ex_cpu` and `ex_mem`: what the script used of its budget.
 - `script_bytes`: the size of the program, in bytes of flat.
 - `new_builtin_share`: the five new builtins' share of the ExCPU. It must be
