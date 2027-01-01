@@ -425,7 +425,7 @@ PLAN_STAGE=''
 DRAIN_RC=0
 NOTIFY_RC=''
 drain() {
-  local variant=$1 baseline=${2:-} slug landing by by_id pr sha m score_dirs diff_dir
+  local variant=$1 baseline=${2:-} slug landing by by_id pr sha timed m score_dirs diff_dir
   NDRAIN=$((NDRAIN + 1))
   DRAIN=$T/drains/$NDRAIN
   mkdir -p "$DRAIN/runs" "$DRAIN/differential"
@@ -439,6 +439,7 @@ drain() {
   by_id=$(get "$JOB/outputs.env" by_id)
   pr=$(get "$JOB/outputs.env" pr)
   sha=$(get "$JOB/outputs.env" sha)
+  timed=$(get "$JOB/outputs.env" timed)
   done_job
   if [ -z "$slug" ]; then
     # Nothing planned, or the plan job failed before its outputs: its status says which.
@@ -479,7 +480,7 @@ drain() {
   fi
   runner "record-$NDRAIN"
   run_job "$DRAIN/record.log" env SLUG="$slug" ID="$PLAN_ID" STAGE="$PLAN_STAGE" LANDING="$landing" \
-    BY="$by" BY_ID="$by_id" PR="$pr" SHA="$sha" RUNS="$DRAIN/runs" \
+    BY="$by" BY_ID="$by_id" PR="$pr" SHA="$sha" TIMED="$timed" RUNS="$DRAIN/runs" \
     DIFFERENTIAL="$DRAIN/differential/differential.json" SCORE_RESULT=success \
     DIFFERENTIAL_RESULT=success "$CI/accept-record.sh"
   DRAIN_RC=$JOB_RC

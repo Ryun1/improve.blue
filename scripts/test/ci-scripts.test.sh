@@ -21,7 +21,7 @@ trap 'rm -rf "$BASE"' EXIT
 
 # Nothing from the caller's environment steers the scripts under test.
 unset GITHUB_ACTIONS GITHUB_OUTPUT GITHUB_STEP_SUMMARY RUNNER_TEMP CB_REHEARSAL CB_UPLC_CACHE CB_PQV_CACHE STUB_DIR FAKE \
-  NOISY_CPUINFO JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO TOOLCHAINS_PIN TOOLCHAINS_URL_BASE \
+  NOISY_CPUINFO SCORING_CPUINFO TIMED LANES LANES_AGAIN JUDGES_PIN JUDGES_URL_BASE JUDGES_PLATFORM JUDGES_CPUINFO TOOLCHAINS_PIN TOOLCHAINS_URL_BASE \
   TOOLCHAINS_PLATFORM TOOLCHAINS_CPUINFO TOOLCHAINS_HOME TOOLCHAINS_MAX_BYTES TOOLCHAINS_STALL_SECS \
   BASELINE PR HEAD_SHA AUTHOR LOGIN LOGIN_ID ARTIFACTS CONCLUSION SLUG ID STAGE LANDING BY \
   BY_ID RUNS DIFFERENTIAL SHA REPO HEAD_OWNER HEAD_BRANCH BASE_REF ACTOR CAP
@@ -797,6 +797,7 @@ test_gate_outputs_ok_slug_base() {
   base=$(git -C job rev-parse HEAD)
   expect "ok=true" has job/outputs.env '^ok=true$'
   expect "slug=toy" has job/outputs.env '^slug=toy$'
+  expect "timed=false" has job/outputs.env '^timed=false$'
   expect "base=main's tip" has job/outputs.env "^base=$base\$"
   expect "cb gate on main's tip with --actor" has fake/cb.log \
     "^gate --base $base --head $PRHEAD --actor alice --out submission --json gate.json\$"
@@ -2277,6 +2278,7 @@ test_plan_picks_the_first_pending_id() {
   local landing
   landing=$(git -C job log --format=%H -1 -- challenges/toy/submissions/alice-x.patch)
   expect "slug" has job/outputs.env '^slug=toy$'
+  expect "not timed" has job/outputs.env '^timed=false$'
   expect "id" has job/outputs.env '^id=alice-x$'
   expect "stage" has job/outputs.env '^stage=promotion$'
   expect "landing" has job/outputs.env "^landing=$landing\$"
@@ -2430,7 +2432,7 @@ record_repo() {
 run_record() { # run_record <stage>
   local id=alice-x
   [ "$1" = promotion ] || id=''
-  (cd job && SLUG=toy ID=$id STAGE=$1 LANDING=$LANDING BY=alice BY_ID=7 PR=5 RUNS=$PWD/../runs \
+  (cd job && SLUG=toy ID=$id STAGE=$1 LANDING=$LANDING BY=alice BY_ID=7 PR=5 TIMED=${TIMED:-false} RUNS=$PWD/../runs \
     DIFFERENTIAL=$PWD/../diff/differential.json SHA=$(git rev-parse HEAD) SCORE_RESULT=success \
     DIFFERENTIAL_RESULT=success "$CI/accept-record.sh") >log 2>&1
 }
@@ -2564,6 +2566,40 @@ test_record_accepts_not_applicable_only_without_a_differential() {
 
 # A differential that could not run (no differential.json, or no outcome it knows) records nothing:
 # the job fails with an error, nothing is pushed, and the id stays pending.
+# A timed challenge: the claims of the first two lanes that had the scoring CPU, by number.
+test_record_takes_the_first_two_lanes_of_a_timed_challenge() {
+  record_repo
+  mkdir runs/score-3 runs/score-12 runs/score-14
+  mv runs/score-1/score.json runs/score-3/score.json
+  mv runs/score-2/score.json runs/score-12/score.json
+  export TIMED=true LANES='{"lane_3":"true","lane_4":"false"}' LANES_AGAIN='{"lane_14":"true","lane_12":"true"}'
+  run_record promotion || { cat log; return 1; }
+  expect "both claims were found" hasnt log 'failed or timed out'
+  expect "recorded" has fake/cb.log '^record'
+}
+test_record_a_lane_that_left_no_claim_is_an_infra_failure() {
+  record_repo
+  mkdir runs/score-3 runs/score-5
+  mv runs/score-1/score.json runs/score-3/score.json
+  mv runs/score-2/score.json runs/score-5/score.json
+  export TIMED=true LANES='{"lane_3":"true","lane_4":"true","lane_5":"true"}'
+  run_record promotion || { cat log; return 1; }
+  expect "lane 4 counts, and lane 5 does not stand in for it" has log 'score job 2 failed or timed out'
+}
+test_record_too_few_lanes_records_nothing() {
+  record_repo
+  local before rc
+  before=$(origin_log %H)
+  export TIMED=true LANES='{"lane_1":"true","lane_2":"false"}' LANES_AGAIN='{"lane_12":"false"}'
+  set +e
+  run_record promotion
+  rc=$?
+  set -e
+  expect "exit 1 (got $rc)" test "$rc" = 1
+  expect "cb record never ran" hasnt fake/cb.log '^record'
+  expect "nothing pushed" test "$(origin_log %H)" = "$before"
+  expect "says that it stays pending" has log '^::error::fewer than two runners had the scoring CPU'
+}
 record_could_not_run() { # record_could_not_run <what>
   local before rc
   before=$(origin_log %H)
@@ -2609,7 +2645,7 @@ test_record_rehearsal_exception() {
   echo '{"outcome":"not_run","ran":false,"ok":null,"detail":"not run"}' >diff/differential.json
   (
     cd job && CB_REHEARSAL=1 SLUG=toy ID=alice-x STAGE=promotion LANDING=$LANDING BY=alice BY_ID=7 PR=5 \
-      RUNS=$PWD/../runs DIFFERENTIAL=$PWD/../diff/differential.json SHA=$(git rev-parse HEAD) \
+      TIMED=${TIMED:-false} RUNS=$PWD/../runs DIFFERENTIAL=$PWD/../diff/differential.json SHA=$(git rev-parse HEAD) \
       "$CI/accept-record.sh"
   ) >log 2>&1 || rc=$?
   if [ "$(uname -s)" = Darwin ]; then
@@ -2652,12 +2688,12 @@ test_record_refuses_to_remove_another_path() {
 test_record_refuses_malformed_env() {
   record_repo
   if (cd job && SLUG=toy ID=alice-x STAGE=promotion LANDING=$LANDING BY='a b' BY_ID=7 PR=5 \
-    RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
+    TIMED=${TIMED:-false} RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
     echo "BY with a space accepted"
     return 1
   fi
   if (cd job && SLUG=toy ID=alice-x STAGE=accept LANDING=$LANDING BY=alice BY_ID=7 PR=5 \
-    RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
+    TIMED=${TIMED:-false} RUNS=$PWD/../runs DIFFERENTIAL=x SHA=$(git rev-parse HEAD) "$CI/accept-record.sh") >log 2>&1; then
     echo "STAGE=accept accepted"
     return 1
   fi
@@ -4016,24 +4052,15 @@ test_check_arm_runs_the_challenge_commands_on_the_baseline() {
 # cpu_model <model>: ./cpuinfo of a machine with two of that CPU.
 cpu_model() { printf 'processor\t: 0\nmodel name\t: %s\nflags\t\t: fpu\n\nmodel name\t: %s\n' "$1" "$1" >cpuinfo; }
 
-# noisy-cpu.sh moves a run only for a timed challenge ([perf]) on a CPU of the list.
-test_noisy_cpu_moves_timed_runs_only() {
-  mkdir -p challenges/timed challenges/counted
-  printf '[challenge]\nslug = "timed"\n[perf] # wall time\nblocks = 12\n' >challenges/timed/challenge.toml
-  printf '# [perf] is for others\n[challenge]\nslug = "counted"\n' >challenges/counted/challenge.toml
-  export NOISY_CPUINFO=$PWD/cpuinfo
-  local model want slug n moved
+# noisy_cpu (lib.sh) knows the CPUs of its list, by whole words.
+test_noisy_cpu_knows_its_list() {
+  local model want got
   while IFS='|' read -r want model; do
     cpu_model "$model"
-    for slug in timed counted; do
-      for n in 1 2; do
-        : >outputs.env
-        "$CI/noisy-cpu.sh" "$slug" "$n" >log 2>&1 || { cat log; return 1; }
-        moved=$want
-        [ "$slug" = timed ] || moved=false
-        expect "$model, $slug, run $n" test "$(cat outputs.env)" = "moved_$n=$moved"
-      done
-    done
+    got=false
+    if (. "$CI/lib.sh" && noisy_cpu cpuinfo) >said; then got=true; fi
+    expect "$model" test "$got" = "$want"
+    [ "$want" = false ] || expect "$model: named" test "$(cat said)" = "$model"
   done <<'EOF'
 true|AMD EPYC 9V45 96-Core Processor
 true|Intel(R) Xeon(R) 6973P-C
@@ -4043,19 +4070,99 @@ false|AMD EPYC 7763 64-Core Processor
 false|INTEL(R) XEON(R) PLATINUM 8573C
 false|AMD EPYC 9V455 96-Core Processor
 EOF
+  expect "an unknown CPU is not noisy" test "$( (. "$CI/lib.sh" && noisy_cpu absent) || echo no)" = no
+}
+
+# scoring-cpu.sh: a lane scores on the one CPU model, and on nothing that only looks like it.
+test_scoring_cpu_is_one_model() {
+  export SCORING_CPUINFO=$PWD/cpuinfo
+  local model want args
+  while IFS='|' read -r want model; do
+    cpu_model "$model"
+    : >outputs.env
+    "$CI/scoring-cpu.sh" 7 >log 2>&1 || { cat log; return 1; }
+    expect "$model" test "$(cat outputs.env)" = "lane_7=$want"
+  done <<'EOF'
+true|Intel(R) Xeon(R) 6975P-C
+true|Intel(R) Xeon(R) 6975P-C CPU @ 2.00GHz
+false|Intel(R) Xeon(R) 6973P-C
+false|Intel(R) Xeon(R) 6975P-CX
+false|Intel(R) Xeon(R) 16975P-C
+false|INTEL(R) XEON(R) PLATINUM 8573C
+false|AMD EPYC 9V74 80-Core Processor
+false|::error::x
+EOF
+  expect "a model is never a workflow command" hasnt log '^::'
   : >outputs.env
-  NOISY_CPUINFO=$PWD/absent "$CI/noisy-cpu.sh" timed 1 >log 2>&1
-  expect "an unknown CPU is not noisy" test "$(cat outputs.env)" = moved_1=false
+  SCORING_CPUINFO=$PWD/absent "$CI/scoring-cpu.sh" 20 >log 2>&1
+  expect "an unknown CPU is not it" test "$(cat outputs.env)" = lane_20=false
   : >outputs.env
-  local args
-  for args in 'timed' 'timed 3' 'Timed 1' 'absent 1' 'timed 1 2'; do
+  for args in '' 0 21 01 x '1 2'; do
     # shellcheck disable=SC2086 # split on purpose
-    if "$CI/noisy-cpu.sh" $args >log 2>&1; then
+    if "$CI/scoring-cpu.sh" $args >log 2>&1; then
       echo "accepted: $args"
       return 1
     fi
   done
   expect "no output for the refusals" test ! -s outputs.env
+}
+
+test_pick_lanes_counts_the_lanes_on_the_cpu() {
+  local want enough lanes
+  while IFS='|' read -r want enough lanes; do
+    : >outputs.env
+    LANES=$lanes "$CI/pick-lanes.sh" "$want" >log 2>&1 || { cat log; return 1; }
+    expect "$want of $lanes" test "$(cat outputs.env)" = "enough=$enough"
+  done <<'EOF'
+2|true|{"lane_1":"false","lane_3":"true","lane_10":"true"}
+2|true|{"lane_1":"true","lane_2":"true","lane_3":"true"}
+2|false|{"lane_1":"false","lane_3":"true"}
+1|true|{"lane_1":"false","lane_3":"true"}
+1|false|{"lane_1":"false","lane_3":""}
+1|false|{}
+1|false|null
+1|false|
+EOF
+  : >outputs.env
+  for lanes in '[]' '"true"' 'x' '{"lane_0":"true"}' '{"lane_21":"true"}' '{"other":"true"}' '{"lane_1\n::x":"true"}'; do
+    if LANES=$lanes "$CI/pick-lanes.sh" 1 >log 2>&1; then
+      echo "accepted: $lanes"
+      return 1
+    fi
+  done
+  for want in '' 0 3; do
+    if LANES='{}' "$CI/pick-lanes.sh" "$want" >log 2>&1; then
+      echo "accepted: want $want"
+      return 1
+    fi
+  done
+  expect "no output for the refusals" test ! -s outputs.env
+}
+
+# claim.sh: the first lane by number, whatever the others measured; no claim without one.
+test_claim_is_the_first_lane() {
+  mkdir -p runs/score-3 runs/score-10 runs/score-12
+  echo '{"value":3}' >runs/score-3/score.json
+  echo '{"value":10}' >runs/score-10/score.json
+  echo '{"value":12}' >runs/score-12/score.json
+  export RUNS=$PWD/runs
+  LANES='{"lane_10":"true","lane_3":"true","lane_2":"false"}' "$CI/claim.sh" >log 2>&1 || { cat log; return 1; }
+  expect "lane 3 before lane 10" test "$(cat score.json)" = '{"value":3}'
+  LANES='{"lane_3":"false"}' LANES_AGAIN='{"lane_12":"true"}' "$CI/claim.sh" >log 2>&1 || { cat log; return 1; }
+  expect "the second round" test "$(cat score.json)" = '{"value":12}'
+  unlink score.json
+  # claim_fails <what> <line in the log>
+  claim_fails() {
+    if "$CI/claim.sh" >log 2>&1; then
+      echo "passed: $1"
+      return 1
+    fi
+    expect "$1: says so" has log "$2"
+    expect "$1: no claim" test ! -e score.json
+  }
+  LANES='{"lane_3":"false"}' LANES_AGAIN='{}' claim_fails "no lane" '^::error::no runner had the scoring CPU'
+  LANES='{"lane_4":"true","lane_10":"true"}' claim_fails "the first lane left nothing" '^::error::lane 4 left no score.json'
+  LANES='[]' claim_fails "not outputs" '^::error::claim.sh: LANES'
 }
 
 # The challenges with a [perf] table are the timed ones, as is_timed reads them.

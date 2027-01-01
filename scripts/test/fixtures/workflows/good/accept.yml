@@ -3,7 +3,7 @@
 # never cancelled while running); drains of different challenges run side by side. Each run decides one
 # id, then dispatches its challenge's drain again. A landing push, the daily run or a dispatch with no
 # input is the fan-out: plan is skipped and next dispatches one drain per challenge with a pending patch.
-# Two scores with fresh seeds and the Haskell differential (no promotion unless it agrees) before cb record.
+# Two scores with fresh seeds (a timed challenge's both on one CPU model) and the Haskell differential (no promotion unless it agrees) before cb record.
 # Dispatch with baseline=<slug> once at launch to record the baseline (it shares that challenge's group).
 # After a promotion's verdict, notify posts it on the entry's pull request (pull-requests: write, no secret).
 name: Accept
@@ -37,6 +37,7 @@ jobs:
       slug: ${{ steps.p.outputs.slug }}
       id: ${{ steps.p.outputs.id }}
       stage: ${{ steps.p.outputs.stage }}
+      timed: ${{ steps.p.outputs.timed }}
       landing: ${{ steps.p.outputs.landing }}
       by: ${{ steps.p.outputs.by }}
       by_id: ${{ steps.p.outputs.by_id }}
@@ -56,67 +57,130 @@ jobs:
           SLUG: ${{ inputs.slug }}
   score:
     needs: plan
-    if: needs.plan.outputs.slug != ''
+    if: needs.plan.outputs.slug != '' && needs.plan.outputs.timed != 'true'
     strategy:
       fail-fast: false
       matrix:
         n: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
-    outputs:
-      moved_1: ${{ steps.cpu.outputs.moved_1 }}
-      moved_2: ${{ steps.cpu.outputs.moved_2 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      # A timed challenge is not timed on a noisy CPU: score_again does this run on another machine.
-      - id: cpu
-        run: scripts/ci/noisy-cpu.sh "$SLUG" "$N"
-        env:
-          SLUG: ${{ needs.plan.outputs.slug }}
-          N: ${{ matrix.n }}
-      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
-        run: scripts/get-cb.sh --github-path
-      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
-        run: scripts/ci/score.sh "$STAGE" "$SLUG" "$ID"
+      - run: scripts/get-cb.sh --github-path
+      - run: scripts/ci/score.sh "$STAGE" "$SLUG" "$ID"
         env:
           STAGE: ${{ needs.plan.outputs.stage }}
           SLUG: ${{ needs.plan.outputs.slug }}
           ID: ${{ needs.plan.outputs.id }}
-      - if: steps.cpu.outputs[format('moved_{0}', matrix.n)] == 'false'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: score-${{ matrix.n }}
           path: score.json
-  # The runs that score left to another machine, on whatever machine this gets.
-  score_again:
-    needs: [plan, score]
-    if: ${{ !cancelled() && (needs.score.outputs.moved_1 == 'true' || needs.score.outputs.moved_2 == 'true') }}
+  # A timed challenge is scored on one CPU model only, and a runner's cannot be chosen: each of these
+  # lanes scores if it has that CPU, and ends at once if not. Record takes the first two that had it
+  # (by number, never by value). timed_again is a second round, when the first found fewer than two.
+  timed:
+    needs: plan
+    if: needs.plan.outputs.slug != '' && needs.plan.outputs.timed == 'true'
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    outputs:
+      lane_1: ${{ steps.cpu.outputs.lane_1 }}
+      lane_2: ${{ steps.cpu.outputs.lane_2 }}
+      lane_3: ${{ steps.cpu.outputs.lane_3 }}
+      lane_4: ${{ steps.cpu.outputs.lane_4 }}
+      lane_5: ${{ steps.cpu.outputs.lane_5 }}
+      lane_6: ${{ steps.cpu.outputs.lane_6 }}
+      lane_7: ${{ steps.cpu.outputs.lane_7 }}
+      lane_8: ${{ steps.cpu.outputs.lane_8 }}
+      lane_9: ${{ steps.cpu.outputs.lane_9 }}
+      lane_10: ${{ steps.cpu.outputs.lane_10 }}
     steps:
-      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
+      - id: cpu
+        run: scripts/ci/scoring-cpu.sh "$N"
+        env:
+          N: ${{ matrix.n }}
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
         run: scripts/get-cb.sh --github-path
-      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
         run: scripts/ci/score.sh "$STAGE" "$SLUG" "$ID"
         env:
           STAGE: ${{ needs.plan.outputs.stage }}
           SLUG: ${{ needs.plan.outputs.slug }}
           ID: ${{ needs.plan.outputs.id }}
-      - if: needs.score.outputs[format('moved_{0}', matrix.n)] == 'true'
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: score-${{ matrix.n }}
+          path: score.json
+  pick:
+    needs: [plan, timed]
+    if: ${{ !cancelled() && needs.plan.outputs.timed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      enough: ${{ steps.pick.outputs.enough }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - id: pick
+        run: scripts/ci/pick-lanes.sh 2
+        env:
+          LANES: ${{ toJSON(needs.timed.outputs) }}
+  timed_again:
+    needs: [plan, pick]
+    if: ${{ !cancelled() && needs.pick.outputs.enough == 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      lane_11: ${{ steps.cpu.outputs.lane_11 }}
+      lane_12: ${{ steps.cpu.outputs.lane_12 }}
+      lane_13: ${{ steps.cpu.outputs.lane_13 }}
+      lane_14: ${{ steps.cpu.outputs.lane_14 }}
+      lane_15: ${{ steps.cpu.outputs.lane_15 }}
+      lane_16: ${{ steps.cpu.outputs.lane_16 }}
+      lane_17: ${{ steps.cpu.outputs.lane_17 }}
+      lane_18: ${{ steps.cpu.outputs.lane_18 }}
+      lane_19: ${{ steps.cpu.outputs.lane_19 }}
+      lane_20: ${{ steps.cpu.outputs.lane_20 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: cpu
+        run: scripts/ci/scoring-cpu.sh "$N"
+        env:
+          N: ${{ matrix.n }}
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        run: scripts/ci/score.sh "$STAGE" "$SLUG" "$ID"
+        env:
+          STAGE: ${{ needs.plan.outputs.stage }}
+          SLUG: ${{ needs.plan.outputs.slug }}
+          ID: ${{ needs.plan.outputs.id }}
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: score-${{ matrix.n }}
@@ -144,7 +208,7 @@ jobs:
           path: differential.json
           if-no-files-found: ignore
   record:
-    needs: [plan, score, score_again, differential]
+    needs: [plan, score, timed, timed_again, differential]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.slug != '' }}
     runs-on: ubuntu-24.04
     environment: results
@@ -177,8 +241,11 @@ jobs:
           PR: ${{ needs.plan.outputs.pr }}
           SHA: ${{ needs.plan.outputs.sha }}
           RUNS: ${{ runner.temp }}/runs
+          TIMED: ${{ needs.plan.outputs.timed }}
+          LANES: ${{ toJSON(needs.timed.outputs) }}
+          LANES_AGAIN: ${{ toJSON(needs.timed_again.outputs) }}
           DIFFERENTIAL: ${{ runner.temp }}/differential/differential.json
-          SCORE_RESULT: ${{ needs.score.result }}
+          SCORE_RESULT: ${{ needs.plan.outputs.timed == 'true' && needs.timed.result || needs.score.result }}
           DIFFERENTIAL_RESULT: ${{ needs.differential.result }}
   # Posts the verdict on the entry's pull request. Not in record (which holds the deploy key)
   # and not needed by next: a failure here never holds up the drain.

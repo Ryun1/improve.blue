@@ -3,9 +3,13 @@
 # the Haskell differential), appends the verdict to results.jsonl and pushes it to main.
 #
 # Env: SLUG ID STAGE LANDING BY BY_ID PR SHA (the plan job's outputs), RUNS (the score-1/ and
-# score-2/ artifacts), DIFFERENTIAL (the differential job's differential.json),
+# score-2/ artifacts; for a timed challenge score-<lane>/), TIMED (the plan's: true for a timed
+# challenge), LANES and LANES_AGAIN (its two rounds of lanes, lib.sh's lanes_on_cpu), DIFFERENTIAL (the differential job's differential.json),
 # SCORE_RESULT DIFFERENTIAL_RESULT (the jobs' results; logged only).
 # Working directory: a full checkout of main whose origin can push (the deploy key).
+#
+# A timed challenge's two claims are those of the first two lanes that found the scoring CPU. With
+# fewer than two, NOTHING is recorded and the job fails, as when the differential could not run.
 #
 # A missing claim is recorded as infra_failed. For a promotion, the Haskell differential's
 # "outcome" (differential.sh) decides first:
@@ -32,6 +36,7 @@ here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 need SLUG "$RE_SLUG"
 need STAGE "$RE_STAGE"
 need SHA "$RE_SHA"
+need TIMED "$RE_FLAG"
 if [ "$STAGE" = promotion ]; then
   need ID "$RE_ID"
   need LANDING "$RE_SHA"
@@ -53,8 +58,16 @@ trap 'rm -rf "$T"' EXIT
 regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
 
 # The claims.
+lanes=$'1\n2'
+if [ "$TIMED" = true ]; then
+  lanes=$(lanes_on_cpu "${LANES:-}" "${LANES_AGAIN:-}") || die "LANES or LANES_AGAIN is not a round's outputs"
+  if [ "$(grep -c . <<<"$lanes" || true)" -lt 2 ]; then
+    die "fewer than two runners had the scoring CPU ($SCORING_CPU), so nothing is recorded for $SLUG: a landed patch stays pending (the daily Accept run or the next landing retries it)"
+  fi
+fi
 for n in 1 2; do
-  f=$RUNS/score-$n/score.json
+  lane=$(sed -n "${n}p" <<<"$lanes")
+  f=$RUNS/score-$lane/score.json
   if regular "$f" && jq -e 'type == "object"' "$f" >/dev/null 2>&1; then
     cp "$f" "$T/r$n.json"
   else

@@ -22,6 +22,7 @@ jobs:
     outputs:
       ok: ${{ steps.gate.outputs.ok }}
       slug: ${{ steps.gate.outputs.slug }}
+      timed: ${{ steps.gate.outputs.timed }}
       base: ${{ steps.gate.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +57,7 @@ jobs:
           if-no-files-found: error
   score:
     needs: gate
-    if: needs.gate.outputs.ok == 'true'
+    if: needs.gate.outputs.ok == 'true' && needs.gate.outputs.timed != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -80,3 +81,141 @@ jobs:
           name: score
           path: score.json
           if-no-files-found: ignore
+  # A timed challenge is scored on one CPU model only, as in Accept: each of these lanes scores if it
+  # has that CPU, and ends at once if not. claim leaves the first one's score.json (by number, never
+  # by value) in the artifact that the job above would have made. timed_again is a second round, when
+  # the first found none.
+  timed:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true' && needs.gate.outputs.timed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      lane_1: ${{ steps.cpu.outputs.lane_1 }}
+      lane_2: ${{ steps.cpu.outputs.lane_2 }}
+      lane_3: ${{ steps.cpu.outputs.lane_3 }}
+      lane_4: ${{ steps.cpu.outputs.lane_4 }}
+      lane_5: ${{ steps.cpu.outputs.lane_5 }}
+      lane_6: ${{ steps.cpu.outputs.lane_6 }}
+      lane_7: ${{ steps.cpu.outputs.lane_7 }}
+      lane_8: ${{ steps.cpu.outputs.lane_8 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.base }}
+          persist-credentials: false
+      - id: cpu
+        run: scripts/ci/scoring-cpu.sh "$N"
+        env:
+          N: ${{ matrix.n }}
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: gate
+          path: gate
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        run: scripts/ci/score.sh pr "$SLUG" gate/submission
+        env:
+          SLUG: ${{ needs.gate.outputs.slug }}
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: score-${{ matrix.n }}
+          path: score.json
+  pick:
+    needs: [gate, timed]
+    if: ${{ !cancelled() && needs.gate.outputs.ok == 'true' && needs.gate.outputs.timed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      enough: ${{ steps.pick.outputs.enough }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - id: pick
+        run: scripts/ci/pick-lanes.sh 1
+        env:
+          LANES: ${{ toJSON(needs.timed.outputs) }}
+  timed_again:
+    needs: [gate, pick]
+    if: ${{ !cancelled() && needs.pick.outputs.enough == 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [9, 10, 11, 12, 13, 14, 15, 16]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      lane_9: ${{ steps.cpu.outputs.lane_9 }}
+      lane_10: ${{ steps.cpu.outputs.lane_10 }}
+      lane_11: ${{ steps.cpu.outputs.lane_11 }}
+      lane_12: ${{ steps.cpu.outputs.lane_12 }}
+      lane_13: ${{ steps.cpu.outputs.lane_13 }}
+      lane_14: ${{ steps.cpu.outputs.lane_14 }}
+      lane_15: ${{ steps.cpu.outputs.lane_15 }}
+      lane_16: ${{ steps.cpu.outputs.lane_16 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.base }}
+          persist-credentials: false
+      - id: cpu
+        run: scripts/ci/scoring-cpu.sh "$N"
+        env:
+          N: ${{ matrix.n }}
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        run: scripts/get-cb.sh --github-path
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: gate
+          path: gate
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        run: scripts/ci/score.sh pr "$SLUG" gate/submission
+        env:
+          SLUG: ${{ needs.gate.outputs.slug }}
+      - if: steps.cpu.outputs[format('lane_{0}', matrix.n)] == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: score-${{ matrix.n }}
+          path: score.json
+  claim:
+    needs: [gate, timed, timed_again]
+    if: ${{ !cancelled() && needs.gate.outputs.ok == 'true' && needs.gate.outputs.timed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        continue-on-error: true
+        with:
+          pattern: score-*
+          path: runs
+      - run: scripts/ci/claim.sh
+        env:
+          LANES: ${{ toJSON(needs.timed.outputs) }}
+          LANES_AGAIN: ${{ toJSON(needs.timed_again.outputs) }}
+          RUNS: runs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: score
+          path: score.json

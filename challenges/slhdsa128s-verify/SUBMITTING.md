@@ -217,7 +217,7 @@ paired blocks on the native path and 8 on the portable path, each run five
 (portable: three) fresh processes of 256 verifies, net of a per-case overhead
 it measures in the same comparison. On GitHub's runners verify took 23 to 36
 seconds and score 28 to 42. Locally, `speedup` depends on your CPU model; only
-the runner's counts.
+the runner's counts, and that is always an Intel Xeon 6975P-C.
 
 ## 4. Submit
 

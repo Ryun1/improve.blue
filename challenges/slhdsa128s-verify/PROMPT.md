@@ -187,8 +187,8 @@ overhead: minutes per run. Read `status`, `reason` and `metrics` in
 `score.json`: `speedup` ranks; `us_per_verify`, `portable_speedup`, `guard`,
 `instr`, `hash_calls` and `implied_cpu_units` are reported. A build failure
 names the file and line. Your own machine's `speedup` will differ from the
-runner's: CPU models differ, and code placement can move a tight loop by
-several percent.
+runner's, which is always an Intel Xeon 6975P-C: CPU models differ, and code
+placement can move a tight loop by several percent.
 
 ## Where the time goes
 

@@ -182,9 +182,17 @@ Runner CPUs differ. The baseline's time per verify on GitHub's runners
 | AMD EPYC 9V74 | 3 | 1099 to 1153 | 1843 to 1859 | 0.9936 to 0.9998 | 1 |
 | Intel Xeon 6973P-C | 6 | 748 to 858 | 1234 to 1414 | 0.9979 to 1.0003 | 0 |
 
-A ratio against the reference timed on
-the same CPU in the same run does not depend on which machine a job lands
-on. So `us_per_verify` is shown and never ranked.
+A ratio against the reference, timed on the same CPU in the same run, is
+steadier than a time, so `us_per_verify` is shown and never ranked. But it
+still depends on the CPU model: one entry's `speedup` has differed by up to
+68% between two of them.
+
+### One CPU model
+
+So every entry is scored on one model, the **Intel Xeon 6975P-C**, in the pull
+request's score and in both of Accept's runs. Values logged before 2027
+came from whatever CPU a run landed on, and do not compare with later ones. A promotion always times the record again beside the entry, so they do
+not affect it.
 
 ### Noise
 
@@ -201,9 +209,8 @@ runner's other tenants, but both sides share the same moments, and a run that
 sees disturbance within a phase is refused as `unstable` (below) and run
 again.
 
-The AMD EPYC 9V45 and the Intel Xeon 6973P-C are the noisiest. When one of
-Accept's two runs lands on either, it is not timed there but moved, once, to
-another machine.
+The AMD EPYC 9V45 and the Intel Xeon 6973P-C are the noisiest. No entry is
+scored on either.
 
 ## The guard
 
