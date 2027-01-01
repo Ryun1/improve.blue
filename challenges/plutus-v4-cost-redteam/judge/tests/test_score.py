@@ -393,8 +393,8 @@ class RealCallgrind(Scripts):
             self.assertAlmostEqual(padded / alone, 1, delta=0.005, msg=kind)
 
     def test_branches_that_are_not_taken_are_not_scored(self):
-        # The flat decoder leaves the branches of a case until the case is reached, and the control reaches
-        # none. Four in each of 800 calls scored 2.2% before uplc was made to decode all of a script first.
+        # Plutus's uplc leaves the branches of a case, and the names in them to convert, until the case is
+        # reached, and the control reaches none. Four in each of 800 calls scored 2.2% before the patch.
         def script(branches):
             calls = f"(case q m{' (error)' * branches}) " * 800
             indices = ", ".join(str(8 * i % 1024) for i in range(398))
@@ -404,7 +404,7 @@ class RealCallgrind(Scripts):
         self.assertAlmostEqual(self.net_cost(script(4)) / self.net_cost(script(0)), 1, delta=0.005)
 
     def test_code_that_never_runs_in_a_branch_that_does_is_not_scored(self):
-        # The same, with more to decode: what such a branch holds is decoded when it is taken. It scored
+        # The same, with more to decode: what such a branch holds is left until it is taken. It scored
         # even where only its cache misses were left to count.
         def script(body):
             return f"[(lam d {self.loop()}) (case (constr 0) [(lam z (con unit ())) (delay {body})])]"

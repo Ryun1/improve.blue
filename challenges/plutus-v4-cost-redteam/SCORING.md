@@ -60,11 +60,12 @@ judge wraps the script so that it is decoded in the same way and never run:
 It counts that run as it counts the script's, and subtracts it.
 
 **All of a script is decoded before any of it runs.** Plutus's own `uplc`
-decodes some of a script only when it gets there: the branches of a `case`,
-with all that is in them. The control never gets there, so until January 2027
-that decoding was in the score. The judge's `uplc` has a change of one line
-(`judge/haskell/uplc-decode-first.patch`) that decodes everything first, in
-the script's run and in the control's.
+decodes a script and then converts its variables' names, and it leaves some of
+that until it gets there: the branches of a `case`, with all that is in them.
+The control never gets there, so until January 2027 that work was in the
+score. The judge's `uplc` has a small change
+(`judge/haskell/uplc-decode-first.patch`) that does all of it first, in the
+script's run and in the control's.
 
 **A script whose control costs over 250,000,000 estimated cycles is refused**,
 and has to be made cheaper to decode: it would take minutes to score. The

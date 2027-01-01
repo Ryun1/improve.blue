@@ -1,15 +1,56 @@
+--- a/plutus-core/untyped-plutus-core/src/UntypedPlutusCore/Evaluation/Machine/Cek.hs
++++ b/plutus-core/untyped-plutus-core/src/UntypedPlutusCore/Evaluation/Machine/Cek.hs
+@@ -1,9 +1,11 @@
++{-# LANGUAGE FlexibleContexts #-}
+ {-# LANGUAGE TypeOperators #-}
+ 
+ -- | The API to the CEK machine.
+ module UntypedPlutusCore.Evaluation.Machine.Cek
+   ( -- * Running the machine
+     runCek
++  , runCekForced
+   , runCekDeBruijn
+   , runCekNoEmit
+   , evaluateCek
+@@ -67,9 +69,11 @@
+ import UntypedPlutusCore.Evaluation.Machine.CommonAPI qualified as Common
+ 
+ import PlutusCore.Builtin
++import PlutusCore.DeBruijn (NamedDeBruijn)
+ import PlutusCore.Evaluation.Machine.MachineParameters
+ import PlutusCore.Name.Unique
+ 
++import Control.DeepSeq (NFData, ($!!))
+ import Data.Text (Text)
+ 
+ {-| Evaluate a term using the CEK machine with logging enabled and keep track of costing.
+@@ -83,6 +87,18 @@
+   -> Term Name uni fun ann
+   -> CekReport cost Name uni fun
+ runCek = Common.runCek runCekDeBruijn
++
++{-| The judge's: 'runCek', but all of the term is decoded and its names are converted before the
++machine starts. 'runCek' leaves the branches of a case until the machine reaches them. -}
++runCekForced
++  :: (ThrowableBuiltins uni fun, NFData (Term NamedDeBruijn uni fun ann))
++  => MachineParameters CekMachineCosts fun (CekValue uni fun ann)
++  -> ExBudgetMode cost uni fun
++  -> EmitterMode uni fun
++  -> Term Name uni fun ann
++  -> CekReport cost Name uni fun
++runCekForced =
++  Common.runCek $ \params mode emitMode term -> runCekDeBruijn params mode emitMode $!! term
+ 
+ {-| Evaluate a term using the CEK machine with logging disabled and keep track of costing.
+ *THIS FUNCTION IS PARTIAL if the input term contains free variables* -}
 --- a/plutus-executables/executables/uplc/Main.hs
 +++ b/plutus-executables/executables/uplc/Main.hs
-@@ -825,9 +825,9 @@
-       semvar
-     ) = do
-     prog <- readProgram ifmt inp
--    let term = void $ prog ^. UPLC.progTerm
--
--        cekparams = case cekModel of
-+    -- The judge's: all of the script is decoded before any of it runs.
-+    term <- evaluate . force . void $ prog ^. UPLC.progTerm
-+    let cekparams = case cekModel of
-           -- AST nodes are charged according to the default cost model
-           Default -> PLC.defaultCekParametersForVariant semvar
-           -- AST nodes are charged one unit each, so we can see how many times each node
+@@ -847,7 +847,7 @@
+           Verbose bm -> bm
+     case budgetM of
+       SomeBudgetMode bm -> do
+-        report <- evaluate (Cek.runCek versionedCekparams bm emitM term)
++        report <- evaluate (Cek.runCekForced versionedCekparams bm emitM term)
+         let Cek.CekReport res budget logs = report
+         case Cek.cekResultToEither res of
+           Left err -> hPrint stderr err

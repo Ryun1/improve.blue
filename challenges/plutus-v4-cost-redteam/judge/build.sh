@@ -5,7 +5,7 @@
 #
 #   uplc    IntersectMBO/plutus's own, with -rtsopts so that `+RTS -V0` can
 #           turn off the RTS timer, and with one change, haskell/uplc-decode-first.patch:
-#           `evaluate` decodes all of a script before it runs any of it
+#           `evaluate` has all of a script ready before it runs any of it
 #   admit   haskell/: the ledger's deserialiseScript for Plutus V4 at PV12
 #
 # WORK holds everything else: sources, cabal's store, the C libraries. It may
@@ -123,7 +123,7 @@ checkout() {
 }
 checkout "$work/plutus" "$PLUTUS_URL" "$PLUTUS_SHA"
 # A reused checkout may have the patch, or an earlier one.
-git -C "$work/plutus" checkout -q -- plutus-executables/executables/uplc/Main.hs
+git -C "$work/plutus" checkout -q -- .
 git -C "$work/plutus" apply "$here/haskell/uplc-decode-first.patch"
 checkout "$work/secp256k1" "$SECP_URL" "$SECP_SHA"
 checkout "$work/blst" "$BLST_URL" "$BLST_SHA"
