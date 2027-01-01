@@ -84,7 +84,6 @@ class Verified(Scripts):
         exact = re.fullmatch(
             r"judge\.py: control: ([0-9]+) cycles, 0 garbage collections\n"
             r"judge\.py: script: 0 garbage collections\n"
-            r"judge\.py: script twice: 0 garbage collections\n"
             r"judge\.py: before rounding, est_cycles ([0-9]+), instructions ([0-9]+)\n", stderr.getvalue())
         self.assertTrue(exact, stderr.getvalue())
         # For the log: preflight fails if two runs fall on two sides of a rounding step.

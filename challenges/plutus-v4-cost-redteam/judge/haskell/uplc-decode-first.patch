@@ -1,0 +1,15 @@
+--- a/plutus-executables/executables/uplc/Main.hs
++++ b/plutus-executables/executables/uplc/Main.hs
+@@ -825,9 +825,9 @@
+       semvar
+     ) = do
+     prog <- readProgram ifmt inp
+-    let term = void $ prog ^. UPLC.progTerm
+-
+-        cekparams = case cekModel of
++    -- The judge's: all of the script is decoded before any of it runs.
++    term <- evaluate . force . void $ prog ^. UPLC.progTerm
++    let cekparams = case cekModel of
+           -- AST nodes are charged according to the default cost model
+           Default -> PLC.defaultCekParametersForVariant semvar
+           -- AST nodes are charged one unit each, so we can see how many times each node

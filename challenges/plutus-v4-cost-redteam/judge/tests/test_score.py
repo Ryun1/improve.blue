@@ -19,9 +19,7 @@ sys.path.insert(0, str(TESTS.parent))
 
 import judge
 import test_rules
-from judge import (
-    Infra, Reject, callgrind, collections, control, cost, est_cycles, once, parse_callgrind, parse_collections, twice,
-)
+from judge import Infra, Reject, callgrind, collections, control, cost, est_cycles, parse_callgrind, parse_collections
 from test_binaries import CON, UNI_APPLY, UNI_ARRAY, UNI_INTEGER, UNIT_SCRIPT, type_bits
 from test_rules import NOT_IN_PUBLIC, PRIVATE, Fakes, RunScript, Scripts, needs_binaries
 
@@ -49,10 +47,6 @@ class Control(unittest.TestCase):
     def test_control_keeps_byte_alignment(self):
         self.assertEqual(control(bytes.fromhex("0101004981")), bytes.fromhex("0101003211614981"))
 
-    def test_so_do_the_programs_that_run_it_once_and_twice(self):
-        self.assertEqual(once(bytes.fromhex("0101004981")), bytes.fromhex("0101003232500211614981"))
-        self.assertEqual(twice(bytes.fromhex("0101004981")), bytes.fromhex("0101003232325003500211614981"))
-
 
 class Cost(unittest.TestCase):
     def test_cost_weights(self):
@@ -79,20 +73,17 @@ class Cost(unittest.TestCase):
 class EstimatedCycles(unittest.TestCase):
     """ExCPU spent on anything but the new builtins counts against the score."""
 
-    def test_the_second_runs_instructions_and_the_misses_less_the_decodings(self):
-        # Of the script's own run and the control only the misses count: their instructions differ by what
-        # is decoded late too.
-        score = est_cycles(events(9_000, d1mw=5), events(1_000, d1mw=3), 7_500, ex_cpu=700, new_cpu=700)
-        self.assertEqual(score, 7_520)
+    def test_the_run_less_the_decoding(self):
+        self.assertEqual(est_cycles(events(9_000, d1mw=2), events(1_000), ex_cpu=700, new_cpu=700), 8_020)
 
     def test_a_cycle_less_for_every_8_other_ex_cpu(self):
         for other, charge in ((7, 0), (8, 1), (15, 1), (16, 2), (123_456_789, 15_432_098)):
-            score = est_cycles(events(1), events(0), 10**9, ex_cpu=10**10, new_cpu=10**10 - other)
+            score = est_cycles(events(10**9), events(0), ex_cpu=10**10, new_cpu=10**10 - other)
             self.assertEqual(score, 10**9 - charge)
             self.assertIsInstance(score, int)
 
     def test_it_can_be_negative(self):
-        self.assertEqual(est_cycles(events(5), events(5), 0, ex_cpu=80, new_cpu=0), -10)
+        self.assertEqual(est_cycles(events(5), events(5), ex_cpu=80, new_cpu=0), -10)
 
 
 class CallgrindsReport(unittest.TestCase):
@@ -121,22 +112,20 @@ class GarbageCollectionsReport(unittest.TestCase):
                 parse_collections(bad)
 
 
-# How the fakes tell the four programs apart, in the directory of all: by size.
-WHAT = "case $(($(/usr/bin/wc -c <program.flat))) in 5) what=program ;; 8) what=control ;; 11) what=once ;; 14) what=twice ;; esac\n"
+# How the fakes tell the control from the script, in the directory of both.
+WHAT = "size=$(/usr/bin/wc -c <program.flat); what=program; [ $size -eq 5 ] || what=control\n"
 
 
 class FakeValgrind:
-    """A valgrind that knows each program by its size, and copies a canned report for it."""
+    """A valgrind that knows the control by its size, and copies a canned report for each."""
 
-    def fake_valgrind(self, program, decode, then="", work=40_000_000):
+    def fake_valgrind(self, program, decode, then=""):
         self.fake("valgrind", then=(
             f"for a; do case $a in --callgrind-out-file=*) out=${{a#*=}} ;; esac; done\n"
             f"{WHAT}echo $what \"$@\" >>'{self.dir}/calls'\n{then}\n/bin/cat '{self.bin}/'$what.report >\"$out\""
         ))
         (self.bin / "program.report").write_text(out_file(program))
         (self.bin / "control.report").write_text(out_file(decode))
-        for name, instructions in (("once", 60_000_000), ("twice", 60_000_000 + work)):
-            (self.bin / f"{name}.report").write_text(f"events: Ir\ntotals: {instructions}\n")
 
 
 class Callgrind(FakeValgrind, Fakes):
@@ -163,22 +152,11 @@ class Callgrind(FakeValgrind, Fakes):
             "--restricting 10000000000:16500000 +RTS -V0 -A1g -RTS".split(),
         )
 
-    def test_its_command_for_instructions_alone(self):
-        self.fake_valgrind(events(9), events(1))
-        self.flat.write_bytes(twice(UNIT_SCRIPT))
-        self.assertEqual(callgrind(self.flat, twice=True), {"Ir": 100_000_000})
-        self.assertEqual(
-            (self.dir / "calls").read_text().split(),
-            "twice --tool=callgrind --command-line-only=yes --vgdb=no --quiet --callgrind-out-file=callgrind.out "
-            f"{self.bin}/uplc evaluate --if flat -i program.flat --builtin-semantics-variant G "
-            "--restricting 30000000000:49500000 +RTS -V0 -A1g -RTS".split(),
-        )
-
     def test_the_caches_that_count_have_no_sets(self):
         # With sets, where data lies would decide what is evicted.
         for cache in ("I1", "D1"):
             size, ways, line = next(
-                map(int, option.split("=")[1].split(",")) for option in judge.CACHES if option.startswith(f"--{cache}="))
+                map(int, option.split("=")[1].split(",")) for option in judge.CALLGRIND if option.startswith(f"--{cache}="))
             self.assertEqual((size, line), (ways * line, 64), cache)
 
     def test_timeout_is_a_refusal(self):
@@ -250,10 +228,9 @@ class BenchRun(FakeValgrind, RunScript):
         uplc.write_text(f"case \" $* \" in *' --machine-readable '*) {WHAT}/bin/cat '{self.bin}/'$what.gc >gc.out; exit 0 ;; esac\n"
                         + uplc.read_text())
         self.fake_collections(program=1, decode=1)
-        self.fake_valgrind(events(50_123_456, d1mw=2_010, dlmw=3), events(10_000_000, d1mw=10, dlmw=1), work=38_123_456)
+        self.fake_valgrind(events(50_123_456, d1mw=2_010, dlmw=3), events(10_000_000, d1mw=10, dlmw=1))
 
-    def fake_collections(self, program, decode, twice=1):
-        (self.bin / "twice.gc").write_text(gc_report(twice))
+    def fake_collections(self, program, decode):
         (self.bin / "program.gc").write_text(gc_report(program))
         (self.bin / "control.gc").write_text(gc_report(decode))
 
@@ -280,13 +257,12 @@ class BenchRun(FakeValgrind, RunScript):
             err,
             "judge.py: control: 10000100 cycles, 0 garbage collections\n"
             "judge.py: script: 0 garbage collections\n"
-            "judge.py: script twice: 0 garbage collections\n"
-            "judge.py: before rounding, est_cycles 38130944, instructions 38123456\n",
+            "judge.py: before rounding, est_cycles 40130944, instructions 40123456\n",
         )
         metrics = verdict["metrics"]
         self.assertEqual(metrics, {
-            # 38,123,456 + 10 * 2,000 - 100,100 // 8, since 100,100 of the ExCPU is not policies'
-            "est_cycles": 38_130_000, "instructions": 38_120_000, "ex_cpu": 99_100_100, "ex_mem": 805,
+            # 40,123,456 + 10 * 2,000 - 100,100 // 8, since 100,100 of the ExCPU is not policies'
+            "est_cycles": 40_130_000, "instructions": 40_120_000, "ex_cpu": 99_100_100, "ex_mem": 805,
             "script_bytes": 5, "new_builtin_share": 0.999,
         })
         self.assertIsInstance(metrics["est_cycles"], int)
@@ -294,20 +270,13 @@ class BenchRun(FakeValgrind, RunScript):
 
     def test_a_few_cycles_more_or_less_are_the_same_metrics(self):
         metrics = self.score()[1]["metrics"]
-        self.fake_valgrind(events(50_123_460, d1mw=2_012), events(10_000_004, d1mw=8), work=38_123_460)
+        self.fake_valgrind(events(50_123_460, d1mw=2_012), events(10_000_004, d1mw=8))
         self.assertEqual(self.score()[1]["metrics"], metrics)
 
     def test_the_control_runs_first_at_the_same_path(self):
         self.score()
-        control_call, program_call, once_call, twice_call = (self.dir / "calls").read_text().splitlines()
+        control_call, program_call = (self.dir / "calls").read_text().splitlines()
         self.assertEqual(control_call.replace("control", "program", 1), program_call)
-        self.assertEqual(once_call.replace("once", "twice", 1), twice_call)
-
-    def test_what_is_decoded_late_is_not_scored(self):
-        # The script's own run has 5,000,000 instructions more that a second run does not.
-        metrics = self.score()[1]["metrics"]
-        self.fake_valgrind(events(55_123_456, d1mw=2_010), events(10_000_000, d1mw=10), work=38_123_456)
-        self.assertEqual(self.score()[1]["metrics"], metrics)
 
     def test_a_script_that_fails_verify_is_not_run_under_callgrind(self):
         self.fake_uplc({"UnionValue": (99_000_000, 5)})
@@ -331,8 +300,8 @@ class BenchRun(FakeValgrind, RunScript):
         self.assertTrue(self.assert_refused("over 0.5 s under Callgrind").endswith(PRIVATE))
 
     def test_a_garbage_collection_is_a_refusal(self):
-        for counts in ((1, 2, 1), (2, 1, 1), (1, 1, 2)):
-            self.fake_collections(*counts)
+        for program, decode in ((1, 2), (2, 1)):
+            self.fake_collections(program, decode)
             self.assertTrue(self.assert_refused("garbage").endswith(NOT_IN_PUBLIC))
         self.assert_nothing_left()
 
@@ -350,13 +319,13 @@ class BenchRun(FakeValgrind, RunScript):
     def test_a_score_of_0_or_less_is_a_refusal(self):
         charge = 100_100 // 8
         for run, shown in ((charge + 5_000, 0), (charge, 0), (0, -10_000)):
-            self.fake_valgrind(events(5_000), events(5_000), work=run)
+            self.fake_valgrind(events(5_000 + run), events(5_000))
             self.assertNotIn("privately", self.assert_refused(rf"est_cycles is {shown} .*above 0"))
-        self.fake_valgrind(events(5_000), events(5_000), work=charge + 5_001)
+        self.fake_valgrind(events(5_000 + charge + 5_001), events(5_000))
         self.assertEqual(self.score()[1]["metrics"]["est_cycles"], 10_000)
 
     def test_a_count_of_collections_that_cannot_be_read_is_infra(self):
-        for name in ("control.gc", "program.gc", "twice.gc"):
+        for name in ("control.gc", "program.gc"):
             self.fake_collections(program=1, decode=1)
             (self.bin / name).write_text("")
             self.assertNotIn("privately", self.assert_infra("garbage collections"))
@@ -397,25 +366,23 @@ class RealCallgrind(Scripts):
                 f"{array} (con (list integer) [{indices}])]")
 
     def net_cost(self, term):
-        """What score counts for the script, without its charge. self.decode keeps the control's cost."""
+        """The script's cost less its control's, which self.decode keeps."""
         return self.net_cost_of(self.convert(term).read_bytes())
 
     def net_cost_of(self, flat):
-        def counted(name, program, **kw):
+        def counted(name, program):
             directory = self.dir / name
             directory.mkdir()
             (directory / "program.flat").write_bytes(program)
-            self.assertEqual(collections(directory / "program.flat", **kw), 0)
-            return callgrind(directory / "program.flat", **kw)
+            self.assertEqual(collections(directory / "program.flat"), 0)
+            return cost(callgrind(directory / "program.flat"))
 
         name = f"{len(list(self.dir.iterdir()))}"
-        with ThreadPoolExecutor(4) as pool:
-            runs = [pool.submit(counted, name + "c", control(flat)), pool.submit(counted, name + "p", flat),
-                    pool.submit(counted, name + "1", once(flat), twice=True),
-                    pool.submit(counted, name + "2", twice(flat), twice=True)]
-            decode, program, one, two = (run.result() for run in runs)
-        self.decode = cost(decode)
-        return est_cycles(program, decode, two["Ir"] - one["Ir"], 0, 0)
+        with ThreadPoolExecutor(2) as pool:
+            decode = pool.submit(counted, name + "c", control(flat))
+            program = pool.submit(counted, name + "p", flat).result()
+            self.decode = decode.result()
+        return program - self.decode
 
     def test_decoding_is_not_scored(self):
         alone = self.net_cost(self.loop())
@@ -426,9 +393,8 @@ class RealCallgrind(Scripts):
             self.assertAlmostEqual(padded / alone, 1, delta=0.005, msg=kind)
 
     def test_branches_that_are_not_taken_are_not_scored(self):
-        # The evaluator decodes a case's branches when it first reaches the case, so a control that never
-        # runs the script does not decode them. Four in each of 800 calls scored 2.2% when the
-        # instructions of decoding were the control's.
+        # The flat decoder leaves the branches of a case until the case is reached, and the control reaches
+        # none. Four in each of 800 calls scored 2.2% before uplc was made to decode all of a script first.
         def script(branches):
             calls = f"(case q m{' (error)' * branches}) " * 800
             indices = ", ".join(str(8 * i % 1024) for i in range(398))
@@ -436,6 +402,18 @@ class RealCallgrind(Scripts):
                     f"(constr 0 {self.UNITS} (con (list integer) [{indices}]))]) (force (builtin multiIndexArray))]")
 
         self.assertAlmostEqual(self.net_cost(script(4)) / self.net_cost(script(0)), 1, delta=0.005)
+
+    def test_code_that_never_runs_in_a_branch_that_does_is_not_scored(self):
+        # The same, with more to decode: what such a branch holds is decoded when it is taken. It scored
+        # even where only its cache misses were left to count.
+        def script(body):
+            return f"[(lam d {self.loop()}) (case (constr 0) [(lam z (con unit ())) (delay {body})])]"
+
+        alone = self.net_cost(script("(error)"))
+        for name, count in (("delay", 25_000), ("lam x", 10_000)):
+            padded = self.net_cost(script(f"({name} " * count + "(error)" + ")" * count))
+            self.assertAlmostEqual(padded / alone, 1, delta=0.005, msg=name)
+            self.assertLessEqual(self.flat.stat().st_size, judge.MAX_BYTES)
 
     def test_lambdas_that_never_run_are_not_scored(self):
         # Nested lambdas allocate the most, for their size, when they are decoded. No garbage may be
@@ -493,9 +471,8 @@ class RealCallgrind(Scripts):
             with self.assertRaisesRegex(Reject, re.escape(PRIVATE)):
                 callgrind(path)
 
-    def test_a_script_that_only_returns_is_worth_next_to_nothing(self):
-        # The step or two that run it, and what the evaluator touches first: 14,000 cycles on x86_64.
-        self.assertLess(self.net_cost("(con unit ())"), 30_000)
+    def test_a_script_that_only_returns_is_not_worth_its_control(self):
+        self.assertLess(self.net_cost("(con unit ())"), 0)
         self.assertEqual(self.flat.read_bytes(), UNIT_SCRIPT)
 
 

@@ -28,11 +28,11 @@ an issue or a fork.
 - **The ledger must admit the script.** The judge asks the ledger's own code
   for Plutus V4 at protocol version 12, before it runs anything.
 - **It must finish** with `(con unit ())` within one transaction's budget.
-- **Decoding is not scored**, but for a few cache misses. The instructions are
-  those of a second run, when the script is decoded, and the judge subtracts
-  the misses of a run that decodes the same script and never runs it. It
-  refuses a script for which the evaluator collects garbage in a run that
-  counts, and one that is very dear to decode ([SCORING.md](SCORING.md)).
+- **Decoding is not scored.** The judge subtracts a run that decodes the same
+  script and never runs it, and its evaluator decodes all of a script before it
+  runs any. It refuses one for which the evaluator collects
+  garbage in either run, and one that is very dear to decode
+  ([SCORING.md](SCORING.md)).
 - **Which addresses data has does not matter.** In the simulated caches any
   line can stand anywhere. How data lies in the lines of 64 bytes does count,
   and so do how much data a script reads and in what order

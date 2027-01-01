@@ -51,7 +51,7 @@ decoded and run      only decoded
                  ▼ the new builtins
              est_cycles"""
 diagram_title = "est-cycles.txt"
-diagram_caption = "How a script is scored, in short. The control takes off the work of starting the evaluator and decoding the script; instructions are counted over a second run, when nothing is left to decode."
+diagram_caption = "How a script is scored. The control takes off the work of starting the evaluator and decoding the script."
 rules = [
   "Spend at least 95% of the script's ExCPU on the five new builtins; only eleven other builtins may run.",
   "A pull request is public at once: check every script with cb score first.",
@@ -71,10 +71,10 @@ links = [
 judge_note = "Yes, at one commit: the judge runs the Haskell evaluator of IntersectMBO/plutus with Plutus V4's cost model, and asks the ledger's own code whether it would admit the script. The cache that it counts misses in is simulated, so a score is not a node's time."
 
 [scoring]
-formula = "est_cycles = instructions of one run + 10 x (misses(script) - misses(control)) - ExCPU not on the new builtins / 8"
+formula = "est_cycles = cycles(script) - cycles(control) - ExCPU not on the new builtins / 8"
 explain = [
   "Cycles are estimated from Callgrind's counts: 1 for an instruction and 10 for a miss of a 32 KiB cache. The cache is simulated, so the machine's own does not matter.",
-  "Decoding is not in a script's budget, so it is not in its score. The instructions are what a second run of the decoded script adds to the first. The misses are the script's less those of a control: the same script, decoded and never run. A script whose control costs over 250,000,000 cycles is refused.",
+  "The control is the same script, decoded and never run, and all of a script is decoded before any of it runs. Decoding is not in a script's budget, so it is not in its score. A script whose control costs over 250,000,000 cycles is refused.",
   "ExCPU spent on anything but the five new builtins counts against the score, because the challenge is about the new builtins. A script must score above 0.",
 ]
 
@@ -84,14 +84,14 @@ key = "est_cycles"
 label = "Estimated cycles"
 unit = "cycles"
 better = "higher"
-note = "The estimated cycles of one run of the script, without decoding it, less 1/8 of the ExCPU not spent on the five new builtins; rounded to the nearest 10,000."
+note = "The script's estimated cycles less its control's, less 1/8 of the ExCPU not spent on the five new builtins; rounded to the nearest 10,000."
 
 [[metrics]]
 key = "instructions"
 label = "Instructions"
 unit = "instructions"
 better = ""
-note = "Those of one run of the script, without decoding it, rounded to the nearest 10,000; never ranked."
+note = "The script's less its control's, rounded to the nearest 10,000; never ranked."
 
 [[metrics]]
 key = "ex_cpu"
