@@ -27,16 +27,40 @@ are the same for every open challenge, and are in the common guide,
 ## What you need
 
 - **Linux on x86_64.** The score comes from Valgrind, and submissions are
-  judged on x86_64. On a Mac, `cb score` cannot run: use an x86_64 Linux
-  machine. A Linux VM on an Apple Silicon Mac is arm64: there is no prebuilt
-  `cb` or judge for it, so you would build both, and its scores are not the
-  runner's. Use Ubuntu 24.04, where the judge is built, or a system with glibc
+  judged on x86_64. On a Mac, use Docker: see "On a Mac", below. An arm64
+  Linux VM is no help: there is no prebuilt `cb` or judge for it, so you
+  would build both, and its scores are not the runner's. On Linux, use Ubuntu 24.04, where the judge is built, or a system with glibc
   2.39 or later.
 - **Valgrind** and Python 3.9 or later. `setup.sh` installs Valgrind itself
   where `sudo` needs no password; elsewhere, `apt-get install valgrind`.
 - git (with your name and e-mail set) and the GitHub CLI (`gh`, logged in).
   Rust is not needed here.
 - `xxd`, for the two conversions in step 2 (`apt-get install xxd`).
+
+### On a Mac
+
+With Docker running, `scripts/cb-in-docker.sh` runs the pinned `cb` and the
+prebuilt judge in an emulated x86_64 container. Run `scripts/join.sh` and edit
+as below, skip `get-judge.sh` and `setup.sh`, and put the script in place of
+`cb`:
+
+```sh
+scripts/cb-in-docker.sh score plutus-v4-cost-redteam --against-record
+```
+
+On an M2 the record of 31 December 2026 scored 130,830,000 this way, against
+130,850,000 on GitHub's runner: 0.02% apart. The judge's `uplc` is a Linux
+program, so run it in a container too.
+
+The container has no GitHub login, so submitting takes two steps. First write
+and score the patch:
+
+```sh
+scripts/cb-in-docker.sh submit plutus-v4-cost-redteam --no-pr --summary "what you changed"
+```
+
+Then read the patch, because everything in it becomes public, and commit that
+one file, push your branch and open the pull request yourself.
 
 ## 1. Get a copy to edit, and the judge
 

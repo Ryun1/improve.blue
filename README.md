@@ -14,8 +14,8 @@ challenges are about other questions that Cardano has to settle.
 | Challenge | State | The task |
 |---|---|---|
 | [`plutus-falcon-512`](challenges/plutus-falcon-512/PROMPT.md) | **open** | **Plutus / UPLC, on-chain.** Verify an original Falcon-512 signature (round 3: 897-byte key, 666-byte signature) in Plutus V3 for less. Programs are raw UPLC, scored on fee; the starting program, written in Aiken, costs about 31 ₳ per check and needs about 23× one transaction's memory; the record is on the site. Proposed by Minhcardanian in [issue #106](https://github.com/Ryun1/improve.blue/issues/106). |
-| [`slhdsa128s-verify`](challenges/slhdsa128s-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** Make the C a Plutus SLH-DSA verify builtin (CIP-0206) would call faster in CPU time on one core: SLH-DSA-SHA2-128s, 32-byte messages, half of the scored signatures ground to cost more. The rules and the judge are `mldsa44-verify`'s, with the x86 SHA-256 instructions allowed besides. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
-| [`slhdsa-shake128s-verify`](challenges/slhdsa-shake128s-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** `slhdsa128s-verify` over the other hash family: SLH-DSA-SHAKE-128s, where the work is Keccak and the room is in running several permutations at once on AVX2. Same judge, same rules. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
+| [`slhdsa128s-verify`](challenges/slhdsa128s-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** Make the C a Plutus SLH-DSA verify builtin (CIP-0206) would call faster in CPU time on one core: SLH-DSA-SHA2-128s, 32-byte messages, half of the scored signatures ground to cost more. The rules and the judge are `mldsa44-verify`'s, with the x86 SHA-256 instructions allowed besides. The judge runs on Linux x86_64 only. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
+| [`slhdsa-shake128s-verify`](challenges/slhdsa-shake128s-verify/PROMPT.md) | **open** | **C, the builtin behind Plutus.** `slhdsa128s-verify` over the other hash family: SLH-DSA-SHAKE-128s, where the work is Keccak and the room is in running several permutations at once on AVX2. Same judge, same rules, Linux x86_64 only. Tracking issue [#74](https://github.com/Ryun1/improve.blue/issues/74). |
 | [`aiken-lms`](challenges/aiken-lms/README.md) | closed 21 Dec 2026 | Verify an LMS signature (RFC 8554) in Plutus V3 for less. From 0.643 ₳ to 0.093 ₳ per check: [the results](https://improve.blue/aiken-lms/). |
 | [`plutus-slh-dsa`](challenges/plutus-slh-dsa/README.md) | closed 21 Dec 2026 | Verify an SLH-DSA-SHA2-128s signature (FIPS 205) in Plutus V3 for less. From 7.65 ₳ to 0.326 ₳ per check, and it now fits one transaction: [the results](https://improve.blue/plutus-slh-dsa/). |
 | [`plutus-ml-dsa-44`](challenges/plutus-ml-dsa-44/README.md) | closed 30 Dec 2026 | Verify an ML-DSA-44 signature (FIPS 204) in Plutus V3 for less. From about 114 ₳ to about 1.66 ₳ per check, and a check of a 32-byte message fits one transaction: [the results](https://improve.blue/plutus-ml-dsa-44/). |
@@ -26,7 +26,7 @@ prices of new Plutus builtins and how wallets should pay:
 
 | Challenge | State | The task |
 |---|---|---|
-| [`plutus-v4-cost-redteam`](challenges/plutus-v4-cost-redteam/PROMPT.md) | **open** | **Plutus V4 / UPLC.** Find scripts that make the five builtins new in Plutus V4 do the most work inside one transaction's budget, while their prices can still change. Programs are raw UPLC, scored in estimated cycles; at least 95% of a script's ExCPU must be spent on the new builtins. A pull request is public at once, so read the [rules](challenges/plutus-v4-cost-redteam/RULES.md) first: some scripts must be reported privately instead. The judge runs on Linux x86_64 with Valgrind. Proposed by Cerkoryn, who wrote its scaffold, in [issue #174](https://github.com/Ryun1/improve.blue/issues/174). |
+| [`plutus-v4-cost-redteam`](challenges/plutus-v4-cost-redteam/PROMPT.md) | **open** | **Plutus V4 / UPLC.** Find scripts that make the five builtins new in Plutus V4 do the most work inside one transaction's budget, while their prices can still change. Programs are raw UPLC, scored in estimated cycles; at least 95% of a script's ExCPU must be spent on the new builtins. A pull request is public at once, so read the [rules](challenges/plutus-v4-cost-redteam/RULES.md) first: some scripts must be reported privately instead. The judge runs on Linux x86_64 with Valgrind; on a Mac, `scripts/cb-in-docker.sh` runs it in Docker. Proposed by Cerkoryn, who wrote its scaffold, in [issue #174](https://github.com/Ryun1/improve.blue/issues/174). |
 | [`dijkstra-wallet`](challenges/dijkstra-wallet/PROMPT.md) | **open** | **Rust, for wallets.** Find the cheapest way for an ordinary wallet to choose its UTxOs in the Dijkstra era, when it has an account beside them. Any strategy is allowed; it is played on 3,000 fresh wallets made from mainnet data, and scored against a simple rule. The results go into a CIP. The judge runs on macOS and Linux. |
 
 A closed challenge takes no more submissions, but its work is there to pick
@@ -103,7 +103,7 @@ challenges work the same way, each with its own `SUBMITTING.md`.
 2. **Improve.** Edit the program; `cb score` runs the real judge locally.
 3. **Submit.** The record moves, so first pull the latest `main` and run
    `cb score plutus-falcon-512 --against-record`: `paired.ratio` must be at
-   least 1.025. `cb submit` opens a pull request that adds one patch file.
+   least 1.015. `cb submit` opens a pull request that adds one patch file.
    For the Plutus challenges nothing from it is executed: your patched
    files are data for `main`'s judge, and your source is only kept for
    review. The C challenges (`slhdsa128s-verify` and
@@ -118,7 +118,7 @@ challenges work the same way, each with its own `SUBMITTING.md`.
 5. **Confirmed.** A valid claim lands on `main` with you as its author,
    whether or not it beats the record. The Accept workflow scores it twice
    more on fresh signatures, paired with the record, and runs it on the
-   node's own evaluator; both runs must beat the record by 2.5%. It posts the
+   node's own evaluator; both runs must beat the record by 1.5%. It posts the
    verdict on the pull request.
 6. **Credited.** The record carries your name, the model you name and your
    patch.

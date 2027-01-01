@@ -94,16 +94,22 @@ const PREBUILT_JUDGE: ReadonlyMap<string, readonly string[]> = new Map([
   ],
 ]);
 
+/** Challenges in C whose judge times x86_64 code, so it runs on Linux on x86_64 only. They need Rust.
+ * web/test/prompt.test.ts holds this and `PREBUILT_JUDGE` to what the open challenges' setup.sh says. */
+const LINUX_JUDGE: ReadonlySet<string> = new Set(["slhdsa128s-verify", "slhdsa-shake128s-verify"]);
+
 /** What a participant (or their agent) needs, to follow "You'll need " or "Your agent will need ". */
 export function needs(slug: string): string {
-  return PREBUILT_JUDGE.has(slug)
-    ? "Linux on x86_64, git, the GitHub CLI (signed in) and Valgrind, but no Rust."
-    : "git, the GitHub CLI (signed in) and Rust.";
+  if (PREBUILT_JUDGE.has(slug)) return "Linux on x86_64, git, the GitHub CLI (signed in) and Valgrind, but no Rust.";
+  if (LINUX_JUDGE.has(slug)) return "Linux on x86_64 (a CPU with AVX2 and the SHA extensions), git, the GitHub CLI (signed in) and Rust.";
+  return "git, the GitHub CLI (signed in) and Rust.";
 }
 
 /** Where the judge runs, after `needs`; "" when that says it. */
 export function platforms(slug: string): string {
-  return PREBUILT_JUDGE.has(slug) ? "" : " It works on macOS, Linux, or Windows through WSL.";
+  if (PREBUILT_JUDGE.has(slug)) return " On a Mac, it can score in Docker: its SUBMITTING.md says how.";
+  if (LINUX_JUDGE.has(slug)) return " The judge does not run on a Mac: use a Linux machine or a cloud VM.";
+  return " It works on macOS, Linux, or Windows through WSL.";
 }
 
 function setupLines(slug: string, cfg: SiteConfig): string[] {

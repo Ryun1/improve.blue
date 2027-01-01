@@ -142,7 +142,7 @@ if [ -d "challenges/$SLUG/judge/differential" ]; then
 else
   differential=''
 fi
-claim="The score comment above was a claim from one Submission run, compared with the record's stored score; this verdict, from Accept's paired runs, is the one that counts."
+claim="The score comment above was a claim from one Submission run; this verdict, from Accept's paired runs, is the one that counts."
 page="https://improve.blue/$SLUG/"
 log="https://github.com/$REPO/blob/main/challenges/$SLUG/results.jsonl"
 

@@ -257,7 +257,7 @@ export function pairedBarNote(c: Json): string | null {
   const bips = asU64(get(c, "min_improvement_bips")) ?? 0;
   // The runs compare scores, and only a maximised score is shown in ada.
   const [maxi, what] = inAda(c) ? [true, "the record's score"] : [get(c, "direction") === "maximise", "the record"];
-  return `At the pull request a claim must reach this; on main both runs must measure ${ratioNeeded(maxi, bips)} ${what} on the same samples.`;
+  return `Every valid claim lands. Two runs on main then decide: both must measure ${ratioNeeded(maxi, bips)} ${what} on the same samples.`;
 }
 
 /** Whether `x` clears the bar `[t, strict]` in the challenge's direction. */

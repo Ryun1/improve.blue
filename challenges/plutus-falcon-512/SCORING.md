@@ -53,16 +53,13 @@ case) is refused with a time-limit verdict, even inside the budget
 ## The bar
 
 A new record must beat the current one by at least
-2.5% (`min_improvement_bips =
-250`): on `main`, your program is scored against
+1.5% (`min_improvement_bips =
+150`): on `main`, your program is scored against
 the record's on the same signatures, and that ratio must be at least
-1.025.
-Over ten seeds, the baseline against a one-change variant varied by about
-1 bip, and a model of two programs with cheap hashing by at most 3 bips;
-five times either (5 and 15) is far below 250, so the bar is the 250-bip
-floor. Only the first cheap-Keccak entry against the baseline models above
-it (five times its range is about 267), and that step gains about 815 to
-873 bips.
+1.015.
+Over ten seeds, the ratio of each of the last three records to the one
+before it ranged over at most 28 bips (0.28%). The bar is five times that,
+rounded up. It was 2.5% until 1 January 2027.
 
 ## From pull request to record
 
@@ -91,7 +88,7 @@ Checked in this order:
   new seed). Its patch file is deleted from `main`, and its id can't be used
   again.
 - `promoted`: both runs beat the record by at least
-  2.5%. It is the record.
+  1.5%. It is the record.
 - `valid_not_promoted`: valid, not past the record. It stays on `main`,
   credited.
 

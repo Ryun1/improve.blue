@@ -57,7 +57,7 @@ diagram_caption = "How a Falcon-512 signature is checked: hash the nonce and the
 rules = [
   "Change only the program (program.flat.hex) and its source; the program may be hand-written UPLC.",
   "Never accept a bad signature. It's tested on 101 fresh cases, valid and broken.",
-  "Beat the record by 2.5%, measured on 32 fresh signatures.",
+  "Beat the record by 1.5%, measured on 32 fresh signatures.",
   "One entry per pull request, up to 10 a day.",
   "Be honest about which AI model helped, or leave it out.",
 ]

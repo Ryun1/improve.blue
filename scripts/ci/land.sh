@@ -202,7 +202,11 @@ fi
 # 9. The comment: the landing gate, the claim and the entry (or, if no entry was made, the
 # Submission run's gate and claim).
 comment() {
-  if regular "$T/entry.json" && regular "$T/land.json"; then
+  if [ "$rc" = 0 ] && [ -e "$T/landed" ]; then
+    # Without the entry: its status compares one run with the record's stored score, from another
+    # machine and other samples, and entries it called "not promoted" have then become the record.
+    cb comment --gate "$T/land.json" --score "$score" >"$T/body.md" || return 1
+  elif regular "$T/entry.json" && regular "$T/land.json"; then
     cb comment --gate "$T/land.json" --score "$score" --entry "$T/entry.json" >"$T/body.md" || return 1
   else
     cb comment --gate "$gate" --score "$score" >"$T/body.md" || return 1
@@ -210,14 +214,23 @@ comment() {
   if [ "$rc" != 0 ]; then
     printf '\n%s\n' "This attempt could not be recorded on main; the maintainer will see the failed Comment run." >>"$T/body.md" || return 1
   elif [ -e "$T/landed" ]; then
-    # The status above compares one run with the record's stored score, and its bar reads as an
-    # absolute number ("by 0.025"): say what decides, and the bar as a percentage.
     local bips bar=" better than the record by the challenge's bar"
     bips=$(jq -r '.entry.min_improvement_bips // "" | tostring' "$T/entry.json" 2>/dev/null) || bips=''
     if valid "$bips" "$RE_NUM"; then
       bar=" at least $(awk -v b="$bips" 'BEGIN { printf "%g", b / 100 }')% better than the record"
     fi
-    printf '\n%s\n' "The status above compares this one run with the record's stored score. Accept decides the record: its two more runs, paired with the record on the same samples, must show it$bar. Its verdict will be posted on this pull request." >>"$T/body.md" || return 1
+    printf '\n%s\n' "**Valid, and the verdict is still to come.** One run cannot say whether this beats the record, whose score comes from other samples and perhaps another machine. Accept decides: its two more runs, paired with the record on the same samples, must each show it$bar. Its verdict will be posted on this pull request." >>"$T/body.md" || return 1
+  else
+    local status
+    status=$(jq -r '.entry.status // ""' "$T/entry.json" 2>/dev/null) || status=''
+    case $status in
+      infra_failed)
+        printf '\n%s\n' "**This is not a rejection.** The run failed on the judge's side (the runner failed, or the timing was too noisy to rank), and nothing landed. To run it again, close this pull request and reopen it; that counts as one of your 10 judged runs in 24 hours. If it keeps happening, say so here." >>"$T/body.md" || return 1
+        ;;
+      rejected)
+        printf '\n%s\n' "Nothing landed. To try again, close this pull request and submit your fix under a new id. If the reason names something your patch cannot have done, it may be a fault in the judge: SECURITY.md says how to report it." >>"$T/body.md" || return 1
+        ;;
+    esac
   fi
   post "$T/body.md"
 }

@@ -4,7 +4,7 @@ Verify SLH-DSA-SHA2-128s (FIPS 205) signatures in a Plutus V3 script as cheaply 
 
 Record: 23.4788 by ramosn (patch id `ramosn-spark-slh-dsa`)
 To set a record: fee_ratio ≥ 24.0658 (higher is better)
-At the pull request a claim must reach this; on main both runs must measure at least 1.0250× the record on the same samples.
+Every valid claim lands. Two runs on main then decide: both must measure at least 1.0250× the record on the same samples.
 
 ## Enter
 

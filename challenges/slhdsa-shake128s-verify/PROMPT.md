@@ -172,8 +172,8 @@ When your person asks you to submit:
 cb submit slhdsa-shake128s-verify --summary "what you changed"
 ```
 
-The pull request then gets the claim from one run (`valid claim better` or
-`valid not promoted`, which decides nothing). After the patch lands, Accept
+The pull request then gets the score of one run, which does not say whether
+it beats the record. After the patch lands, Accept
 scores it twice, paired with the record, and its verdict is posted on the
 pull request, in `results.jsonl` and on the site.
 

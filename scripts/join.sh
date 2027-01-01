@@ -19,7 +19,8 @@
 # 6. Writes .cb/env: `source .cb/env` puts that cb on PATH in a new shell.
 # 7. Runs `cb work <slug>` only if work/<slug>/ does not exist yet. An existing work/<slug>/ is
 #    kept, never wiped.
-# 8. Prints the next steps. Later attempts go through `cb submit --id`, not through join.sh.
+# 8. Prints the next steps, with a command that checks the set-up by scoring the record. Later
+#    attempts go through `cb submit --id`, not through join.sh.
 #
 # Running it again is safe, also after a run that failed half way. Exit codes: 0 ok; 1 a check
 # or step failed; 5 bad usage.
@@ -174,10 +175,16 @@ else
   "$cb" work "$slug" || die "cb work $slug failed (see above)"
 fi
 
-# 8. Next steps.
+# 8. Next steps. cb refuses to score an unchanged starting program ("no changes"), so the check
+# of a fresh set-up is the record's own patch, or the baseline if there is no record yet.
+check=--baseline
+record=$(git show "$base:challenges/$slug/results.jsonl" 2>/dev/null | grep '"status":"promoted"' | tail -n 1 |
+  sed -n 's/.*"submission":"\([^"]*\)".*/\1/p') || record=''
+if [[ $record =~ $re_id ]] && [ -f "challenges/$slug/submissions/$record.patch" ]; then check="--id $record"; fi
 cat <<EOF
 
 in a new shell, first: source .cb/env
+to check your set-up before you edit: cb score $slug $check
 next: edit work/$slug/, then cb score $slug
 when it's good: cb submit $slug --summary "what you changed"
 another attempt later: cb submit $slug --id $login-<new-name> …

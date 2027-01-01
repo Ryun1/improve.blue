@@ -20,7 +20,7 @@ and [AGENT.md](AGENT.md).
 Below, `<slug>` is the challenge's name and `<login>` your GitHub login in
 lower case. The **bar** is the least improvement that makes a record,
 `min_improvement_bips` in `challenges/<slug>/challenge.toml`. It is
-relative: 250 is 2.5%, a ratio of at least 1.025, and 100 is 1%, a ratio of
+relative: 150 is 1.5%, a ratio of at least 1.015, and 100 is 1%, a ratio of
 at least 1.01.
 
 ## What you need
@@ -52,6 +52,11 @@ Your branch is your submission id: your GitHub login in lower case, `-` and
 a short name, `<login>-try-<date>` unless you give one
 (`scripts/join.sh <slug> my-idea` makes `<login>-my-idea`). Running
 `join.sh` again is safe: it keeps an existing `work/<slug>/`.
+
+To check your set-up before you edit anything, score the current record:
+`join.sh` prints the command, `cb score <slug> --id` followed by the
+record's id. A plain `cb score <slug>` refuses an unchanged starting program
+("no changes").
 
 ## 2. Edit
 
@@ -113,16 +118,17 @@ id that has landed can never be used again.
 ## 5. After the pull request
 
 The judging workflows gate and score your pull request once and comment the
-result: that score is a claim. It compares one run with the record's stored
-value: a valid claim says `valid claim better` or `valid not promoted`, and
-neither decides the record (entries told `valid not promoted` there have
-then been promoted).
+result: that score is a claim. It is one run, so it does not say whether
+you beat the record: the record's score comes from other samples, and
+perhaps from another machine.
 
 - If the claim is `valid`, the patch lands on `main` with you as its author,
   whether or not it beats the record, and the pull request is closed (not
   merged).
-- If the claim is `infra_failed` (the runner failed, not your program),
-  close and reopen the pull request to run it again.
+- If the claim is `infra_failed` (the runner failed, or the timing was too
+  noisy to rank; not your program), it has usually been scored twice
+  already. Close and reopen the pull request to run it again, which counts
+  as another of your 10 runs.
 - Otherwise the pull request stays open: close it and submit your fix under
   a new id.
 

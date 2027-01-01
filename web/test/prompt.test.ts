@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { parseSiteToml, type SiteConfig } from "../src/config.ts";
-import { BRANCH_LINE, PRIVATE_REPO, branchNote, byHand, generated, nextAttempt, whereToRun } from "../src/prompt.ts";
+import { BRANCH_LINE, PRIVATE_REPO, branchNote, byHand, generated, needs, nextAttempt, platforms, whereToRun } from "../src/prompt.ts";
 import type { Json } from "../src/json.ts";
 
 const SITE = `[site]
@@ -135,4 +135,18 @@ test("by hand: a prebuilt judge is fetched before the first score", () => {
   // The same three lines as the challenge's own guide.
   const guide = readFileSync(new URL("../../challenges/plutus-v4-cost-redteam/SUBMITTING.md", import.meta.url), "utf8");
   assert.ok(guide.includes(lines.slice(2, 5).join("\n")));
+});
+
+test("a challenge open to entries says it needs Linux exactly when its setup.sh does", () => {
+  const dir = new URL("../../challenges/", import.meta.url).pathname;
+  let linux = 0;
+  for (const slug of readdirSync(dir)) {
+    const toml = `${dir}${slug}/challenge.toml`;
+    if (!existsSync(toml) || !/^status\s*=\s*"open"/m.test(readFileSync(toml, "utf8"))) continue;
+    const wants = readFileSync(`${dir}${slug}/setup.sh`, "utf8").includes("judge needs Linux");
+    if (wants) linux++;
+    assert.equal(needs(slug).startsWith("Linux on x86_64"), wants, `${slug}: needs() in web/src/prompt.ts and its setup.sh disagree`);
+    assert.equal(platforms(slug).includes("It works on macOS"), !wants, slug);
+  }
+  assert.ok(linux > 0, "no open challenge needs Linux: this test checks nothing");
 });

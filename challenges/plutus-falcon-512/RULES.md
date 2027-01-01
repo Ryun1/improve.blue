@@ -65,7 +65,7 @@ reads every promotion, and a record that takes it is not a valid record
 ## Records
 
 - A record must beat the current one by at least
-  2.5%, in both of two independent runs on
+  1.5%, in both of two independent runs on
   `main`, and the Haskell differential must have run and agreed
   ([SCORING.md](SCORING.md)).
 - Every valid patch lands on `main` with you as its author, record or not.

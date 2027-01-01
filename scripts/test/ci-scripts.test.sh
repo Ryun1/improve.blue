@@ -894,7 +894,13 @@ test_score_retries_infra_failed_once() {
   rm fake/score-1.json fake/score-2.json
   mkdir -p gate/submission
   "$CI/score.sh" pr toy gate/submission >log 2>&1
-  expect "a PR score is not retried" test "$(cat fake/score-calls)" = 1
+  expect "a PR score is retried, once" test "$(cat fake/score-calls)" = 2
+  echo 0 >fake/score-calls
+  PR_RETRY_SECS=-1 "$CI/score.sh" pr toy gate/submission >log 2>&1
+  expect "but not after a long first run" test "$(cat fake/score-calls)" = 1
+  echo 0 >fake/score-calls
+  PR_RETRY_SECS=-1 "$CI/score.sh" promotion toy alice-x >log 2>&1
+  expect "a promotion is, however long it took" test "$(cat fake/score-calls)" = 2
 }
 
 test_score_fails_only_without_score_json() {
@@ -1877,7 +1883,9 @@ test_land_lands_a_verified_patch() {
   expect "the results line is in the same commit" test "$(git --git-dir=origin.git diff --name-only main~1 main | tr '\n' ' ')" = "challenges/toy/results.jsonl challenges/toy/submissions/alice-x.patch "
   expect "re-gated on main's tip with --actor" has fake/cb.log "--head $PRHEAD --actor alice --out "
   expect "recorded at stage pr" has fake/cb.log "^record toy --stage pr --gate .* --commit $PRHEAD --by alice --by-id 7 --pr 5 --at "
-  expect "the score comment has the entry" has stub/comment-5-2.md '--entry'
+  expect "the score comment has the claim" has stub/comment-5-2.md '^BODY --gate .* --score '
+  expect "but not the entry, whose status is a guess" hasnt stub/comment-5-2.md '--entry'
+  expect "the score comment says the verdict is to come" has stub/comment-5-2.md '^\*\*Valid, and the verdict is still to come\.\*\*'
   expect "the score comment says the verdict will be posted" has stub/comment-5-2.md 'Its verdict will be posted on this pull request\.$'
   expect "only two comments" test ! -e stub/comment-5-3.md
   local short
@@ -1926,7 +1934,7 @@ test_land_a_failed_close_after_the_push_is_a_warning() {
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "a warning that it DID land and to close the PR by hand" \
     has log "^::warning::PR #5: toy/alice-x DID land on main as $short, but closing the PR failed: close it by hand"
-  expect "the score comment is still posted" has stub/comment-5-2.md '--entry'
+  expect "the score comment is still posted" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
   expect "the close tried 4 times" test "$(grep -c 'closing it: failed (attempt' log)/$(grep -c 'closing it: failed 4 times; giving up' log)" = 3/1
 }
 
@@ -1941,6 +1949,18 @@ test_land_records_a_rejected_attempt_without_landing() {
     return 1
   fi
   expect "a comment" test -e stub/comment-5-1.md
+  expect "it has the entry" has stub/comment-5-1.md '--entry'
+  expect "it says what to do next" has stub/comment-5-1.md '^Nothing landed\. .* submit your fix under a new id\.'
+  expect "it promises no verdict" hasnt stub/comment-5-1.md 'verdict'
+  expect "not closed" test ! -e stub/closed-5
+}
+
+test_land_says_how_to_rerun_an_infra_failure() {
+  land_repo
+  echo '{"entry":{"status":"infra_failed"},"remove":null}' >fake/decision.json
+  expect "exit 0" run_land
+  expect "not a rejection" has stub/comment-5-1.md '^\*\*This is not a rejection\.\*\*'
+  expect "close and reopen" has stub/comment-5-1.md 'close this pull request and reopen it'
   expect "not closed" test ! -e stub/closed-5
 }
 
@@ -2134,7 +2154,7 @@ test_land_retries_a_failed_close() {
   expect "a warning for the failed attempt" has log '^::warning::PR #5: closing it: failed (attempt 1 of 4); trying again in 0 s$'
   expect "no close-by-hand warning" hasnt log 'close it by hand'
   expect "the Landed comment" has stub/comment-5-1.md "^Landed on main as $short\\."
-  expect "the score comment" has stub/comment-5-2.md '--entry'
+  expect "the score comment" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
 }
 
 test_land_retries_a_failed_comment() {
@@ -2144,7 +2164,7 @@ test_land_retries_a_failed_comment() {
   run_land_failing || rc=$?
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "the Landed comment" has stub/comment-5-1.md '^Landed on main'
-  expect "the score comment" has stub/comment-5-2.md '--entry'
+  expect "the score comment" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
   expect "two comments" test ! -e stub/comment-5-3.md
   expect "looked for the comment before each retry" \
     test "$(grep -c '^gh api --paginate repos/{owner}/{repo}/issues/5/comments --jq ' stub/gh.log)" = 2
@@ -2161,7 +2181,7 @@ test_land_a_comment_whose_answer_was_lost_is_not_posted_twice() {
   expect "exit 0 (got $rc)" test "$rc" = 0
   expect "the Landed comment" has stub/comment-5-1.md '^Landed on main'
   expect "its hidden marker" has stub/comment-5-1.md '^<!-- cb:post [a-z0-9]* post\.[A-Za-z0-9]* -->$'
-  expect "the score comment next, not the Landed one again" has stub/comment-5-2.md '--entry'
+  expect "the score comment next, not the Landed one again" has stub/comment-5-2.md '^\*\*Valid, and the verdict'
   expect "two comments" test ! -e stub/comment-5-3.md
   expect "says so" has log 'posting a comment: the failed attempt took effect after all; not repeating it'
   expect "the two markers differ" test "$(grep -h '^<!-- cb:post' stub/comment-5-*.md | sort -u | wc -l | tr -d ' ')" = 2

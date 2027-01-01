@@ -269,14 +269,13 @@ be used again.
 ## 5. After the pull request
 
 The judging workflows gate and score your pull request once and comment the
-result: that score is a claim. It compares one run with the record's stored
-value: a valid claim says `valid claim better` or `valid not promoted`, and
-neither decides the record (entries told `valid not promoted` there have
-then been promoted). If the claim is `valid`, the patch lands on `main`
+result: that score is a claim. It is one run, so it does not say
+whether you beat the record. If the claim is `valid`, the patch lands on `main`
 with you as its author, whether or not it beats the record, and the pull
 request is closed (not merged). If not, the pull request stays open. If the
 claim is `infra_failed` (the runner failed, or the timing was too noisy to
-rank: guard `unstable`), close and reopen the pull request to run it again;
+rank: guard `unstable`), it has usually been scored twice already: close and
+reopen the pull request to run it again, which counts as another run;
 otherwise close it and submit your fix under a new id. Two kinds of refusal
 can be the judge's fault and still count as yours: a build that failed
 because of the judge's tools or limits (cb records any build failure as a

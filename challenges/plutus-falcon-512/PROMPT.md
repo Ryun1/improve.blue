@@ -4,7 +4,7 @@
 (original Falcon, round 3) as cheaply as mainnet would charge for it,
 while staying correct on every case the judge checks. The score is `fee_ratio`: the starting
 program's fee divided by yours, so higher wins. A new record must beat the
-current one by 2.5%. The rules in `AGENT.md`
+current one by 1.5%. The rules in `AGENT.md`
 at the root of the repository apply too.
 
 There is a secondary goal, never ranked: a program that fits one
@@ -81,7 +81,7 @@ is `promoted` (or the `baseline` line if there is none). `cb score` reports
 `fee_ratio` against the baseline; `cb score plutus-falcon-512 --against-record`
 also writes `paired.ratio` to `score.json`, your program against the
 record's on the same signatures, which must be at least
-1.025. It reads the record from your clone, so pull first (see the loop):
+1.015. It reads the record from your clone, so pull first (see the loop):
 the record often changes while you work. Below the bar a valid entry lands
 as `valid_not_promoted` and still uses one of the day's 10 judged runs.
 
@@ -115,7 +115,7 @@ cb score plutus-falcon-512
 Before you suggest submitting, bring the record up to date and compare
 with it (`upstream` is this repository; in a clone of it, use `origin`).
 Tell your person `paired.ratio` from `score.json`, and say plainly if it is
-under 1.025:
+under 1.015:
 
 ```sh
 git pull --ff-only upstream main
@@ -128,8 +128,8 @@ When your person asks you to submit:
 cb submit plutus-falcon-512 --summary "what you changed"
 ```
 
-The pull request then gets the claim from one run (`valid claim better` or
-`valid not promoted`, which decides nothing). After the patch lands, Accept
+The pull request then gets the score of one run, which does not say whether
+it beats the record. After the patch lands, Accept
 scores it twice, paired with the record, and its verdict is posted on the
 pull request, in `results.jsonl` and on the site.
 
@@ -138,8 +138,9 @@ The first `cb score` builds the judge (`./setup.sh`, with Rust). One
 (on the maker's Mac under load, about 200 s to verify 99 cases, the set
 as it then was (it has 101 now), and
 about 190 s to score the reference, then the candidate, then the
-wrapper), so measure on a few cases first. The judge's tools are in
-`challenges/plutus-falcon-512/judge/bin/`:
+wrapper), so measure on a few cases first. Run
+`(cd challenges/plutus-falcon-512 && ./setup.sh)` once to put the judge's
+tools in `challenges/plutus-falcon-512/judge/bin/`; `cb score` does not:
 
 ```sh
 challenges/plutus-falcon-512/judge/bin/uplc-judge check work/plutus-falcon-512/program.flat.hex

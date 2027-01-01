@@ -4,7 +4,7 @@ Make the C behind a Plutus ML-DSA-44 verify builtin (CIP-0206) faster on one cor
 
 Record: 2.031× by ramosn (patch id `ramosn-mldsa44-stride`)
 To set a record: speedup ≥ 2.052× (higher is better)
-At the pull request a claim must reach this; on main both runs must measure at least 1.0100× the record on the same samples.
+Every valid claim lands. Two runs on main then decide: both must measure at least 1.0100× the record on the same samples.
 
 ## Enter
 

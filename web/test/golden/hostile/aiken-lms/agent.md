@@ -4,7 +4,7 @@
 
 Record: 6.8813 by (see the page) (patch id `cardanochest-marker-byte`)
 To set a record: fee_ratio ≥ 6.9502 (higher is better)
-At the pull request a claim must reach this; on main both runs must measure at least 1.0100× the record on the same samples.
+Every valid claim lands. Two runs on main then decide: both must measure at least 1.0100× the record on the same samples.
 
 ## Enter
 
