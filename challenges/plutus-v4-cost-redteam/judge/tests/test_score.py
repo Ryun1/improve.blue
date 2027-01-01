@@ -148,7 +148,7 @@ class Callgrind(FakeValgrind, Fakes):
         self.assertEqual(callgrind(self.flat), events(9))
         self.assertEqual(
             (self.dir / "calls").read_text().split(),
-            "program --tool=callgrind --command-line-only=yes --vgdb=no --quiet --cache-sim=yes "
+            "program --tool=callgrind --command-line-only=yes --vgdb=no --quiet --log-file=valgrind.log --cache-sim=yes "
             "--I1=32768,512,64 --D1=32768,512,64 --LL=33554432,16,64 --callgrind-out-file=callgrind.out "
             f"{self.bin}/uplc evaluate --if flat -i program.flat --builtin-semantics-variant G "
             "--restricting 10000000000:16500000 +RTS -V0 -A1g -RTS".split(),
@@ -160,6 +160,12 @@ class Callgrind(FakeValgrind, Fakes):
         self.assertEqual(callgrind(self.flat, control=True), events(1))
         program, decode = (self.dir / "calls").read_text().splitlines()
         self.assertEqual(decode, program.replace("program", "control", 1).replace("10000000000:16500000", "00000000000:00000000"))
+
+    def test_valgrinds_own_messages_are_not_taken_for_uplcs(self):
+        # --quiet does not stop all of its warnings.
+        warn = "case \" $* \" in *' --log-file='*) ;; *) echo '--1-- warning: a cache' >&2 ;; esac"
+        self.fake_valgrind(events(9), events(1), then=warn)
+        self.assertEqual(callgrind(self.flat, control=True), events(1))
 
     def test_a_control_that_ends_any_other_way_is_a_refusal(self):
         # score makes the judge's failure of it.

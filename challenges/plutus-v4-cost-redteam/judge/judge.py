@@ -386,9 +386,11 @@ def stopped_at_the_start(r: Run) -> bool:
 # data, in lines of 64 bytes. Each is a single set of 512 lines, so a miss says how much a script uses
 # in turn, and not which addresses that has. Callgrind wants a last level too, whose misses do not
 # count (cost). No options from files, and no debugger's pipes, which a run that is killed would leave
-# in /tmp.
+# in /tmp. Valgrind has warnings that --quiet does not stop, some about the CPU: they go to a
+# file, so that what is on stderr is uplc's.
 CALLGRIND = (
-    "--tool=callgrind", "--command-line-only=yes", "--vgdb=no", "--quiet", "--cache-sim=yes",
+    "--tool=callgrind", "--command-line-only=yes", "--vgdb=no", "--quiet", "--log-file=valgrind.log",
+    "--cache-sim=yes",
     "--I1=32768,512,64", "--D1=32768,512,64", "--LL=33554432,16,64",
 )
 # GHC collects garbage each time it has allocated this much, and each time copies what the script
@@ -427,7 +429,9 @@ def callgrind(flat: Path, control: bool = False) -> dict[str, int]:
     r = run([valgrind, *CALLGRIND, f"--callgrind-out-file={out.name}", *script], CALLGRIND_SECONDS, flat.parent)
     if r.timed_out:
         raise OutOfTime(f"the script takes over {CALLGRIND_SECONDS} s under Callgrind. {PRIVATE}")
-    if not (stopped_at_the_start(r) if control else r.code == 0):
+    if control and not stopped_at_the_start(r):
+        raise Reject(f"uplc did not stop at the budget of 0 ({how_it_ended(r)}): {excerpt(r.err)}")
+    if not control and r.code != 0:
         raise Reject(f"the script passes, but not under Callgrind ({how_it_ended(r)}). {PRIVATE}")
     try:
         return parse_callgrind(out.read_text(encoding="utf-8", errors="replace"))
